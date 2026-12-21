@@ -11,6 +11,64 @@ export interface Release { version: string; date: string; items: ReleaseItem[] }
 
 export const RELEASES: Release[] = [
   {
+    version: "0.1.2",
+    date: "2026-12-22",
+    items: [
+      {
+        kind: "fixed",
+        text: {
+          en: "The net-worth chart shows today's real total right after an import or sync, instead of dropping to zero.",
+          bg: "Графиката на нетната стойност показва днешната реална сума веднага след импорт или синхронизация, вместо да пада до нула.",
+          de: "Das Vermögensdiagramm zeigt nach einem Import oder Abgleich sofort den echten heutigen Stand, statt auf null zu fallen.",
+          es: "El gráfico del patrimonio muestra el total real de hoy justo después de importar o sincronizar, en vez de caer a cero.",
+          fr: "Le graphique du patrimoine affiche le vrai total du jour juste après un import ou une synchronisation, au lieu de tomber à zéro.",
+          it: "Il grafico del patrimonio mostra il totale reale di oggi subito dopo un'importazione o una sincronizzazione, invece di scendere a zero.",
+          pl: "Wykres majątku pokazuje dzisiejszą prawdziwą sumę zaraz po imporcie lub synchronizacji, zamiast spadać do zera.",
+          ro: "Graficul averii nete arată totalul real de azi imediat după un import sau o sincronizare, în loc să scadă la zero.",
+        },
+      },
+      {
+        kind: "fixed",
+        text: {
+          en: "No more empty monthly report for a month without any data.",
+          bg: "Вече няма празен месечен отчет за месец без данни.",
+          de: "Kein leerer Monatsbericht mehr für einen Monat ohne Daten.",
+          es: "Ya no hay un informe mensual vacío para un mes sin datos.",
+          fr: "Plus de rapport mensuel vide pour un mois sans données.",
+          it: "Niente più report mensile vuoto per un mese senza dati.",
+          pl: "Koniec z pustym raportem miesięcznym za miesiąc bez danych.",
+          ro: "Nu mai apare un raport lunar gol pentru o lună fără date.",
+        },
+      },
+      {
+        kind: "improved",
+        text: {
+          en: "Clearer first steps: the guide says when reading a file needs AI, the assistant waits until AI is set up, and the menu shows only what you track.",
+          bg: "По-ясни първи стъпки: ръководството казва кога четенето на файл изисква AI, асистентът чака, докато AI е настроен, а менюто показва само това, което следите.",
+          de: "Klarere erste Schritte: Die Anleitung sagt, wann das Lesen einer Datei KI braucht, der Assistent wartet, bis KI eingerichtet ist, und das Menü zeigt nur, was du verfolgst.",
+          es: "Primeros pasos más claros: la guía indica cuándo leer un archivo necesita IA, el asistente espera a que la IA esté configurada y el menú muestra solo lo que sigues.",
+          fr: "Premiers pas plus clairs : le guide indique quand la lecture d'un fichier nécessite l'IA, l'assistant attend que l'IA soit configurée et le menu n'affiche que ce que vous suivez.",
+          it: "Primi passi più chiari: la guida dice quando leggere un file richiede l'IA, l'assistente aspetta che l'IA sia configurata e il menu mostra solo ciò che segui.",
+          pl: "Jaśniejsze pierwsze kroki: przewodnik mówi, kiedy odczyt pliku wymaga AI, asystent czeka na konfigurację AI, a menu pokazuje tylko to, co śledzisz.",
+          ro: "Primi pași mai clari: ghidul spune când citirea unui fișier are nevoie de AI, asistentul așteaptă până e configurat AI, iar meniul arată doar ce urmărești.",
+        },
+      },
+      {
+        kind: "improved",
+        text: {
+          en: "Before anything goes to your AI provider, IBANs, card numbers, e-mails and phone numbers are masked.",
+          bg: "Преди нещо да отиде при вашия AI доставчик, IBAN, номерата на карти, имейлите и телефоните се скриват.",
+          de: "Bevor etwas an deinen KI-Anbieter geht, werden IBANs, Kartennummern, E-Mail-Adressen und Telefonnummern unkenntlich gemacht.",
+          es: "Antes de enviar algo a tu proveedor de IA, se ocultan los IBAN, números de tarjeta, correos y teléfonos.",
+          fr: "Avant tout envoi à votre fournisseur d'IA, les IBAN, numéros de carte, e-mails et numéros de téléphone sont masqués.",
+          it: "Prima che qualcosa vada al tuo fornitore di IA, IBAN, numeri di carta, e-mail e numeri di telefono vengono mascherati.",
+          pl: "Zanim cokolwiek trafi do twojego dostawcy AI, numery IBAN, kart, adresy e-mail i telefony są maskowane.",
+          ro: "Înainte ca ceva să ajungă la furnizorul tău de AI, IBAN-urile, numerele de card, e-mailurile și telefoanele sunt mascate.",
+        },
+      },
+    ],
+  },
+  {
     version: "0.1.1",
     date: "2026-12-16",
     items: [
