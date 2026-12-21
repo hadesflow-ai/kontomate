@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router";
 import { AlertTriangle, Bell, CalendarClock, CheckCircle2, MessageSquare, PieChart, Target, Wallet } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useFinance } from "@/lib/api";
+import { useAiStatus } from "@/lib/ai-status";
 import type { Overview } from "@/lib/finance-types";
 import { formatDate, formatEur, formatPeriod, formatRelative, formatToday, maskAmounts, PROVIDER_LABEL } from "@/lib/format";
 import { Change, EmptyState, ErrorState, LoadingRows, Money, NativeSelect, Panel, ProgressBar } from "@/components/finance/ui";
@@ -26,6 +27,8 @@ const Dashboard = () => {
   const navigate = useNavigate();
   const q = useFinance<Overview>("dashboard.overview");
   const ob = useOnboarding();
+  const ai = useAiStatus();
+  const aiMissing = !!ai.data && !ai.data.configured;
   const today = formatToday();
 
   return (
@@ -38,8 +41,8 @@ const Dashboard = () => {
           </h1>
         </div>
         <div className="flex items-center gap-2">
-          <Button size="sm" onClick={() => navigate("/assistant")}>
-            <MessageSquare /> {t("dashboard.askAssistant")}
+          <Button size="sm" onClick={() => navigate(aiMissing ? "/settings#ai" : "/assistant")}>
+            <MessageSquare /> {t(aiMissing ? "dashboard.setUpAssistant" : "dashboard.askAssistant")}
           </Button>
         </div>
       </header>

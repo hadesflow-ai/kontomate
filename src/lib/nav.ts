@@ -21,7 +21,9 @@ export interface NavItem {
   /** Coming-soon: shown but dimmed, badged "Soon", and not navigable. */
   locked?: boolean;
   /** Hidden from the menu when the welcome guide saved tracks without this one (see nav-visibility.ts). The page stays reachable by URL. */
-  track?: Track;
+  track?: Track | Track[];
+  /** Hidden from the menu until an AI service is set up (the dashboard button leads to the setup instead). */
+  needsAi?: boolean;
 }
 
 export interface NavSection {
@@ -36,15 +38,18 @@ export const NAV_SECTIONS: NavSection[] = [
   {
     items: [
       { title: "nav.dashboard", route: "/", icon: Home, roles: OWNER },
-      { title: "nav.assistant", route: "/assistant", icon: MessageSquare, roles: OWNER },
+      { title: "nav.assistant", route: "/assistant", icon: MessageSquare, roles: OWNER, needsAi: true },
     ],
   },
   {
     title: "nav.money",
     items: [
       { title: "nav.accounts", route: "/accounts", icon: Landmark, roles: OWNER },
+      { title: "nav.import", route: "/import", icon: Upload, roles: OWNER },
+      { title: "nav.connections", route: "/connections", icon: Link2, roles: OWNER },
       { title: "nav.budget", route: "/budget", icon: PiggyBank, roles: OWNER },
       { title: "nav.plan", route: "/plan", icon: Wallet, roles: OWNER },
+      { title: "nav.goals", route: "/goals", icon: Target, roles: OWNER },
       { title: "nav.subscriptions", route: "/subscriptions", icon: Repeat, roles: OWNER },
       { title: "nav.property", route: "/property", icon: Building2, roles: OWNER, track: "property" },
       { title: "nav.car", route: "/car", icon: Car, roles: OWNER, track: "car" },
@@ -53,10 +58,9 @@ export const NAV_SECTIONS: NavSection[] = [
   {
     title: "nav.investments",
     items: [
-      { title: "nav.portfolio", route: "/portfolio", icon: PieChart, roles: OWNER },
-      { title: "nav.recurring", route: "/recurring", icon: CalendarClock, roles: OWNER },
-      { title: "nav.markets", route: "/markets", icon: LineChart, roles: OWNER },
-      { title: "nav.goals", route: "/goals", icon: Target, roles: OWNER },
+      { title: "nav.portfolio", route: "/portfolio", icon: PieChart, roles: OWNER, track: ["investments", "crypto", "gold_cash"] },
+      { title: "nav.recurring", route: "/recurring", icon: CalendarClock, roles: OWNER, track: ["investments", "crypto"] },
+      { title: "nav.markets", route: "/markets", icon: LineChart, roles: OWNER, track: ["investments", "crypto"] },
     ],
   },
   {
@@ -69,8 +73,6 @@ export const NAV_SECTIONS: NavSection[] = [
   {
     title: "nav.data",
     items: [
-      { title: "nav.import", route: "/import", icon: Upload, roles: OWNER },
-      { title: "nav.connections", route: "/connections", icon: Link2, roles: OWNER },
       { title: "nav.settings", route: "/settings", icon: Settings, roles: OWNER },
     ],
   },

@@ -709,7 +709,9 @@ expectEq("fmt_money bg", (await job("SELECT api.fmt_money(1532.2) AS v")).v, "1 
   const dash = await call("dashboard.overview", {}, me);
   const holdings = (await call("portfolio.holdings", {}, me)).items;
   const goals = (await call("goals.list", {}, me)).items;
-  check("the dashboard, portfolio and goals show the demo", Number(dash.net_worth.total_eur) > 0 && holdings.length >= 3 && goals.length === 1, { total: dash.net_worth.total_eur, holdings: holdings.length, goals: goals.length });
+  const lastPoint = dash.history[dash.history.length - 1];
+  check("the chart's last point is today's live net worth", lastPoint && Number(lastPoint.total) === Number(dash.net_worth.total_eur) && dash.history.filter((h) => h.date === lastPoint.date).length === 1, lastPoint);
+  check("the dashboard, portfolio and goals show the demo",Number(dash.net_worth.total_eur) > 0 && holdings.length >= 3 && goals.length === 1, { total: dash.net_worth.total_eur, holdings: holdings.length, goals: goals.length });
   check("the demo's names follow the account language", goals[0]?.name === "Notgroschen", goals[0]?.name);
   check("the demo creates no shared assets", (await shared()) === sharedBefore, null);
   const demoCar = (await call("vehicles.list", {}, me)).items;

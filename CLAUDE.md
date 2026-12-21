@@ -71,7 +71,7 @@ React 18 + TypeScript · Vite 8 (Rolldown, SWC) · Tailwind 3 + shadcn/ui · Rea
 - Call the API with `useFinance` / `useFinanceMutation` (`src/lib/api.ts`); route paths are in `src/lib/config.ts`.
 - **Numbers from Postgres may arrive as strings:** coerce with `Number()`.
 - **Money:** always `formatEur` / `formatMoney` / `<Money>` (two decimals, grouped, in the UI language's style); quantities `formatQuantity`. **Hide amounts** (`src/lib/privacy.tsx`) makes those helpers return `****`; never format a personal amount by hand. `maskAmounts()` for stored text (notifications, reports, chat).
-- **Finance UI kit:** `src/components/finance/ui.tsx` (Page, Panel, Money, Stat, QueryState, EmptyState, ConfirmAction…) and `charts.tsx` (SVG, no chart library).
+- **Finance UI kit:** `src/components/finance/ui.tsx` (Page, Panel, Money, Stat, QueryState, EmptyState, ConfirmAction…) and `charts.tsx` (built on recharts).
 - **Online demo** (`src/demo/`, only when `__DEMO__`): `createRoutes({ db })` on in-memory PGlite plus demo-only answers (canned assistant and import; connecting, backups, MCP say "download the app"). Vite aliases `node:*` to `src/demo/node-stub.ts`, so server code the routes import must not use Node APIs at module top level. Settings hides the desktop-only panels in the demo.
 - **Onboarding** (`src/components/onboarding/`), **Is my data safe?** (`src/components/DataSafety.tsx`: every sentence must stay true of the code), **What's new** (`src/content/releases.ts`, 8 languages).
 

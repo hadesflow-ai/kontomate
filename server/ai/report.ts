@@ -12,6 +12,7 @@ export async function writeMonthlyReport(db: Db, ai: Ai | null, period: string, 
   const stats = (await db.one<{ stats: (Record<string, unknown> & { language?: string; cashflow?: unknown }) | null }>(
     "SELECT api.job_monthly_stats($1, $2) AS stats", [period, USER_ID]))?.stats;
   if (!stats) return;
+  if (stats.has_data === false) { log(`monthly report: no data in ${period}, nothing written`); return; }
   const enabled = await db.one<{ on: boolean }>(
     "SELECT coalesce((api.finance('settings.get', '{}', $1) -> 'settings' ->> 'monthly_report_enabled')::boolean, true) AS on", [USER_ID]);
   if (enabled?.on === false) return;

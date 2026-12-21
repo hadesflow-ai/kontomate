@@ -10,6 +10,7 @@
 import { extractText, getDocumentProxy } from "unpdf";
 import type { Ai, ContentPart } from "./client";
 import { IMPORT_SCHEMA, IMPORT_SYSTEM } from "./prompts";
+import { redact } from "./redact";
 import { MAX_PDF_PAGES, sizeIssue } from "./import-size";
 
 const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
@@ -66,7 +67,7 @@ export async function extractRows(ai: Ai, body: Record<string, unknown>): Promis
   } else {
     const text = isPdf ? await pdfText(buf) : buf.toString("utf8");
     if (!text.trim()) throw new ImportError("import_unreadable"); // a scanned PDF without text: send a photo instead
-    content = `${head}File content:\n${text.slice(0, MAX_TEXT)}`;
+    content = `${head}File content:\n${redact(text.slice(0, MAX_TEXT))}`;
   }
 
   const out = await ai.json<Partial<Extracted>>({
