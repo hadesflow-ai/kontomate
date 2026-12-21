@@ -12,6 +12,7 @@ import type { Db } from "../db";
 import { USER_ID, apiErrorCode } from "../db";
 import type { Ai, ContentPart, Message, ToolSpec } from "./client";
 import { AiError } from "./client";
+import { redact } from "./redact";
 import { SCOPE_SYSTEM, assistantSystem } from "./prompts";
 
 const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
@@ -198,7 +199,7 @@ export async function ask(db: Db, ai: Ai, body: Record<string, unknown>, log: (m
           result = { error: code ?? "failed" };
         }
       }
-      messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(result).slice(0, MAX_TOOL_RESULT) });
+      messages.push({ role: "tool", tool_call_id: call.id, content: redact(JSON.stringify(result)).slice(0, MAX_TOOL_RESULT) });
     }
   }
   throw new AiError("assistant_failed", "too many steps");

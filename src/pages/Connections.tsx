@@ -201,6 +201,7 @@ function BankAppSetup({ redirectUrl, change = false, onDone }: { redirectUrl: st
       {!change && (
         <>
           <p className="text-muted-foreground">{t("connections.bankAppIntro")}</p>
+          <p className="text-muted-foreground">{t("connections.bankAppAlt")}</p>
           <ol className="list-decimal space-y-1.5 pl-5">
             <li>{t("connections.bankApp.step1")}</li>
             <li>{t("connections.bankApp.step2")}</li>

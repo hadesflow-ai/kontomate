@@ -561,8 +561,14 @@ BEGIN
     'change_30d_eur', CASE WHEN past IS NULL THEN NULL ELSE round(total - past, 2) END,
     'change_30d_pct', CASE WHEN past IS NULL OR past = 0 THEN NULL ELSE round((total - past) / abs(past) * 100, 2) END,
     'history', coalesce((
-      SELECT jsonb_agg(jsonb_build_object('date', as_of, 'total', total_eur, 'cash', cash_eur, 'investments', investments_eur) ORDER BY as_of)
-      FROM net_worth_snapshots WHERE as_of >= current_date - coalesce((p->>'days')::int, 365)
+      -- Past days from the stored snapshots; today's point is always the live figure.
+      SELECT jsonb_agg(jsonb_build_object('date', d, 'total', t, 'cash', c, 'investments', i) ORDER BY d)
+      FROM (
+        SELECT as_of AS d, total_eur AS t, cash_eur AS c, investments_eur AS i FROM net_worth_snapshots
+        WHERE as_of >= current_date - coalesce((p->>'days')::int, 365) AND as_of < current_date
+        UNION ALL
+        SELECT current_date, total, (nw->>'cash_eur')::numeric, (nw->>'investments_eur')::numeric
+      ) h
     ), '[]'),
     'month', api.cashflow(m_start, (m_start + interval '1 month')::date) || jsonb_build_object(
       'budget_eur', (SELECT round(coalesce(sum(monthly_budget), 0), 2) FROM categories WHERE kind = 'expense' AND NOT is_archived),
@@ -4958,6 +4964,9 @@ BEGIN
     'user_id', p_user,
     'language', api.lang(),
     'period', to_char(m_start, 'YYYY-MM'),
+    'has_data', EXISTS (SELECT 1 FROM transactions WHERE booked_at >= m_start AND booked_at < m_end)
+      OR EXISTS (SELECT 1 FROM investment_income WHERE paid_at >= m_start AND paid_at < m_end)
+      OR EXISTS (SELECT 1 FROM recurring_investment_log WHERE period = to_char(m_start, 'YYYY-MM')),
     'cashflow', api.cashflow(m_start, m_end),
     'previous_cashflow', api.cashflow((m_start - interval '1 month')::date, m_start),
     'net_worth_start_eur', nw_start, 'net_worth_end_eur', nw_end,

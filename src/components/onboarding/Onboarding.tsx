@@ -12,6 +12,7 @@ import { HowItWorks } from "@/components/HowItWorks";
 import { ActionRow } from "@/components/ActionRow";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { useToast } from "@/hooks/use-toast";
+import { useAiStatus } from "@/lib/ai-status";
 import { useFinanceMutation, useRefreshFinance } from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
 import { TRACKS, useSaveOnboarding, type OnboardingState, type OnboardingStatus, type Track } from "@/lib/onboarding";
@@ -53,6 +54,8 @@ export function WelcomeGuide({ status }: { status: OnboardingStatus }) {
   const refresh = useRefreshFinance();
   const saveOnboarding = useSaveOnboarding();
   const { user } = useAuth();
+  const ai = useAiStatus();
+  const aiMissing = !!ai.data && !ai.data.configured;
   const [state, setState] = useState<OnboardingState>(() => ({ step: 0, tracks: [], ...status.state }));
   const step = Math.min(Math.max(state.step ?? 0, 0), TOTAL - 1);
   const tracks = state.tracks ?? [];
@@ -214,7 +217,7 @@ export function WelcomeGuide({ status }: { status: OnboardingStatus }) {
               <p className="text-sm text-muted-foreground">{t("onboarding.sourceText")}</p>
             </div>
             <ul className="grid grid-cols-1 gap-2 md:grid-cols-2">
-              {sourcesFor(tracks).map((s) => (
+              {sourcesFor(tracks, aiMissing).map((s) => (
                 <li key={s.key} className="flex items-center gap-3 rounded-lg border border-border p-3">
                   <span className="icon-tile bg-secondary"><s.icon className="h-5 w-5" aria-hidden="true" /></span>
                   <div className="min-w-0 flex-1">
@@ -266,8 +269,8 @@ function NextButton({ onClick, label }: { onClick: () => void; label?: string })
 interface Source { key: string; icon: LucideIcon; title: MessageKey; text: MessageKey; to: string }
 
 /** The likeliest first account first: what the user ticked, a bank before platforms; everything when nothing is ticked. */
-function sourcesFor(tracks: Track[]): Source[] {
-  const bank: Source = { key: "bank", icon: Upload, title: "onboarding.source.import", text: "onboarding.source.importText", to: "/import?kind=transactions" };
+function sourcesFor(tracks: Track[], aiMissing: boolean): Source[] {
+  const bank: Source = { key: "bank", icon: Upload, title: "onboarding.source.import", text: aiMissing ? "onboarding.source.importTextNoAi" : "onboarding.source.importText", to: "/import?kind=transactions" };
   const all: [Track[], Source][] = [
     [["bank", "budget"], bank],
     [["bank"], { key: "connect-bank", icon: Landmark, title: "onboarding.source.connectBank", text: "onboarding.source.connectBankText", to: "/connections" }],

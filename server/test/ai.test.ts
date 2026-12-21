@@ -12,6 +12,7 @@ import { createRoutes, runRoute, type Body, type Handler } from "../routes";
 import { createAiSettings, insecureAiUrl, type KeyCodec } from "../ai/config";
 import { AiError, createAi, parseJson, type Ai, type ChatOptions, type ToolCall } from "../ai/client";
 import { writeMonthlyReport } from "../ai/report";
+import { redact } from "../ai/redact";
 import { check, done } from "./harness";
 
 type Reply = { content?: string; toolCalls?: ToolCall[] } | Error;
@@ -248,6 +249,13 @@ const count = async (sql: string) => (await db.one<{ n: number }>(sql))?.n ?? -1
   await writeMonthlyReport(db, fake.ai, period);
   const fallback = await db.one<{ content: string }>("SELECT content FROM monthly_reports WHERE period = $1", [period]);
   check("if the AI fails, the report is written from the figures", !!fallback?.content && !fallback.content.startsWith("## Summary"), fallback);
+  // A month with no data gets no report and no notification.
+  const empty = "2001-02";
+  const before = (await db.one<{ n: number }>("SELECT count(*)::int AS n FROM notifications"))!.n;
+  await writeMonthlyReport(db, fake.ai, empty);
+  const none = await db.one("SELECT 1 FROM monthly_reports WHERE period = $1", [empty]);
+  const after = (await db.one<{ n: number }>("SELECT count(*)::int AS n FROM notifications"))!.n;
+  check("a month without data gets no report", !none && after === before, { none, before, after });
 }
 
 // --- The client: request shape and error codes -------------------------------------------------------------------
@@ -292,6 +300,18 @@ const count = async (sql: string) => (await db.one<{ n: number }>(sql))?.n ?? -1
   check("json(): the schema is in the system prompt; a non-JSON answer is asked again once", Array.isArray(parsed.rows) && seen.length === 2
     && String(firstBody.messages[0].content).includes("JSON schema") && String(firstBody.messages[0].content).includes("\"rows\""), firstBody.messages[0]);
   check("parseJson: plain, fenced, with text around", parseJson("{\"a\":1}") !== undefined && parseJson("```json\n{\"a\":1}\n```") !== undefined && parseJson("Here: {\"a\":1} done") !== undefined && parseJson("nope") === undefined, null);
+}
+
+{
+  const r = redact;
+  check("redact: IBAN keeps country + last 4", r("to BG80BNBG96611020345678 rent") === "to BG…5678 rent", r("to BG80BNBG96611020345678 rent"));
+  check("redact: spaced IBAN, following words kept", r("BG80 BNBG 9661 1020 3456 78 TRANSFER") === "BG…5678 TRANSFER", r("BG80 BNBG 9661 1020 3456 78 TRANSFER"));
+  check("redact: card number with Luhn", r("card 4111 1111 1111 1111 paid") === "card ****1111 paid" && r("4111111111111111") === "****1111", r("card 4111 1111 1111 1111 paid"));
+  check("redact: long non-Luhn reference stays", r("ref 1234567890123456") === "ref 1234567890123456", r("ref 1234567890123456"));
+  check("redact: email and phone", r("a.b@mail.bg, +359 88 123 4567") === "[email], [phone]", r("a.b@mail.bg, +359 88 123 4567"));
+  check("redact: formatted BG mobile", r("call 088 123 456") === "call [phone]", r("call 088 123 456"));
+  const keep = "2024-01-15;REF 20240115001;-1 234,56;EUR;1234.56;Balance 12 345 678,90";
+  check("redact: dates, amounts and references untouched", r(keep) === keep, r(keep));
 }
 
 await db.close();

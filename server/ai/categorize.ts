@@ -7,6 +7,7 @@
 import type { Db } from "../db";
 import { USER_ID } from "../db";
 import type { Ai } from "./client";
+import { redact } from "./redact";
 import { CATEGORIZE_SCHEMA, CATEGORIZE_SYSTEM } from "./prompts";
 
 const BATCH = 60;
@@ -24,7 +25,7 @@ export async function categorizeNow(db: Db, ai: Ai | null): Promise<{ ok: true; 
   const remaining = async () => (await db.one<{ n: number }>("SELECT count(*)::int AS n FROM transactions WHERE category_source IS NULL"))?.n ?? 0;
   if (!ai || !job?.items?.length) return { ok: true, updated: 0, remaining: ai ? 0 : await remaining() };
 
-  const text = `Categories (use ONLY these names, exactly as written):
+  const text = redact(`Categories (use ONLY these names, exactly as written):
 ${JSON.stringify(job.categories)}
 
 Account owner (a transfer to or from this name is between own accounts): ${JSON.stringify(job.owner ?? [])}
@@ -34,7 +35,7 @@ Car cost kinds (empty = the owner has no car): ${JSON.stringify(job.car_kinds ??
 Home cost kinds (empty = the owner has no property): ${JSON.stringify(job.home_kinds ?? [])}
 
 Transactions (amount < 0 is an expense, > 0 is income):
-${JSON.stringify(job.items)}`;
+${JSON.stringify(job.items)}`);
 
   const out = await ai.json<{ items?: unknown[] }>({
     schema: CATEGORIZE_SCHEMA,

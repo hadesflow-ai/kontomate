@@ -1,35 +1,21 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router";
 import { CheckCircle2, KeyRound, Loader2, Sparkles, Trash2 } from "lucide-react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Field, NativeSelect, Panel } from "@/components/finance/ui";
 import { useToast } from "@/hooks/use-toast";
-import { apiPost, useFinance, useFinanceMutation } from "@/lib/api";
-import { config } from "@/lib/config";
+import { useFinance, useFinanceMutation } from "@/lib/api";
+import { AI_KEY, aiCall, useAiStatus } from "@/lib/ai-status";
 import { t, tMaybe } from "@/i18n";
 
 /**
  * Settings → AI: the user's own AI service and key (server/ai/config.ts). The key goes to the local server once
  * and never comes back: the page only sees its last 4 characters.
  */
-export interface AiStatus {
-  configured: boolean;
-  provider: "openrouter" | "custom";
-  base_url: string;
-  model: string;
-  key_hint: string | null;
-  secure_storage: boolean;
-}
 
-const AI_KEY = ["ai-status"];
 const DEFAULT_MODEL = "anthropic/claude-haiku-5.5";
-const aiCall = (body: Record<string, unknown>) => apiPost<AiStatus>(config.routes.ai, body, 60_000);
-
-function useAiStatus() {
-  return useQuery({ queryKey: AI_KEY, queryFn: () => aiCall({ action: "status" }), staleTime: 60_000 });
-}
 
 /** Shown on the Assistant and Import pages while no AI is set up. */
 export function AiNeededNotice({ feature }: { feature: "assistant" | "import" }) {
@@ -42,6 +28,13 @@ export function AiNeededNotice({ feature }: { feature: "assistant" | "import" })
         <div>
           <p className="font-medium">{t("ai.neededTitle")}</p>
           <p className="text-sm text-muted-foreground">{t(feature === "assistant" ? "ai.neededAssistant" : "ai.neededImport")}</p>
+          {feature === "import" && (
+            <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+              <span className="text-muted-foreground">{t("ai.altLead")}</span>
+              <Link to="/connections" className="font-medium underline underline-offset-2">{t("ai.altBank")}</Link>
+              <Link to="/accounts" className="font-medium underline underline-offset-2">{t("ai.altManual")}</Link>
+            </p>
+          )}
         </div>
       </div>
       <Button asChild variant="outline"><Link to="/settings#ai"><KeyRound /> {t("ai.setUp")}</Link></Button>
@@ -126,9 +119,14 @@ export function AiPanel() {
             <Input id="ai-key" type="password" autoComplete="off" spellCheck={false} value={key} onChange={(e) => setKey(e.target.value)}
               placeholder={s.key_hint && sameProvider ? s.key_hint : provider === "openrouter" ? "sk-or-…" : ""} />
           </Field>
-          <Field id="ai-model" label={t("ai.model")} hint={t("ai.modelHint", { model: DEFAULT_MODEL })}>
-            <Input id="ai-model" spellCheck={false} placeholder={DEFAULT_MODEL} value={model} onChange={(e) => setModel(e.target.value)} />
-          </Field>
+          <details className="rounded-lg border border-border p-3" open={!!model}>
+            <summary className="cursor-pointer text-sm font-medium">{t("ai.advanced")}</summary>
+            <div className="mt-3">
+              <Field id="ai-model" label={t("ai.model")} hint={t("ai.modelHint", { model: DEFAULT_MODEL })}>
+                <Input id="ai-model" spellCheck={false} placeholder={DEFAULT_MODEL} value={model} onChange={(e) => setModel(e.target.value)} />
+              </Field>
+            </div>
+          </details>
           <p className="text-xs text-muted-foreground">{t(s.secure_storage ? "ai.secureStorage" : "ai.plainStorage")}</p>
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           <div className="flex flex-wrap gap-2">
