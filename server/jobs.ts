@@ -15,6 +15,7 @@ import type { Ai } from "./ai/client";
 import { categorizeNow } from "./ai/categorize";
 import { writeMonthlyReport } from "./ai/report";
 import type { Db } from "./db";
+import { lastMonth, localDay, readZone } from "./time";
 
 type JobName = "prices" | "hourly" | "sync" | "daily" | "monthly";
 type State = Partial<Record<JobName, string>>; // ISO time of the last successful run, or "YYYY-MM" for monthly
@@ -34,12 +35,6 @@ export interface JobOptions {
 
 const MIN = 60_000;
 const EVERY: Record<Exclude<JobName, "monthly">, number> = { prices: 15 * MIN, hourly: 60 * MIN, sync: 6 * 60 * MIN, daily: 24 * 60 * MIN };
-
-const lastMonth = (d = new Date()) => {
-  const m = new Date(d.getFullYear(), d.getMonth() - 1, 1);
-  return `${m.getFullYear()}-${String(m.getMonth() + 1).padStart(2, "0")}`;
-};
-const localDay = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
 type Json = Record<string, unknown>;
 interface CoinPrice { eur?: number; eur_24h_change?: number | null }
@@ -108,7 +103,7 @@ export function startJobs({ db, stateFile, onNotify, log = console.log, fetch: f
 
   const due = (name: JobName, now: Date): boolean => {
     if (name === "monthly") return state.monthly !== lastMonth(now);
-    if (name === "daily") return !state.daily || state.daily.slice(0, 10) < localDay(now);
+    if (name === "daily") return !state.daily || localDay(new Date(state.daily)) !== localDay(now);
     return !state[name] || now.getTime() - Date.parse(state[name]!) >= EVERY[name] - 30_000;
   };
 
@@ -126,10 +121,22 @@ export function startJobs({ db, stateFile, onNotify, log = console.log, fetch: f
     if (rows.length) { lastNotified = rows[rows.length - 1].id; onNotify(rows); }
   };
 
+  let ticked = Date.now(), zoneRead = ticked;
+  /** After a sleep (a laptop travels closed) and once an hour, the computer may be in another time zone. */
+  const followZone = async () => {
+    const at = Date.now(), slept = at - ticked > 3 * MIN;
+    ticked = at;
+    if (!slept && at - zoneRead < 60 * MIN) return;
+    zoneRead = at;
+    await readZone();
+    await db.followZone();
+  };
+
   const tick = async () => {
     if (running || stopped) return;
     running = true;
     try {
+      await followZone();
       await notifyNew();
       const now = new Date();
       for (const name of Object.keys(jobs) as JobName[]) {

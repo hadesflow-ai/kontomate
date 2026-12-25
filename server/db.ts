@@ -6,6 +6,8 @@
  *   (a backup is taken first, see backup.ts).
  * - One user: id 1, always. Row-level security stays on (the SQL expects it), so every query runs as the restricted
  *   role kontomate_app with app.user_id = 1, exactly as the hosted API did.
+ * - "Today" and "this month" are the user's: the database counts in the computer's time zone (online demo: the
+ *   browser's), not in UTC.
  * - Business logic stays in SQL: api.finance(method, params, user) for the app, api.internal() for the server side.
  */
 import { PGlite, type PGliteOptions } from "@electric-sql/pglite";
@@ -22,6 +24,8 @@ export interface Db {
   all<T = Record<string, unknown>>(sql: string, params?: unknown[]): Promise<T[]>;
   finance(method: string, params?: Record<string, unknown>): Promise<unknown>;
   internal(method: string, params?: Record<string, unknown>): Promise<unknown>;
+  /** Follows the computer's time zone, which may have changed since the start. */
+  followZone(): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -47,6 +51,21 @@ export class OpenError extends Error {
 /** Postgres' codes for broken files (XX…, 58…), or no code at all: Postgres itself gave up. */
 const isDamage = (e: unknown) => /^(XX|58|$)/.test(String((e as { code?: unknown })?.code ?? ""));
 
+async function setLocalZone(pg: PGlite): Promise<void> {
+  const minutes = -new Date().getTimezoneOffset(), size = Math.abs(minutes);
+  const hours = [Math.floor(size / 60), size % 60].map((n) => String(n).padStart(2, "0")).join(":");
+  // For a zone Postgres doesn't know, or knows with outdated rules: today's difference to UTC. In this notation of
+  // Postgres the name comes first and the sign is the other way round.
+  const fixed = `<${minutes < 0 ? "-" : "+"}${hours.replace(":", "")}>${minutes < 0 ? "+" : "-"}${hours}`;
+  for (const zone of [Intl.DateTimeFormat().resolvedOptions().timeZone, fixed]) {
+    try {
+      await pg.query("SELECT set_config('TimeZone', $1, false)", [zone]);
+      const db = (await pg.query<{ m: number }>("SELECT extract(timezone FROM now())::int / 60 AS m")).rows[0].m;
+      if (db === minutes) return;
+    } catch { /* unknown: the difference will do */ }
+  }
+}
+
 export async function openDb({ dataDir, loadDataDir, files, mustHaveData, schema, log = () => {} }: OpenOptions): Promise<Db> {
   const t0 = Date.now();
   let pg: PGlite;
@@ -60,6 +79,7 @@ export async function openDb({ dataDir, loadDataDir, files, mustHaveData, schema
     if (mustHaveData && !(await pg.query<{ ok: boolean }>("SELECT to_regclass('public.transactions') IS NOT NULL AS ok")).rows[0].ok) {
       throw new Error("restore_invalid_file");
     }
+    await setLocalZone(pg);
     // All or nothing: after a failed upgrade the data is as it was, and the version before still opens it.
     await pg.transaction(async (tx) => {
       for (const sql of schema) await tx.exec(sql);
@@ -89,6 +109,7 @@ export async function openDb({ dataDir, loadDataDir, files, mustHaveData, schema
       (await one<{ r: unknown }>("SELECT api.finance($1, $2::jsonb, $3) AS r", [method, JSON.stringify(params), USER_ID]))?.r,
     internal: async (method, params = {}) =>
       (await one<{ r: unknown }>("SELECT api.internal($1, $2::jsonb, $3) AS r", [method, JSON.stringify(params), USER_ID]))?.r,
+    followZone: () => setLocalZone(pg),
     close: () => pg.close(),
   };
 }
