@@ -119,7 +119,7 @@ function prune(dir: string, upcoming?: string) {
 export function preUpgradeCopy(dataDir: string, dir: string, fromVersion: string): string {
   const target = path.join(dir, `pre-upgrade-${fromVersion}-${stamp()}`);
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
-  copyTree(dataDir, `${target}${PART}`);
+  copyTree(dataDir, `${target}${PART}`, false);
   rename(`${target}${PART}`, target);
   for (const c of listCopies(dir).filter((x) => x.kind === "update").slice(3)) removeTree(c.file);
   return target;

@@ -93,17 +93,22 @@ export function removeParts(dir: string): void {
   for (const n of names) if (n.endsWith(PART)) removeTree(path.join(dir, n));
 }
 
-/** Copies a file or a folder with everything in it, times included, and waits until the disk has it. */
-export function copyTree(from: string, to: string): void {
+/**
+ * Copies a file or a folder with everything in it, times included, and waits until the disk has it: with the thousand
+ * files of a database that takes seconds. safe = false: the original stays, so a power cut may cost the copy.
+ */
+export function copyTree(from: string, to: string, safe = true): void {
   const st = fs.statSync(from);
   if (st.isDirectory()) {
     fs.mkdirSync(to, { recursive: true, mode: 0o700 });
-    for (const n of fs.readdirSync(from)) copyTree(path.join(from, n), path.join(to, n));
-    flushFolder(to);
+    for (const n of fs.readdirSync(from)) copyTree(path.join(from, n), path.join(to, n), safe);
+    if (safe) flushFolder(to);
   } else if (st.isFile()) {
     fs.copyFileSync(from, to);
-    const fd = fs.openSync(to, "r+");
-    try { flush(fd); } finally { fs.closeSync(fd); }
+    if (safe) {
+      const fd = fs.openSync(to, "r+");
+      try { flush(fd); } finally { fs.closeSync(fd); }
+    }
     fs.utimesSync(to, st.atime, st.mtime);
   }
 }
