@@ -6,18 +6,22 @@
  * bank or platform keys).
  *
  * - One instance only: the database is a folder only one process may open. A second start focuses the window.
- * - Quitting closes the database cleanly; a crash or power cut is covered by Postgres' own write-ahead log and the
- *   daily backups.
+ * - Quitting closes the database cleanly; a crash or power cut is covered by Postgres' own write-ahead log (flushed
+ *   to the disk after each change, server/storage.ts) and the daily backups.
+ * - A start that fails asks what to do (electron/recover.ts). The updater runs before the database, so a version that
+ *   can't start still gets its fix.
  * - AI apps (MCP) start this same executable with ELECTRON_RUN_AS_NODE=1 and dist-electron/mcp.mjs: plain Node
  *   with stdio (a GUI process on Windows has none), no window, no database. See server/mcp/cli.ts.
  * - `--data=<dir>` picks the data folder.
  */
 import { app, BrowserWindow, dialog, Notification, safeStorage, shell, Menu } from "electron";
 import path from "node:path";
-import { startApp, type RunningApp } from "../server/app";
+import { makeLogger, startApp, type RunningApp } from "../server/app";
 import { PLAIN_CODEC, type KeyCodec } from "../server/ai/config";
-import { resolveAppDir } from "../server/datadir";
+import { bringUpdateSwitch, isThere, resolveAppDir } from "../server/datadir";
+import { explain, startLanguage, toStartError } from "../server/recovery";
 import type { UpdateHooks } from "../server/update";
+import { recover } from "./recover";
 import { createUpdater } from "./updater";
 
 /**
@@ -56,12 +60,16 @@ function mcpCommand() {
 let win: BrowserWindow | null = null;
 let running: RunningApp | null = null;
 let quitting = false;
+/** The icon was clicked while the app was still closing: open it again after that. */
+let reopen = false;
+const update: { current: UpdateHooks | null } = { current: null };
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   app.on("second-instance", () => {
-    if (!win) return;
+    if (quitting) { reopen = true; return; }
+    if (!win) { createWindow(); return; }
     if (win.isMinimized()) win.restore();
     win.show();
     win.focus();
@@ -70,20 +78,72 @@ if (!app.requestSingleInstanceLock()) {
 }
 
 function fatal(e: unknown) {
-  const msg = e instanceof Error ? e.message : String(e);
   running?.log(`fatal: ${e instanceof Error ? e.stack : e}`);
-  dialog.showErrorBox("KontoMate could not start", `${msg}\n\nYour data is safe in:\n${resolveAppDir(app.getPath("userData"))}`);
-  app.exit(1);
+  const baseDir = app.getPath("userData"), folder = resolveAppDir(baseDir);
+  const { title, text } = explain(toStartError(e, { folder }), startLanguage([folder, baseDir], app.getLocale()));
+  dialog.showErrorBox(title, text);
+  app.quit(); // with exit code 0, or a downloaded update isn't installed
+}
+
+/** A new process with the same start options; a downloaded update is installed on the way. */
+function relaunch() {
+  if (update.current?.status().state === "ready") return update.current.install();
+  app.relaunch();
+  app.exit(0);
 }
 
 async function boot() {
   if (!isMac) Menu.setApplicationMenu(null);
   const baseDir = app.getPath("userData");
-  const update: { current: UpdateHooks | null } = { current: null };
-  running = await startApp({
-    update,
+  let allowEmpty = false;
+  while (!running) {
     // The data may have been moved elsewhere (Settings → Your data → Move); userData then holds only a pointer.
-    appDir: resolveAppDir(baseDir),
+    const appDir = resolveAppDir(baseDir);
+    const log = makeLogger(appDir);
+    bringUpdateSwitch(baseDir, appDir);
+    // Without the folder the switch for updates can't be read, so nothing is looked up then.
+    if (isThere(baseDir, appDir)) update.current ??= await createUpdater({
+      appDir, version: app.getVersion(), packaged: app.isPackaged, platform: process.platform, log,
+      // Close the database before the installer runs; then the updater quits the app itself.
+      beforeInstall: async () => { quitting = true; await running?.close(); },
+    }).catch((e) => { log(`updater not started: ${(e as Error).message}`); return null; });
+    try {
+      running = await open(baseDir, appDir, allowEmpty, log);
+    } catch (e) {
+      const next = await recover({
+        error: toStartError(e, { folder: appDir, version: app.getVersion() }), baseDir, version: app.getVersion(),
+        lang: startLanguage([appDir, baseDir], app.getLocale()), updates: update.current, pickFile, pickFolder,
+        ask: async (box) => (await dialog.showMessageBox({ ...box, title: "KontoMate", defaultId: 0, cancelId: box.buttons.length - 1 })).response,
+        openPage: (url) => { void shell.openExternal(url); },
+      });
+      if (next === "quit") return app.quit();
+      if (next === "install") return update.current?.install();
+      if (next === "restart") return relaunch();
+      allowEmpty = next === "empty";
+    }
+  }
+  createWindow();
+  app.on("activate", () => { if (!win) createWindow(); });
+}
+
+async function pickFile() {
+  const r = await dialog.showOpenDialog(win ?? undefined as never, {
+    properties: ["openFile"], filters: [{ name: "KontoMate backup", extensions: ["gz"] }],
+  });
+  return r.canceled ? null : r.filePaths[0] ?? null;
+}
+async function pickFolder() {
+  const r = await dialog.showOpenDialog(win ?? undefined as never, { properties: ["openDirectory", "createDirectory"] });
+  return r.canceled ? null : r.filePaths[0] ?? null;
+}
+
+function open(baseDir: string, appDir: string, allowEmpty: boolean, log: (m: string) => void): Promise<RunningApp> {
+  return startApp({
+    update,
+    appDir,
+    baseDir,
+    allowEmpty,
+    log,
     staticDir: path.join(app.getAppPath(), "dist"),
     version: app.getVersion(),
     reveal: (p) => { void shell.openPath(p); },
@@ -94,18 +154,10 @@ async function boot() {
       restart: (after) => {
         if (quitting || !running) return;
         quitting = true;
-        running.close().then(() => after?.()).finally(() => { app.relaunch(); app.exit(0); });
+        running.close(after).finally(relaunch);
       },
-      pickFile: async () => {
-        const r = await dialog.showOpenDialog(win ?? undefined as never, {
-          properties: ["openFile"], filters: [{ name: "KontoMate backup", extensions: ["gz"] }],
-        });
-        return r.canceled ? null : r.filePaths[0] ?? null;
-      },
-      pickFolder: async () => {
-        const r = await dialog.showOpenDialog(win ?? undefined as never, { properties: ["openDirectory", "createDirectory"] });
-        return r.canceled ? null : r.filePaths[0] ?? null;
-      },
+      pickFile,
+      pickFolder,
     },
     onNotify: (items) => {
       if (!Notification.isSupported() || win?.isFocused()) return;
@@ -121,14 +173,6 @@ async function boot() {
       }
     },
   });
-  const started = running;
-  update.current = await createUpdater({
-    appDir: started.appDir, version: app.getVersion(), packaged: app.isPackaged, platform: process.platform, log: started.log,
-    // Close the database before the installer runs; then the updater quits the app itself.
-    beforeInstall: async () => { quitting = true; await started.close(); },
-  }).catch((e) => { started.log(`updater not started: ${(e as Error).message}`); return null; });
-  createWindow();
-  app.on("activate", () => { if (!win) createWindow(); });
 }
 
 function createWindow() {
@@ -173,5 +217,8 @@ app.on("before-quit", (e) => {
   if (quitting || !running) return;
   e.preventDefault();
   quitting = true;
-  running.close().finally(() => app.quit()); // app.quit, not exit: the updater installs on the quit event
+  running.close().finally(() => {
+    if (reopen && update.current?.status().state !== "ready") app.relaunch();
+    app.quit(); // app.quit, not exit: the updater installs on the quit event
+  });
 });

@@ -8,7 +8,7 @@
  *   role kontomate_app with app.user_id = 1, exactly as the hosted API did.
  * - Business logic stays in SQL: api.finance(method, params, user) for the app, api.internal() for the server side.
  */
-import { PGlite } from "@electric-sql/pglite";
+import { PGlite, type PGliteOptions } from "@electric-sql/pglite";
 
 export const USER_ID = 1;
 
@@ -30,22 +30,51 @@ export interface OpenOptions {
   dataDir?: string;
   /** A backup tarball to start from (restore). */
   loadDataDir?: Blob | File;
+  /** How the files in dataDir are written (server/storage.ts); not in the browser. */
+  files?: (dataDir: string) => NonNullable<PGliteOptions["fs"]>;
+  /** A copy being put back: it must hold KontoMate's data already, or restore_invalid_file. */
+  mustHaveData?: boolean;
   schema: SchemaSql;
   log?: (msg: string) => void;
 }
 
-export async function openDb({ dataDir, loadDataDir, schema, log = () => {} }: OpenOptions): Promise<Db> {
+/** Why the database can't be used: its files are damaged ("open"), or this version's SQL fails on the data ("schema"). */
+export class OpenError extends Error {
+  constructor(readonly stage: "open" | "schema", readonly reason: unknown) {
+    super(reason instanceof Error ? reason.message : String(reason));
+  }
+}
+/** Postgres' codes for broken files (XX…, 58…), or no code at all: Postgres itself gave up. */
+const isDamage = (e: unknown) => /^(XX|58|$)/.test(String((e as { code?: unknown })?.code ?? ""));
+
+export async function openDb({ dataDir, loadDataDir, files, mustHaveData, schema, log = () => {} }: OpenOptions): Promise<Db> {
   const t0 = Date.now();
-  const pg = loadDataDir ? new PGlite(dataDir, { loadDataDir }) : new PGlite(dataDir);
-  await pg.waitReady;
-  for (const sql of schema) await pg.exec(sql);
-  // The one local user. The password columns are unused (no login); the app lock has its own setting.
-  await pg.query(
-    `INSERT INTO users (id, username, password_hash, role, name, salt)
-     VALUES ($1, 'me', '-', 'owner', 'Me', '-') ON CONFLICT (id) DO NOTHING`,
-    [USER_ID],
-  );
-  await pg.query("SELECT setval(pg_get_serial_sequence('users', 'id'), GREATEST((SELECT max(id) FROM users), 1))");
+  let pg: PGlite;
+  try {
+    pg = new PGlite({ ...(dataDir && files ? { fs: files(dataDir) } : { dataDir }), loadDataDir });
+    await pg.waitReady;
+  } catch (e) {
+    throw new OpenError("open", e);
+  }
+  try {
+    if (mustHaveData && !(await pg.query<{ ok: boolean }>("SELECT to_regclass('public.transactions') IS NOT NULL AS ok")).rows[0].ok) {
+      throw new Error("restore_invalid_file");
+    }
+    // All or nothing: after a failed upgrade the data is as it was, and the version before still opens it.
+    await pg.transaction(async (tx) => {
+      for (const sql of schema) await tx.exec(sql);
+      // The one local user. The password columns are unused (no login); the app lock has its own setting.
+      await tx.query(
+        `INSERT INTO users (id, username, password_hash, role, name, salt)
+         VALUES ($1, 'me', '-', 'owner', 'Me', '-') ON CONFLICT (id) DO NOTHING`,
+        [USER_ID],
+      );
+      await tx.query("SELECT setval(pg_get_serial_sequence('users', 'id'), GREATEST((SELECT max(id) FROM users), 1))");
+    });
+  } catch (e) {
+    await pg.close().catch(() => {});
+    throw new OpenError(isDamage(e) ? "open" : "schema", e);
+  }
   await pg.exec("SET ROLE kontomate_app");
   await pg.query("SELECT set_config('app.user_id', $1, false)", [String(USER_ID)]);
   log(`database ready in ${Date.now() - t0} ms${dataDir ? ` (${dataDir})` : " (in memory)"}`);

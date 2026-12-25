@@ -107,6 +107,20 @@ export function copyTree(from: string, to: string): void {
   }
 }
 
+/** Moves a folder in one step; to another disk (a backups folder linked elsewhere) it is copied first. */
+export function moveTree(from: string, to: string): void {
+  try {
+    rename(from, to, 10_000);
+  } catch (e) {
+    if (codeOf(e) !== "EXDEV") throw e;
+    const part = `${to}${PART}`;
+    removeTree(part);
+    copyTree(from, part);
+    rename(part, to);
+    if (!removeTree(from)) throw e;
+  }
+}
+
 /** Waits until the disk has every file of a folder that something else wrote. */
 export function flushTree(dir: string): void {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {

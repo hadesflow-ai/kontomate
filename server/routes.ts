@@ -9,9 +9,11 @@ import type { Db } from "./db";
 import { apiErrorCode } from "./db";
 import fs from "node:fs";
 import path from "node:path";
-import { backupNow, listBackups, requestRestore } from "./backup";
+import { backupNow, listBackups } from "./backup";
+import { requestRestore } from "./restore";
 import { checkMoveTarget, cloudFolder, moveAppDir, same } from "./datadir";
 import type { DesktopHooks, StartNote } from "./datadir";
+import { writeFileSafe } from "./files";
 import type { UpdateHooks } from "./update";
 import { LockError, type AppLock } from "./lock";
 import { AiConfigError, type AiSettings } from "./ai/config";
@@ -47,10 +49,14 @@ export interface RouteDeps {
   mcp?: { command: string; args: string[]; env?: Record<string, string> };
   /** Updates from GitHub Releases (desktop app only). */
   update?: { current: UpdateHooks | null };
+  /** This app's version: a backup from a newer one is refused. */
+  version?: string;
+  /** The user picked another language (recovery.ts keeps it outside the database). */
+  onLanguage?: () => Promise<void>;
   log?: (msg: string) => void;
 }
 
-export function createRoutes({ db, files, lock, ai: aiSettings, connections, mcp, update, makeAi = createAi, log = () => {} }: RouteDeps): Record<string, Handler> {
+export function createRoutes({ db, files, lock, ai: aiSettings, connections, mcp, update, version = "", onLanguage, makeAi = createAi, log = () => {} }: RouteDeps): Record<string, Handler> {
   const ok = (body: unknown = { ok: true }): Result => [200, body];
   const fail = (code: string, status = 400): Result => [status, { error: code }];
   /** The AI client, or ai_not_configured. Errors from the provider become their codes (502). */
@@ -101,7 +107,9 @@ export function createRoutes({ db, files, lock, ai: aiSettings, connections, mcp
       if (typeof b.method !== "string" || !METHOD.test(b.method)) return fail("invalid_method");
       const params = b.params ?? {};
       if (typeof params !== "object" || params === null || Array.isArray(params)) return fail("invalid_params");
-      return ok(await db.finance(b.method, params as Body));
+      const result = await db.finance(b.method, params as Body);
+      if (b.method === "settings.set" && (params as Body).key === "language") await onLanguage?.();
+      return ok(result);
     },
     // --- MCP (server/mcp/): AI apps on this computer, through the bridge (`--mcp`). Only the fixed tools of
     // mcp/tools.ts; the ones that change data only while the owner allows it (setting mcp_writes). ---
@@ -168,7 +176,7 @@ export function createRoutes({ db, files, lock, ai: aiSettings, connections, mcp
           file = await desktop.pickFile();
           if (!file) return ok({ cancelled: true });
         }
-        try { requestRestore(files.appDir, file); } catch (e) { return fail((e as Error).message); }
+        try { requestRestore(files.appDir, file, version); } catch (e) { return fail((e as Error).message); }
         setTimeout(() => desktop.restart(), 300);
         return ok({ restarting: true });
       }
@@ -199,7 +207,7 @@ export function createRoutes({ db, files, lock, ai: aiSettings, connections, mcp
         const from = files.appDir;
         setTimeout(() => desktop.restart(() => {
           try { moveAppDir(desktop.baseDir, from, target); } catch (e) {
-            fs.writeFileSync(path.join(from, "move-error"), e instanceof Error && e.message.startsWith("move_") ? e.message : "move_copy_failed");
+            writeFileSafe(path.join(from, "move-error"), e instanceof Error && e.message.startsWith("move_") ? e.message : "move_copy_failed");
           }
         }), 300);
         return ok({ restarting: true, target });
