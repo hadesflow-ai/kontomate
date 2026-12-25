@@ -102,4 +102,13 @@ await db.one("UPDATE imported_files SET account_id = NULL WHERE file_name = 'd.c
 await restart(db);
 check("also when the file doesn't say which account", await fileHoldings("d.csv"), ["XYZ"]);
 
+// Undoing a positions file takes the positions that still come from it, and only those.
+const undo = async (name, dry_run = false) => db.finance("imports.undo", { id: (await db.one("SELECT id FROM imported_files WHERE file_name = $1", [name])).id, dry_run });
+await db.finance("portfolio.import_holdings", { platform: "Broker", rows: stocks, files: file("e") });
+await db.finance("portfolio.import_holdings", { platform: "Broker", rows: coins, files: file("f"), keep_missing: true });
+check("undo says how many of the older file's positions go", (await undo("e.csv", true)).positions, 1);
+check("undoing the newer file keeps the older one's", [(await undo("f.csv")).positions, await total("Broker")], [1, 4000]);
+const emptied = await undo("e.csv");
+check("undoing the last one empties the platform", [emptied.positions, emptied.account_removed, await total("Broker")], [1, true, 0]);
+
 finish("portfolio");

@@ -2419,16 +2419,12 @@ BEGIN
       OR (pu.import_id IS NULL AND pu.source = 'document' AND pu.created_at = f.imported_at AND lower(pu.platform) = lower(f.platform)));
   ELSE
     acc := coalesce(f.account_id, api.import_portfolio_account(f.platform));
-    IF acc IS NOT NULL AND NOT EXISTS (
-      SELECT 1 FROM imported_files g WHERE g.kind = 'holdings' AND g.id <> f.id AND g.imported_at > f.imported_at
-        AND coalesce(g.account_id, api.import_portfolio_account(g.platform)) = acc) THEN
-      positions := (SELECT count(*) FROM holdings WHERE account_id = acc);
-    END IF;
+    positions := cardinality(api.file_holdings(f));
   END IF;
 END $$;
 
 -- Undo an import (27.11.2026): { id, dry_run? }. Removes exactly what that file added (its transactions, its
--- purchase lots, or the platform's positions when it is the latest positions file), then the file, so it can be
+-- purchase lots, or the positions that still come from it), then the file, so it can be
 -- imported again. Transactions another file has too stay and belong to that one (kept). An imported account left empty
 -- goes too. dry_run only counts, for the confirmation. → { transactions, purchases, positions, kept, account_removed }
 CREATE OR REPLACE FUNCTION api.f_imports__undo(p jsonb) RETURNS jsonb
@@ -2454,7 +2450,7 @@ BEGIN
     DELETE FROM recurring_investment_log WHERE purchase_id = pid;
     PERFORM api.remove_purchase(pid);
   END LOOP;
-  IF r.positions > 0 THEN DELETE FROM holdings WHERE account_id = r.acc; END IF;
+  DELETE FROM holdings WHERE id = ANY (api.file_holdings(f));
   DELETE FROM imported_files WHERE id = f.id;
   FOREACH acc IN ARRAY accs || CASE WHEN r.acc IS NULL THEN '{}'::bigint[] ELSE ARRAY[r.acc] END LOOP
     -- The balances written since then counted this file. Rolled again from the balance known before it; when the
