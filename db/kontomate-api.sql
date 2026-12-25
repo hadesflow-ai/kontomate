@@ -1659,18 +1659,19 @@ BEGIN
         WHERE category_id IS NULL AND amount < 0 AND booked_at >= m_start AND booked_at < m_end AND NOT is_pending)
     ),
     'categories', coalesce((
+      WITH t AS MATERIALIZED (  -- the month added up once, not once per category
+        SELECT category_id, sum(flow_eur) AS spent, count(*) AS n FROM api.v_transactions
+        WHERE booked_at >= m_start AND booked_at < m_end AND NOT is_pending GROUP BY 1
+      )
       SELECT jsonb_agg(x ORDER BY (x->>'spent_eur')::numeric DESC) FROM (
         SELECT jsonb_build_object(
           'id', c.id, 'name', c.name, 'kind', c.kind, 'icon', c.icon, 'color', c.color,
           'budget_eur', CASE WHEN NOT c.is_archived THEN c.monthly_budget END,
-          'spent_eur', round(coalesce(sum(t.flow_eur), 0), 2),
-          'count', count(t.id)
+          'spent_eur', round(coalesce(t.spent, 0), 2),
+          'count', coalesce(t.n, 0)
         ) AS x
-        FROM categories c
-        LEFT JOIN api.v_transactions t ON t.category_id = c.id AND t.booked_at >= m_start AND t.booked_at < m_end AND NOT t.is_pending
-        WHERE c.kind <> 'transfer'
-        GROUP BY c.id
-        HAVING NOT c.is_archived OR count(t.id) > 0
+        FROM categories c LEFT JOIN t ON t.category_id = c.id
+        WHERE c.kind <> 'transfer' AND (NOT c.is_archived OR t.n > 0)
       ) s
     ), '[]'),
     'daily', coalesce((
