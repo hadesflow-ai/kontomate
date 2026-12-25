@@ -110,6 +110,8 @@ show("t212 positions", await call("sync.store", {
     { source: "coingecko", price_symbol: "ripple", price: 2.1, currency: "EUR" }, { source: "coingecko", price_symbol: "cardano", price: 0.6, currency: "EUR" }] })]);
   const px = await job("SELECT (SELECT price::float FROM prices_latest pl JOIN assets a ON a.id = pl.asset_id WHERE a.symbol = 'XRP') AS xrp, (SELECT price::float FROM prices_latest pl JOIN assets a ON a.id = pl.asset_id WHERE a.symbol = 'ADA') AS ada");
   check("coins priced by their known CoinGecko id", targets.includes("ripple") && targets.includes("cardano") && !targets.includes("ada") && px.xrp === 2.1 && px.ada === 0.6, { targets, px });
+  const nano = await job("SELECT api.price_id('coingecko', 'XNO', NULL) AS by_ticker, api.price_id('coingecko', 'XNO', 'xno') AS ticker_as_id");
+  check("XNO is priced as nano", nano.by_ticker === "nano" && nano.ticker_as_id === "nano", nano);
 }
 // A platform calling an ETF a stock (IBKR: VWCE "VANG FTSE AW USDA") lands on the same asset as the watchlist ETF.
 {
