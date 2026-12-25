@@ -3774,7 +3774,8 @@ BEGIN
   DELETE FROM monthly_reports; DELETE FROM category_rules; DELETE FROM user_facts;
   UPDATE categories SET monthly_budget = NULL;
   DELETE FROM assets WHERE owner_user_id = api.uid();
-  DELETE FROM user_settings WHERE key = 'demo_data'; -- else "remove the demo" would later reset the owner's own limits
+  -- The owner's name, and the note about the demo: else "remove the demo" would later reset the owner's own limits.
+  DELETE FROM user_settings WHERE key IN ('own_names', 'demo_data');
   PERFORM api.f_chat__clear('{}'), api.default_alerts();
   RETURN jsonb_build_object('ok', true);
 END $$;

@@ -70,7 +70,16 @@ for (const old of [false, true]) {
   await db.finance("assistant.propose", { method: "transactions.add", params: { booked_at: "2026-12-10", amount: -5, description: "Coffee with Ann" } });
   for (const a of (await db.finance("alerts.list")).items) await db.finance("alerts.delete", { id: a.id });
   check("without the word nothing is deleted", [await db.internal("data.delete_all").catch((e) => e.message), (await count(db, "transactions")) > 0], ["confirm_delete", true]);
+  await db.finance("settings.set", { key: "own_names", value: ["Ann Example"] });
+  const row = await db.one(`WITH c AS (INSERT INTO connections (provider, external_id, name) VALUES ('enable_banking', 'b', 'Bank') RETURNING id),
+    a AS (INSERT INTO accounts (connection_id, external_id, name, kind, currency) SELECT id, 'main', 'Bank EUR', 'bank', 'EUR' FROM c RETURNING id)
+    INSERT INTO transactions (account_id, external_id, booked_at, amount, currency, description) SELECT id, 'b-1', '2026-12-09', -5, 'EUR', 'Shop' FROM a RETURNING id`);
+  await db.finance("transactions.delete", { id: row.id });
+  check("a deleted bank row leaves its mark", await count(db, "deleted_transactions"), 1);
   await db.internal("data.delete_all", { confirm: "ИЗТРИЙ" });
+  const left = [];
+  for (const table of (await db.one("SELECT api.user_tables() AS list")).list) if (await count(db, table)) left.push(table);
+  check("only an empty account is left: cash, manual assets, categories and the default alerts", left.sort(), ["accounts", "alert_rules", "categories", "connections"]);
   check("it takes what the assistant proposed and the owner's own assets", [await count(db, "assistant_actions"), await count(db, "assets WHERE owner_user_id IS NOT NULL")], [0, 0]);
   check("the two alerts every account starts with are back", (await db.finance("alerts.list")).items.map((a) => [a.kind, Number(a.threshold)]).sort(), [["budget_exceeded", 100], ["large_expense", 300]]);
   check("the demo is forgotten and can be loaded again", await db.finance("demo.status"), { loaded: false, can_load: true });
