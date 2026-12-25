@@ -476,6 +476,14 @@ BEGIN
   END IF;
 END $$;
 
+-- The alerts every account starts with: a large single expense (300 €) and going over the whole monthly budget.
+CREATE OR REPLACE FUNCTION api.default_alerts() RETURNS void
+LANGUAGE sql AS $$
+  INSERT INTO alert_rules (kind, threshold, note)
+  SELECT v.* FROM (VALUES ('large_expense', 300, 'По подразбиране'), ('budget_exceeded', 100, 'Целият месечен бюджет')) v(kind, threshold, note)
+  WHERE NOT EXISTS (SELECT 1 FROM alert_rules a WHERE a.kind = v.kind)
+$$;
+
 -- A new user's starting data: categories, default alerts, the manual connection with its two accounts.
 -- Stored in Bulgarian and shown translated (src/lib/seed-names.ts).
 CREATE OR REPLACE FUNCTION api.seed_user() RETURNS void
@@ -507,11 +515,7 @@ BEGIN
     ('Приятели и близки',    'transfer', 'users', 305),
     ('Инвестиции',           'transfer', 'line-chart', 310)
   ON CONFLICT (user_id, name) DO NOTHING;
-  -- A large single expense (300 €) and going over the whole monthly budget.
-  INSERT INTO alert_rules (kind, threshold, note)
-  SELECT 'large_expense', 300, 'По подразбиране' WHERE NOT EXISTS (SELECT 1 FROM alert_rules WHERE kind = 'large_expense');
-  INSERT INTO alert_rules (kind, threshold, note)
-  SELECT 'budget_exceeded', 100, 'Целият месечен бюджет' WHERE NOT EXISTS (SELECT 1 FROM alert_rules WHERE kind = 'budget_exceeded');
+  PERFORM api.default_alerts();
   INSERT INTO connections (provider, external_id, name) VALUES ('manual', 'manual', 'Ръчно въведени')
   ON CONFLICT (user_id, provider, external_id) DO UPDATE SET updated_at = now()
   RETURNING id INTO conn_id;
@@ -3499,56 +3503,32 @@ CREATE OR REPLACE FUNCTION api.f_chat__clear(p jsonb) RETURNS jsonb
 LANGUAGE plpgsql AS $$
 BEGIN
   DELETE FROM chat_messages;
+  DELETE FROM assistant_actions; -- what it proposed, with the details from the chat
   RETURN jsonb_build_object('ok', true);
 END $$;
 
--- Everything KontoMate stores about the user, as one JSON document (GDPR export).
+-- Everything KontoMate stores about the user, as one JSON document (GDPR export): every table of api.user_tables(), the
+-- settings by key, and the assets they refer to. Keys aren't in the database.
 CREATE OR REPLACE FUNCTION api.f_data__export(p jsonb) RETURNS jsonb
-LANGUAGE sql STABLE AS $$
-  SELECT jsonb_build_object(
-    'exported_at', now(),
-    'settings', (SELECT coalesce(jsonb_object_agg(key, value), '{}') FROM user_settings),
-    'connections', (SELECT coalesce(jsonb_agg(to_jsonb(x)), '[]') FROM connections x),
-    'accounts', (SELECT coalesce(jsonb_agg(to_jsonb(x)), '[]') FROM accounts x),
-    'balance_snapshots', (SELECT coalesce(jsonb_agg(to_jsonb(x)), '[]') FROM balance_snapshots x),
-    'transactions', (SELECT coalesce(jsonb_agg(to_jsonb(x)), '[]') FROM transactions x),
-    'categories', (SELECT coalesce(jsonb_agg(to_jsonb(x)), '[]') FROM categories x),
-    'category_rules', (SELECT coalesce(jsonb_agg(to_jsonb(x)), '[]') FROM category_rules x),
-    'assets', (SELECT coalesce(jsonb_agg(to_jsonb(x)), '[]') FROM assets x
-      WHERE x.owner_user_id IS NOT NULL OR x.id IN (SELECT asset_id FROM holdings UNION SELECT asset_id FROM watchlist)),
-    'holdings', (SELECT coalesce(jsonb_agg(to_jsonb(x)), '[]') FROM holdings x),
-    'investment_income', (SELECT coalesce(jsonb_agg(to_jsonb(x)), '[]') FROM investment_income x),
-    'net_worth_snapshots', (SELECT coalesce(jsonb_agg(to_jsonb(x)), '[]') FROM net_worth_snapshots x),
-    'income_sources', (SELECT coalesce(jsonb_agg(to_jsonb(x)), '[]') FROM income_sources x),
-    'planned_expenses', (SELECT coalesce(jsonb_agg(to_jsonb(x)), '[]') FROM planned_expenses x),
-    'recurring_investments', (SELECT coalesce(jsonb_agg(to_jsonb(x)), '[]') FROM recurring_investments x),
-    'recurring_investment_log', (SELECT coalesce(jsonb_agg(to_jsonb(x)), '[]') FROM recurring_investment_log x),
-    'purchases', (SELECT coalesce(jsonb_agg(to_jsonb(x)), '[]') FROM purchases x),
-    'imported_files', (SELECT coalesce(jsonb_agg(to_jsonb(x)), '[]') FROM imported_files x),
-    'vehicles', (SELECT coalesce(jsonb_agg(to_jsonb(x)), '[]') FROM vehicles x),
-    'vehicle_costs', (SELECT coalesce(jsonb_agg(to_jsonb(x)), '[]') FROM vehicle_costs x),
-    'vehicle_reminders', (SELECT coalesce(jsonb_agg(to_jsonb(x)), '[]') FROM vehicle_reminders x),
-    'properties', (SELECT coalesce(jsonb_agg(to_jsonb(x)), '[]') FROM properties x),
-    'property_costs', (SELECT coalesce(jsonb_agg(to_jsonb(x)), '[]') FROM property_costs x),
-    'property_reminders', (SELECT coalesce(jsonb_agg(to_jsonb(x)), '[]') FROM property_reminders x),
-    'goals', (SELECT coalesce(jsonb_agg(to_jsonb(x)), '[]') FROM goals x),
-    'watchlist', (SELECT coalesce(jsonb_agg(to_jsonb(x)), '[]') FROM watchlist x),
-    'alert_rules', (SELECT coalesce(jsonb_agg(to_jsonb(x)), '[]') FROM alert_rules x),
-    'notifications', (SELECT coalesce(jsonb_agg(to_jsonb(x)), '[]') FROM notifications x),
-    'detected_subscriptions', (SELECT coalesce(jsonb_agg(to_jsonb(x)), '[]') FROM detected_subscriptions x),
-    'transfer_rejections', (SELECT coalesce(jsonb_agg(to_jsonb(x)), '[]') FROM transfer_rejections x),
-    'monthly_reports', (SELECT coalesce(jsonb_agg(to_jsonb(x)), '[]') FROM monthly_reports x),
-    'chat_messages', (SELECT coalesce(jsonb_agg(to_jsonb(x)), '[]') FROM chat_messages x),
-    'user_facts', (SELECT coalesce(jsonb_agg(to_jsonb(x)), '[]') FROM user_facts x)
-  )
-$$;
+LANGUAGE plpgsql STABLE AS $$
+DECLARE t text; rows jsonb; res jsonb;
+BEGIN
+  SELECT jsonb_build_object('exported_at', now(), 'settings', coalesce(jsonb_object_agg(key, value), '{}')) INTO res FROM user_settings;
+  FOREACH t IN ARRAY array_remove(api.user_tables(), 'user_settings') LOOP
+    EXECUTE format('SELECT coalesce(jsonb_agg(to_jsonb(x)), ''[]'') FROM %I x', t) INTO rows;
+    res := res || jsonb_build_object(t, rows);
+  END LOOP;
+  RETURN res || jsonb_build_object('assets', (SELECT coalesce(jsonb_agg(to_jsonb(x)), '[]') FROM assets x
+    WHERE x.owner_user_id IS NOT NULL OR x.id IN (SELECT asset_id FROM holdings UNION SELECT asset_id FROM watchlist)));
+END $$;
 
--- Delete all personal finance data and the stored platform keys (keeps logins, categories, assets, prices).
+-- Delete all personal finance data and the stored platform keys: what is left is a new account that keeps its settings and
+-- categories (and the shared market assets with their prices).
 -- Only reachable through /api/data-delete, which first closes the bank consents.
 CREATE OR REPLACE FUNCTION api.i_data__delete_all(p jsonb) RETURNS jsonb
 LANGUAGE plpgsql AS $$
 BEGIN
-  IF p->>'confirm' <> 'ИЗТРИЙ' THEN PERFORM api.fail('confirm_delete'); END IF;
+  IF p->>'confirm' IS DISTINCT FROM 'ИЗТРИЙ' THEN PERFORM api.fail('confirm_delete'); END IF;
   DELETE FROM transactions; DELETE FROM balance_snapshots; DELETE FROM holdings; DELETE FROM investment_income;
   DELETE FROM accounts a USING connections c WHERE c.id = a.connection_id AND c.provider <> 'manual';
   DELETE FROM connections WHERE provider <> 'manual';
@@ -3557,7 +3537,9 @@ BEGIN
   DELETE FROM notifications; DELETE FROM detected_subscriptions; DELETE FROM transfer_rejections;
   DELETE FROM monthly_reports; DELETE FROM category_rules; DELETE FROM user_facts;
   UPDATE categories SET monthly_budget = NULL;
-  PERFORM api.f_chat__clear('{}');
+  DELETE FROM assets WHERE owner_user_id = api.uid();
+  DELETE FROM user_settings WHERE key = 'demo_data'; -- else "remove the demo" would later reset the owner's own limits
+  PERFORM api.f_chat__clear('{}'), api.default_alerts();
   RETURN jsonb_build_object('ok', true);
 END $$;
 
@@ -4065,7 +4047,7 @@ DECLARE
   etf bigint; btc bigint; eth bigint; gold bigint; sol bigint;
   car bigint; home bigint; studio bigint; pid bigint; per text; st jsonb;
   d date; i int; n int := 0; cnt int;
-  ids jsonb := '{}'; budgets jsonb := '{}'; r jsonb; cat bigint; old numeric; nw jsonb;
+  ids jsonb := '{}'; budgets jsonb := '{}'; limits jsonb; r jsonb; cat bigint; old numeric; nw jsonb;
   lots jsonb := '[]'; watched jsonb := '[]'; alerts jsonb := '[]'; periods jsonb := '[]';
   groceries bigint := api.demo_category('Храна и супермаркет');
   food bigint := api.demo_category('Ресторанти и кафе');
@@ -4184,6 +4166,7 @@ BEGIN
   UPDATE categories SET monthly_budget = CASE id WHEN groceries THEN 400 WHEN food THEN 120 WHEN transport THEN 150
     WHEN housing THEN 650 WHEN bills THEN 90 WHEN phone THEN 30 ELSE 30 END
   WHERE id IN (groceries, food, transport, housing, bills, phone, subs);
+  limits := (SELECT jsonb_object_agg(id, monthly_budget) FROM categories WHERE id IN (groceries, food, transport, housing, bills, phone, subs));
 
   -- 1 g of gold a month (a quantity-based recurring investment) with its last three bought lots (Portfolio → Purchases)
   IF gold IS NOT NULL THEN
@@ -4286,15 +4269,17 @@ BEGIN
   ids := ids || jsonb_build_object('vehicles', jsonb_build_array(car), 'properties', jsonb_build_array(home, studio),
     'purchases', lots, 'watchlist', watched, 'alerts', alerts, 'reports', periods);
   INSERT INTO user_settings (key, value)
-  VALUES ('demo_data', jsonb_build_object('loaded_at', now(), 'ids', ids, 'budgets', budgets, 'assets', jsonb_build_array(etf)))
+  VALUES ('demo_data', jsonb_build_object('loaded_at', now(), 'ids', ids, 'budgets', budgets, 'limits', limits, 'assets', jsonb_build_array(etf)))
   ON CONFLICT (user_id, key) DO UPDATE SET value = EXCLUDED.value;
   RETURN jsonb_build_object('ok', true, 'transactions', (SELECT count(*) FROM transactions WHERE account_id = a_cur));
 END $$;
 
--- Removes exactly what f_demo__load added (the user's own entries made since then stay).
+-- Removes what f_demo__load added and what the app worked out from it since (net worth, notifications, reports, which all
+-- have demo money in them). The user's own entries made since then stay.
 CREATE OR REPLACE FUNCTION api.f_demo__clear(p jsonb) RETURNS jsonb
 LANGUAGE plpgsql AS $$
 DECLARE d jsonb := api.setting('demo_data'); k text; v jsonb;
+  since timestamptz := (d->>'loaded_at')::timestamptz - interval '1 minute';
 BEGIN
   IF d IS NULL OR d = 'null'::jsonb THEN PERFORM api.fail('demo_not_loaded'); END IF;
   FOR v IN SELECT jsonb_array_elements(coalesce(d->'ids'->'purchases', '[]')) LOOP
@@ -4305,21 +4290,21 @@ BEGIN
   DELETE FROM properties WHERE id IN (SELECT (jsonb_array_elements_text(coalesce(d->'ids'->'properties', '[]')))::bigint);
   DELETE FROM watchlist WHERE asset_id IN (SELECT (jsonb_array_elements_text(coalesce(d->'ids'->'watchlist', '[]')))::bigint);
   DELETE FROM alert_rules WHERE id IN (SELECT (jsonb_array_elements_text(coalesce(d->'ids'->'alerts', '[]')))::bigint);
-  DELETE FROM monthly_reports WHERE period IN (SELECT jsonb_array_elements_text(coalesce(d->'ids'->'reports', '[]')));
-  -- The subscriptions and notifications the demo made (written within a minute of loading it)
-  DELETE FROM detected_subscriptions
-    WHERE updated_at BETWEEN (d->>'loaded_at')::timestamptz - interval '1 minute' AND (d->>'loaded_at')::timestamptz + interval '1 minute';
-  DELETE FROM notifications
-    WHERE created_at BETWEEN (d->>'loaded_at')::timestamptz - interval '1 minute' AND (d->>'loaded_at')::timestamptz + interval '1 minute';
+  DELETE FROM monthly_reports WHERE created_at >= since OR period IN (SELECT jsonb_array_elements_text(coalesce(d->'ids'->'reports', '[]')));
+  DELETE FROM detected_subscriptions WHERE merchant_key NOT IN (SELECT api.merchant_key(counterparty, description) FROM transactions WHERE amount < 0);
+  PERFORM api.refresh_subscriptions();
+  DELETE FROM notifications WHERE created_at >= since AND kind <> 'sync_error'; -- the demo has nothing to sync
   DELETE FROM income_sources WHERE id IN (SELECT (jsonb_array_elements_text(coalesce(d->'ids'->'income', '[]')))::bigint);
   DELETE FROM planned_expenses WHERE id IN (SELECT (jsonb_array_elements_text(coalesce(d->'ids'->'expenses', '[]')))::bigint);
   DELETE FROM recurring_investments WHERE id IN (SELECT (jsonb_array_elements_text(coalesce(d->'ids'->'recurring', '[]')))::bigint);
   DELETE FROM goals WHERE id IN (SELECT (jsonb_array_elements_text(coalesce(d->'ids'->'goals', '[]')))::bigint);
+  -- A limit goes back to what it was, unless the owner has set another one since (up to 0.1.2 the demo's weren't noted: by name)
   FOR k, v IN SELECT * FROM jsonb_each(coalesce(d->'budgets', '{}')) LOOP
-    UPDATE categories SET monthly_budget = CASE WHEN jsonb_typeof(v) = 'number' THEN (v #>> '{}')::numeric END WHERE id = k::bigint;
+    UPDATE categories SET monthly_budget = CASE WHEN jsonb_typeof(v) = 'number' THEN (v #>> '{}')::numeric END
+    WHERE id = k::bigint AND monthly_budget = coalesce((d->'limits'->>k)::numeric, CASE name WHEN 'Храна и супермаркет' THEN 400
+      WHEN 'Ресторанти и кафе' THEN 120 WHEN 'Транспорт и гориво' THEN 150 WHEN 'Жилище и наем' THEN 650 WHEN 'Сметки и комунални' THEN 90 ELSE 30 END);
   END LOOP;
-  DELETE FROM net_worth_snapshots WHERE as_of < current_date AND created_at <= (d->>'loaded_at')::timestamptz + interval '1 minute'
-    AND created_at >= (d->>'loaded_at')::timestamptz - interval '1 minute';
+  DELETE FROM net_worth_snapshots WHERE created_at >= since OR as_of >= since::date;
   DELETE FROM assets a WHERE a.owner_user_id = api.uid() AND a.id IN (SELECT (jsonb_array_elements_text(coalesce(d->'assets', '[]')))::bigint)
     AND NOT EXISTS (SELECT 1 FROM holdings h WHERE h.asset_id = a.id);
   DELETE FROM user_settings WHERE key = 'demo_data';
@@ -4779,9 +4764,9 @@ END $$;
 -- The price ids to fetch, for shared and private assets alike. SECURITY DEFINER (the owner of this file,
 -- not kontomate_app) so it sees every user's private assets past row-level security: it returns only
 -- price-feed ids, never who holds what.
--- search_path = pg_catalog, pg_temp (security audit run-2, 26.11.2026): kontomate_app may create objects in
--- schema public (see the grants below), so public is never on a definer's path, or an operator or function planted
--- there (e.g. >(numeric, integer)) would run with the owner's rights. Tables and api.* calls are qualified.
+-- search_path = pg_catalog, pg_temp (security audit run-2, 26.11.2026): public is never on a definer's path, or an
+-- operator or function planted there (e.g. >(numeric, integer)) would run with the owner's rights. Tables and api.*
+-- calls are qualified.
 CREATE OR REPLACE FUNCTION api.job_price_targets() RETURNS jsonb
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
   SELECT jsonb_build_object(
@@ -4820,7 +4805,8 @@ DECLARE r jsonb; a public.assets; pr numeric; cur text; n int := 0; k text; v js
 BEGIN
   IF jsonb_typeof(p->'fx') = 'object' THEN
     FOR k, v IN SELECT * FROM jsonb_each(p->'fx') LOOP
-      IF k ~ '^[A-Z]{3}$' AND (v #>> '{}')::numeric > 0::numeric THEN
+      -- not the euro itself, nor the lev, whose rate is fixed
+      IF k ~ '^[A-Z]{3}$' AND k NOT IN ('EUR', 'BGN') AND (v #>> '{}')::numeric > 0::numeric THEN
         INSERT INTO public.fx_rates (currency, per_eur, updated_at) VALUES (k, (v #>> '{}')::numeric, now())
         ON CONFLICT (currency) DO UPDATE SET per_eur = EXCLUDED.per_eur, updated_at = now();
       END IF;
@@ -5371,9 +5357,8 @@ DO $$ BEGIN
   END IF;
 END $$;
 GRANT USAGE ON SCHEMA public, api TO kontomate_app;
--- CREATE dates from the hosted version (its chat memory made its own table). Because of this grant, no SECURITY DEFINER function may have public on
--- its search_path (see api.job_price_targets).
-GRANT CREATE ON SCHEMA public TO kontomate_app;
+-- The role works with data only; up to 0.1.2 it could also create objects in public (from the hosted version).
+REVOKE CREATE ON SCHEMA public FROM kontomate_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO kontomate_app;
 GRANT USAGE, SELECT, UPDATE ON ALL SEQUENCES IN SCHEMA public TO kontomate_app;
 GRANT SELECT ON ALL TABLES IN SCHEMA api TO kontomate_app;

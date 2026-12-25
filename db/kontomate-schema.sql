@@ -256,6 +256,8 @@ CREATE TABLE IF NOT EXISTS fx_rates (
 );
 INSERT INTO fx_rates (currency, per_eur) VALUES ('EUR', 1), ('BGN', 1.95583), ('USD', 1.08), ('USDT', 1.08), ('USDC', 1.08), ('GBP', 0.85)
 ON CONFLICT (currency) DO NOTHING;
+-- The lev's rate is fixed by law; up to 0.1.2 a rate feed could replace it.
+UPDATE fx_rates SET per_eur = 1.95583 WHERE currency = 'BGN' AND per_eur <> 1.95583;
 
 CREATE TABLE IF NOT EXISTS investment_income (
   id BIGSERIAL PRIMARY KEY,

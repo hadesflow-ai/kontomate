@@ -1343,12 +1343,12 @@ expectEq("fmt_money bg", (await job("SELECT api.fmt_money(1532.2) AS v")).v, "1 
     imp.inserted === 2 && mine.length === 2 && saved.updated === 1 && Number(saved.remaining) >= 1 && after === 1, { saved, after });
 }
 
-// SECURITY DEFINER price jobs (security audit run-2, lead #1): kontomate_app may create objects in schema public
-// (GRANT CREATE in kontomate-api.sql), so an operator it plants there must never run with the definer's (the file owner's) rights.
-// The jobs pin search_path = pg_catalog, pg_temp and schema-qualify their tables.
+// SECURITY DEFINER price jobs (security audit run-2, lead #1): an operator planted in schema public must never run with the
+// definer's (the file owner's) rights. The jobs pin search_path = pg_catalog, pg_temp and schema-qualify their tables.
+// (Planted by the owner here: kontomate_app itself can't create objects any more, see scripts/sql-tests/demo.test.mjs.)
 {
-  await db.exec(`
-    CREATE TABLE public.audit_probe (who text);
+  await db.exec(`RESET ROLE;
+    CREATE TABLE public.audit_probe (who text); GRANT ALL ON public.audit_probe TO kontomate_app;
     CREATE FUNCTION public.audit_probe_gt(numeric, integer) RETURNS boolean LANGUAGE plpgsql AS
       'BEGIN INSERT INTO public.audit_probe VALUES (current_user); RETURN $1 > $2::numeric; END';
     CREATE FUNCTION public.audit_probe_le(numeric, integer) RETURNS boolean LANGUAGE plpgsql AS
@@ -1357,15 +1357,15 @@ expectEq("fmt_money bg", (await job("SELECT api.fmt_money(1532.2) AS v")).v, "1 
       'BEGIN INSERT INTO public.audit_probe VALUES (current_user); RETURN $1 = $2::numeric; END';
     CREATE OPERATOR public.> (LEFTARG = numeric, RIGHTARG = integer, FUNCTION = public.audit_probe_gt);
     CREATE OPERATOR public.<= (LEFTARG = numeric, RIGHTARG = integer, FUNCTION = public.audit_probe_le);
-    CREATE OPERATOR public.= (LEFTARG = numeric, RIGHTARG = integer, FUNCTION = public.audit_probe_eq);`);
+    CREATE OPERATOR public.= (LEFTARG = numeric, RIGHTARG = integer, FUNCTION = public.audit_probe_eq); SET ROLE kontomate_app;`);
   const role = (await db.query("SELECT current_user AS u")).rows[0].u;
   await job(`SELECT api.job_store_prices('{"fx":{"USD":1.1},"prices":[{"source":"metals","price_symbol":"XAU","price":2000,"currency":"USD"}]}'::jsonb) AS r`);
   await job("SELECT api.job_price_targets() AS r");
   const who = (await db.query("SELECT DISTINCT who FROM public.audit_probe")).rows.map((r) => r.who);
-  check("an operator kontomate_app plants in public never runs as the price jobs' owner", role === "kontomate_app" && who.every((w) => w === "kontomate_app"), { role, who });
-  await db.exec(`DROP OPERATOR public.> (numeric, integer); DROP OPERATOR public.<= (numeric, integer); DROP OPERATOR public.= (numeric, integer);
+  check("an operator planted in public never runs as the price jobs' owner", role === "kontomate_app" && who.every((w) => w === "kontomate_app"), { role, who });
+  await db.exec(`RESET ROLE; DROP OPERATOR public.> (numeric, integer); DROP OPERATOR public.<= (numeric, integer); DROP OPERATOR public.= (numeric, integer);
     DROP FUNCTION public.audit_probe_gt(numeric, integer); DROP FUNCTION public.audit_probe_le(numeric, integer); DROP FUNCTION public.audit_probe_eq(numeric, integer);
-    DROP TABLE public.audit_probe;`);
+    DROP TABLE public.audit_probe; SET ROLE kontomate_app;`);
 }
 
 // Recurring reminders: one ahead, or the countdown 3, 2, 1 days before and on the day (02.12.2026)
