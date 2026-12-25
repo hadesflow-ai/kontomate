@@ -75,7 +75,7 @@ export function createAi(cfg: AiConfig, f: FetchLike = fetch): Ai {
     }>() ?? {}; // an HTML error page
     if (!res.ok || data.error) {
       const said = String(data.error?.message ?? res.text);
-      const detail = cfg.key ? said.replaceAll(cfg.key, "[key]") : said;
+      const detail = cfg.key ? said.split(cfg.key).join("[key]") : said;
       const status = res.ok ? Number(data.error?.code) || 500 : res.status;
       if (status === 401 || status === 403) throw new AiError("ai_key_invalid", detail);
       if (status === 402) throw new AiError("ai_no_credit", detail);
@@ -121,7 +121,7 @@ function asObject(value: unknown, schema: unknown): unknown {
   if (Array.isArray(value)) return list ? { [list]: value } : undefined;
   if (!list || !value || Array.isArray((value as Record<string, unknown>)[list])) return value;
   const lists = Object.values(value).filter(Array.isArray);
-  return lists.length === 1 ? { ...value, [list]: lists[0] } : undefined;
+  return lists.length === 1 ? { ...(value as Record<string, unknown>), [list]: lists[0] } : undefined;
 }
 
 /** The JSON in a model's answer: plain, in a ```json fence, or the outermost {…} or […]. */

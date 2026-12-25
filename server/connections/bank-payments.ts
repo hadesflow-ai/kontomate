@@ -159,7 +159,7 @@ function isRepeat(p: Payment, first: Payment): boolean {
 
 /** Text the database takes: one zero byte or half an emoji would make it refuse the whole batch. */
 const cut = (s: string | null | undefined, max: number) =>
-  Array.from((s ?? "").replaceAll("\0", "").replace(/[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g, "")).slice(0, max).join("") || null;
+  Array.from((s ?? "").split("\0").join("").replace(/[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g, "")).slice(0, max).join("") || null;
 
 /**
  * The bank's list (page by page) as rows for sync.store, each payment once. `upgrade`: the first full read after
