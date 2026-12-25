@@ -43,13 +43,29 @@ export interface Goal {
   metric: "net_worth" | "investments" | "cash" | "manual";
   manual_current: number | null;
   current: number;
+  /** How fast this goal's kind of money grows (average of the last ~90 days); null: not known yet, or a manual goal. */
+  monthly_growth_eur: number | null;
   progress_pct: number | null;
+  /** When it is reached at that pace; null: not within 50 years. */
   eta: string | null;
   needed_per_month: number | null;
 }
 
+/** dashboard.attention: at most 5, most important first. `name` is the first of `count` (seeded names go through displayName). */
+export type AttentionItem = { link: string } & (
+  | { code: "connection_broken"; params: { count: number; name: string; expired: boolean } }
+  | { code: "consent_ending"; params: { count: number; name: string; date: string; days: number } }
+  | { code: "direction_unknown"; params: { count: number } }
+  | { code: "same_account"; params: { count: number; name: string } }
+  | { code: "unvalued"; params: Unvalued }
+  | { code: "transfers_suggested"; params: { count: number } }
+  | { code: "budget_over"; params: { count: number; name: string; spent_eur: number; budget_eur: number; over_eur: number } }
+  | { code: "uncategorized"; params: { count: number; month: string } }
+);
+
 export interface Overview {
   net_worth: NetWorth;
+  /** Against a day 30 to 40 days ago; null when there is no figure from then. */
   change_30d_eur: number | null;
   change_30d_pct: number | null;
   history: { date: string; total: number; cash: number; investments: number }[];

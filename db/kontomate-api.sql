@@ -306,9 +306,9 @@ DROP VIEW IF EXISTS api.v_transactions;
 DROP VIEW IF EXISTS api.v_positions;
 DROP VIEW IF EXISTS api.v_balances;
 CREATE VIEW api.v_balances WITH (security_invoker = true) AS
-SELECT DISTINCT ON (b.account_id) b.account_id, b.as_of, b.amount, b.currency
-FROM balance_snapshots b
-ORDER BY b.account_id, b.as_of DESC;
+SELECT a.id AS account_id, b.as_of, b.amount, b.currency
+FROM accounts a
+CROSS JOIN LATERAL (SELECT s.as_of, s.amount, s.currency FROM balance_snapshots s WHERE s.account_id = a.id ORDER BY s.as_of DESC LIMIT 1) b;
 
 -- One row per holding with its value. Price priority:
 --   market price (coingecko / twelvedata / metals / manual) → platform-reported value →
@@ -591,8 +591,9 @@ DECLARE
   m_start date := date_trunc('month', current_date)::date;
   tot jsonb := api.budget_totals(m_start, (m_start + interval '1 month')::date);
 BEGIN
+  -- Only from a day about 30 days ago (the app isn't opened every day): an older one isn't a change over 30 days
   SELECT total_eur INTO past FROM net_worth_snapshots
-  WHERE as_of <= current_date - 30 ORDER BY as_of DESC LIMIT 1;
+  WHERE as_of BETWEEN current_date - 40 AND current_date - 30 ORDER BY as_of DESC LIMIT 1;
 
   RETURN jsonb_build_object(
     'net_worth', nw,
@@ -632,9 +633,104 @@ BEGIN
       FROM connections
       WHERE status IN ('error', 'expired')
     ), '[]'),
-    'goals', (SELECT api.f_goals__list('{}')->'items'),
+    'goals', api.goals_now(nw)->'items',
     'last_sync', (SELECT max(last_synced_at) FROM connections)
   );
+END $$;
+
+-- How many transfers between own accounts are suggested, and the newest one. The full search only when it can find any: the
+-- same amount out of one account and into another, or more than one currency. Without nested loops, which take seconds
+-- with many transactions imported since the last start (no statistics yet).
+CREATE OR REPLACE FUNCTION api.transfers_waiting(OUT cnt int, OUT newest bigint)
+LANGUAGE plpgsql STABLE SET enable_nestloop = off AS $$
+BEGIN
+  cnt := 0;
+  IF EXISTS (SELECT 1 FROM transactions o JOIN transactions i ON i.amount = -o.amount AND i.currency = o.currency
+             WHERE o.amount < 0 AND o.booked_at >= current_date - 400 AND i.booked_at >= current_date - 400 AND i.account_id <> o.account_id
+               AND o.transfer_peer_id IS NULL AND i.transfer_peer_id IS NULL AND abs(i.booked_at - o.booked_at) <= 10)
+    OR (SELECT count(DISTINCT currency) FROM transactions WHERE booked_at >= current_date - 400) > 1 THEN
+    SELECT count(*), max(out_id) INTO cnt, newest FROM api.transfer_candidates();
+  END IF;
+END $$;
+
+-- What needs the owner's attention, most important first, at most 5: { items: [{ code, params, link }] }. One item per
+-- code, which names the first and counts them all, with the page to sort it out. Facts, never advice.
+CREATE OR REPLACE FUNCTION api.f_dashboard__attention(p jsonb) RETURNS jsonb
+LANGUAGE plpgsql AS $$
+DECLARE
+  items jsonb := '[]';
+  m_start date := date_trunc('month', current_date)::date;
+  r record; u jsonb; tx jsonb; n int;
+BEGIN
+  -- Not a bank that only waits for the end of its daily limit (retry_after)
+  SELECT count(*) AS cnt, (array_agg(name ORDER BY status DESC, updated_at DESC))[1] AS name, bool_or(status = 'expired') AS expired INTO r
+  FROM connections WHERE status = 'expired' OR (status = 'error' AND coalesce(retry_after < now() - interval '1 day', true));
+  IF r.cnt > 0 THEN
+    items := items || jsonb_build_object('code', 'connection_broken', 'link', '/connections',
+      'params', jsonb_build_object('count', r.cnt, 'name', r.name, 'expired', r.expired));
+  END IF;
+
+  SELECT count(*) AS cnt, (array_agg(name ORDER BY consent_expires_at))[1] AS name, min(consent_expires_at)::date AS d INTO r
+  FROM connections WHERE status = 'active' AND consent_expires_at::date <= current_date + 14;
+  IF r.cnt > 0 THEN
+    items := items || jsonb_build_object('code', 'consent_ending', 'link', '/connections',
+      'params', jsonb_build_object('count', r.cnt, 'name', r.name, 'date', r.d, 'days', greatest(r.d - current_date, 0)));
+  END IF;
+
+  -- Payments whose bank doesn't say whether the money came in or went out
+  IF EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = 'transactions'::regclass AND attname = 'direction_unknown' AND NOT attisdropped) THEN
+    EXECUTE 'SELECT count(*) FROM transactions WHERE direction_unknown' INTO n;
+    IF n > 0 THEN
+      items := items || jsonb_build_object('code', 'direction_unknown', 'link', '/accounts', 'params', jsonb_build_object('count', n));
+    END IF;
+  END IF;
+
+  -- An imported account that is also connected: its money counts twice. The account list decides (same_as); it is only
+  -- asked when an imported and a connected account share the end of their IBAN.
+  IF EXISTS (SELECT 1 FROM accounts i JOIN connections ci ON ci.id = i.connection_id AND ci.provider = 'import'
+             JOIN accounts a ON a.iban = i.iban AND a.currency = i.currency
+             JOIN connections ca ON ca.id = a.connection_id AND ca.provider NOT IN ('import', 'manual')) THEN
+    SELECT count(*) AS cnt, min(a->>'name') AS name INTO r
+    FROM jsonb_array_elements(api.f_accounts__list('{}')->'items') a WHERE a->>'same_as' IS NOT NULL;
+    IF r.cnt > 0 THEN
+      items := items || jsonb_build_object('code', 'same_account', 'link', '/accounts', 'params', jsonb_build_object('count', r.cnt, 'name', r.name));
+    END IF;
+  END IF;
+
+  -- This month's limits and payments without a rate, and payments without a category since last month
+  WITH t AS MATERIALIZED (
+    SELECT booked_at, category_id, currency, flow_eur FROM api.v_transactions
+    WHERE booked_at >= (m_start - interval '1 month')::date AND booked_at < (m_start + interval '1 month')::date
+      AND NOT is_pending AND flow <> 'transfer'
+  )
+  SELECT jsonb_build_object(
+    'unvalued', coalesce((SELECT jsonb_agg(jsonb_build_object('kind', 'transactions', 'name', NULL, 'currency', cur, 'reason', 'no_rate') ORDER BY cur)
+      FROM (SELECT DISTINCT upper(currency) AS cur FROM t WHERE booked_at >= m_start AND flow_eur IS NULL) x), '[]'),
+    'over', (SELECT jsonb_agg(jsonb_build_object('name', name, 'spent_eur', spent, 'budget_eur', lim, 'over_eur', spent - lim) ORDER BY spent - lim DESC)
+      FROM (SELECT c.name, c.monthly_budget AS lim, round(sum(t.flow_eur), 2) AS spent FROM t JOIN categories c ON c.id = t.category_id
+            WHERE t.booked_at >= m_start AND c.kind = 'expense' AND NOT c.is_archived AND c.monthly_budget > 0
+            GROUP BY c.id HAVING round(sum(t.flow_eur), 2) > c.monthly_budget) x),
+    'uncategorized', (SELECT jsonb_build_object('count', count(*), 'month', to_char(max(booked_at), 'YYYY-MM')) FROM t WHERE category_id IS NULL)
+  ) INTO tx;
+
+  u := (api.net_worth_now()->'unvalued') || (tx->'unvalued');
+  IF jsonb_array_length(u) > 0 THEN
+    items := items || jsonb_build_object('code', 'unvalued', 'params', (u->0) || jsonb_build_object('count', jsonb_array_length(u)),
+      'link', CASE u->0->>'kind' WHEN 'account' THEN '/accounts' WHEN 'position' THEN '/portfolio' ELSE '/budget' END);
+  END IF;
+
+  n := (SELECT cnt FROM api.transfers_waiting());
+  IF n > 0 THEN
+    items := items || jsonb_build_object('code', 'transfers_suggested', 'link', '/accounts', 'params', jsonb_build_object('count', n));
+  END IF;
+  IF jsonb_typeof(tx->'over') = 'array' THEN
+    items := items || jsonb_build_object('code', 'budget_over', 'link', '/budget',
+      'params', (tx->'over'->0) || jsonb_build_object('count', jsonb_array_length(tx->'over')));
+  END IF;
+  IF (tx->'uncategorized'->>'count')::int > 0 THEN
+    items := items || jsonb_build_object('code', 'uncategorized', 'link', '/budget', 'params', tx->'uncategorized');
+  END IF;
+  RETURN jsonb_build_object('items', jsonb_path_query_array(items, '$[0 to 4]'));
 END $$;
 
 -- ===========================================================================
@@ -2944,30 +3040,30 @@ END $$;
 -- goals.*
 -- ===========================================================================
 
-CREATE OR REPLACE FUNCTION api.f_goals__list(p jsonb) RETURNS jsonb
+-- The goals with their progress; nw = api.net_worth_now(). A goal is measured by its own kind of money: a cash goal by
+-- cash, also for how fast it grows (monthly_growth_eur, the average of the last ~90 days) and so when it is reached (eta).
+CREATE OR REPLACE FUNCTION api.goals_now(nw jsonb) RETURNS jsonb
 LANGUAGE plpgsql STABLE AS $$
 DECLARE
-  nw jsonb := api.net_worth_now();
-  growth numeric;  -- average net-worth growth per month over the last ~90 days (EUR)
-  old_total numeric; old_date date;
+  growth jsonb := '{}';  -- metric → EUR a month
 BEGIN
-  SELECT total_eur, as_of INTO old_total, old_date FROM net_worth_snapshots
-  WHERE as_of <= current_date - 30 ORDER BY abs(current_date - 90 - as_of) LIMIT 1;
-  IF old_total IS NOT NULL AND current_date > old_date THEN
-    growth := ((nw->>'total_eur')::numeric - old_total) / ((current_date - old_date) / 30.44);
-  END IF;
+  SELECT jsonb_build_object('net_worth', ((nw->>'total_eur')::numeric - s.total_eur) / m, 'cash', ((nw->>'cash_eur')::numeric - s.cash_eur) / m,
+      'investments', ((nw->>'investments_eur')::numeric - s.investments_eur) / m)
+    INTO growth
+  FROM (SELECT *, (current_date - as_of) / 30.44 AS m FROM net_worth_snapshots
+        WHERE as_of <= current_date - 30 ORDER BY abs(current_date - 90 - as_of) LIMIT 1) s;
 
-  RETURN jsonb_build_object('monthly_growth_eur', round(growth, 2), 'items', coalesce((
+  RETURN jsonb_build_object('monthly_growth_eur', round((growth->>'net_worth')::numeric, 2), 'items', coalesce((
     SELECT jsonb_agg(x ORDER BY x->>'target_date' NULLS LAST) FROM (
       SELECT jsonb_build_object(
         'id', g.id, 'name', g.name, 'target_amount', g.target_amount, 'currency', g.currency,
         'target_date', g.target_date, 'metric', g.metric, 'manual_current', g.manual_current,
-        'current', cur.v,
+        'current', cur.v, 'monthly_growth_eur', round(cur.grows, 2),
         'progress_pct', CASE WHEN g.target_amount > 0 THEN least(round(cur.v / g.target_amount * 100, 1), 100) END,
+        -- no date beyond 50 years: at that pace it says nothing, and a tiny growth would leave the calendar
         'eta', CASE
           WHEN cur.v >= g.target_amount THEN current_date
-          WHEN g.metric IN ('net_worth', 'investments', 'cash') AND growth > 0
-            THEN (current_date + ((g.target_amount - cur.v) / growth * 30.44)::int)
+          WHEN cur.grows > 0 AND (g.target_amount - cur.v) / cur.grows <= 600 THEN current_date + ((g.target_amount - cur.v) / cur.grows * 30.44)::int
         END,
         'needed_per_month', CASE WHEN g.target_date IS NOT NULL AND g.target_date > current_date AND cur.v < g.target_amount
           THEN round((g.target_amount - cur.v) / greatest((g.target_date - current_date) / 30.44, 1), 2) END
@@ -2979,11 +3075,14 @@ BEGIN
           WHEN 'investments' THEN (nw->>'investments_eur')::numeric
           WHEN 'cash' THEN (nw->>'cash_eur')::numeric
           ELSE coalesce(g.manual_current, 0)
-        END, 2) AS v
+        END, 2) AS v, (growth->>g.metric)::numeric AS grows
       ) cur
     ) s
   ), '[]'));
 END $$;
+
+CREATE OR REPLACE FUNCTION api.f_goals__list(p jsonb) RETURNS jsonb
+LANGUAGE sql STABLE AS $$ SELECT api.goals_now(api.net_worth_now()) $$;
 
 CREATE OR REPLACE FUNCTION api.f_goals__upsert(p jsonb) RETURNS jsonb
 LANGUAGE plpgsql AS $$
@@ -3164,9 +3263,9 @@ $$;
 --   state: missed (for 5 days), upcoming (expected within 30 days, or expected and the statement not imported yet), later.
 DROP VIEW IF EXISTS api.v_subscriptions;
 CREATE VIEW api.v_subscriptions WITH (security_invoker = true) AS
-WITH tx AS (
+WITH tx AS MATERIALIZED (  -- once, not per row
   SELECT account_id, max(booked_at) AS until FROM transactions WHERE NOT is_pending GROUP BY account_id
-), b AS (  -- not api.v_balances: that view is dropped at every start
+), b AS MATERIALIZED (  -- not api.v_balances: that view is dropped at every start
   SELECT account_id, max(as_of) AS as_of FROM balance_snapshots GROUP BY account_id
 ), s AS (
   SELECT s.id, s.merchant_key, s.display_name, s.kind, s.account_id, a.name AS account_name, s.currency, s.avg_amount, s.last_amount,
@@ -5115,7 +5214,7 @@ BEGIN
   END LOOP;
 
   -- Possible transfers between own accounts: again whenever a newer pair turns up
-  SELECT count(*) AS cnt, max(out_id) AS newest INTO r FROM api.transfer_candidates();
+  SELECT * INTO r FROM api.transfers_waiting();
   IF r.cnt > 0 THEN
     n := api.notify('transfer', api.tpl('transfer.title', jsonb_build_object('count', r.cnt)), api.tpl('transfer.body'),
       '/accounts', 'transfers:' || r.newest);
@@ -5159,8 +5258,9 @@ BEGIN
     m_start := api.month_start(p_period);
   END IF;
   m_end := (m_start + interval '1 month')::date;
-  SELECT total_eur INTO nw_start FROM net_worth_snapshots WHERE as_of <= m_start ORDER BY as_of DESC LIMIT 1;
-  SELECT total_eur INTO nw_end FROM net_worth_snapshots WHERE as_of < m_end ORDER BY as_of DESC LIMIT 1;
+  -- Only from snapshots near the first and the last day (the app isn't opened every day)
+  SELECT total_eur INTO nw_start FROM net_worth_snapshots WHERE as_of BETWEEN m_start - 10 AND m_start ORDER BY as_of DESC LIMIT 1;
+  SELECT total_eur INTO nw_end FROM net_worth_snapshots WHERE as_of >= least(m_end, current_date) - 10 AND as_of < m_end ORDER BY as_of DESC LIMIT 1;
   tot := api.budget_totals(m_start, m_end);
   RETURN jsonb_build_object(
     'user_id', p_user,
@@ -5266,3 +5366,6 @@ ALTER ROLE kontomate_app SET temp_file_limit = '1GB';
 -- when the schema file runs after this one.
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO kontomate_app;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT, UPDATE ON SEQUENCES TO kontomate_app;
+-- Table statistics, at every start: nothing else collects them here (no autovacuum), and without them queries over many
+-- transactions take up to ten times as long.
+ANALYZE transactions, balance_snapshots, net_worth_snapshots, holdings, purchases, imported_files, accounts, categories;
