@@ -88,11 +88,13 @@ export interface Account {
   iban: string | null;
   is_hidden: boolean;
   low_balance_threshold: number | null;
-  /** The balance typed in for an imported account and its date; it then follows the imports. */
+  /** The known balance (typed in or from the newest statement) and its day; the balance follows from it. */
   anchor_amount?: number | null;
   anchor_date?: string | null;
   /** Manual accounts and imported bank / credit card accounts. */
   balance_editable?: boolean;
+  /** On an imported account: the connected account it also is. Both count until the user merges them. */
+  same_as?: number | null;
   provider: string;
   platform: string;
   connection_id: number;
@@ -122,6 +124,10 @@ export interface Transaction {
   category_source: "rule" | "ai" | "user" | null;
   is_pending: boolean;
   note: string | null;
+  /** The fields the user changed on a bank's or a statement's row; a sync leaves them alone. */
+  edited?: ("booked_at" | "amount" | "description" | "counterparty")[];
+  /** The bank didn't say whether this is money in or out: transactions.update { id, amount } answers it. */
+  direction_unknown?: boolean;
   /** The other side of a linked transfer between own accounts, and its account. */
   transfer_peer_id?: number | null;
   transfer_account_name?: string | null;
@@ -154,6 +160,7 @@ export interface CoverageAccount {
   months: { period: string; covered: boolean }[];
 }
 
+/** in_eur, out_eur: income and spending of the whole filter; a refund is less spending, transfers and pending rows don't count. */
 export interface TransactionList {
   total: number;
   in_eur: number;
@@ -443,6 +450,8 @@ export interface Settings {
     mcp_writes?: boolean;
     /** Settings > Appearance: show every menu section, whatever the welcome guide saved. */
     nav_show_all?: boolean;
+    /** The user's first and last name as their banks write it, up to 5 spellings; the AI provider sees it when categorising. */
+    own_names?: string[];
   };
   /** The confirmed e-mail of an account made by sign-up: notifications go there (null for a hand-made account). */
 }
@@ -462,4 +471,18 @@ export interface Purchase {
   currency: string;
   source: "document" | "manual" | "tick";
   unit_price: number;
+}
+
+/** transactions.import_check: the rows (from 0) the account already has, and those it probably has on another day. */
+export interface ImportCheck {
+  existing: number[];
+  likely: number[];
+}
+
+/** transactions.import. skipped: rows the account had already; balance_kept: a newer balance was known. */
+export interface ImportResult {
+  inserted: number;
+  skipped: number;
+  account_id: number;
+  balance_kept: boolean;
 }
