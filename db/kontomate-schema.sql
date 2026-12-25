@@ -725,10 +725,33 @@ DO $$ BEGIN
     ALTER TABLE accounts ADD CONSTRAINT accounts_kind_check CHECK (kind IN ('bank', 'credit_card', 'broker', 'exchange', 'manual'));
   END IF;
 END $$;
--- Balance anchor of an imported account: the balance the owner typed in (a card: minus what is owed) on a
--- date. From then on the balance follows the imported transactions (api.roll_balance).
-ALTER TABLE accounts ADD COLUMN IF NOT EXISTS anchor_amount NUMERIC(20,2) NULL;
+-- Balance anchor of a cash, hand-added or imported account: the balance the owner typed in (a card: minus what
+-- is owed) on a date. From then on the balance follows the transactions (api.roll_balance).
+ALTER TABLE accounts ADD COLUMN IF NOT EXISTS anchor_amount NUMERIC(20,4) NULL;
 ALTER TABLE accounts ADD COLUMN IF NOT EXISTS anchor_date DATE NULL;
+-- A statement's closing balance is an anchor too; it sits on the file, so undoing the file brings back the
+-- balance known before it (api.anchor).
+ALTER TABLE imported_files ADD COLUMN IF NOT EXISTS closing_amount NUMERIC(20,4) NULL;
+ALTER TABLE imported_files ADD COLUMN IF NOT EXISTS closing_date DATE NULL;
+ALTER TABLE imported_files ADD COLUMN IF NOT EXISTS closing_seq BIGINT NULL;
+-- *_seq: the moment of an anchor, so rows of its own day count when they were added after it. It comes from the
+-- transactions' id counter (later rows have higher ids), so a computer clock that jumps can't hide a row.
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns
+                 WHERE table_schema = 'public' AND table_name = 'accounts' AND column_name = 'anchor_seq') THEN
+    ALTER TABLE accounts ADD COLUMN anchor_seq BIGINT NULL;
+    ALTER TABLE accounts ALTER COLUMN anchor_amount TYPE NUMERIC(20,4);
+    UPDATE accounts SET anchor_seq = nextval('transactions_id_seq') WHERE anchor_date IS NOT NULL;
+    -- Up to 0.1.2 a cash balance was a number that no transaction moved. It stays exactly what it is and counts
+    -- new transactions from today on.
+    UPDATE accounts a SET anchor_date = current_date, anchor_seq = nextval('transactions_id_seq'),
+      anchor_amount = b.amount - coalesce((SELECT sum(t.amount) FROM transactions t
+        WHERE t.account_id = a.id AND NOT t.is_pending AND t.booked_at > current_date), 0)
+    FROM connections c, (SELECT DISTINCT ON (account_id) account_id, amount FROM balance_snapshots ORDER BY account_id, as_of DESC) b
+    WHERE c.id = a.connection_id AND b.account_id = a.id AND a.anchor_date IS NULL
+      AND (c.provider = 'manual' OR (c.provider = 'import' AND a.kind IN ('bank', 'credit_card')));
+  END IF;
+END $$;
 
 -- Bills: the latest charge of a detected subscription, and the price before it changed (two charges in a
 -- row at a new amount; one odd charge is never a price change).
