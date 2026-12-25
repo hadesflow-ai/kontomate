@@ -96,5 +96,10 @@ check("a bad row is refused by the check too", await db.failsWith("portfolio.imp
 await db.one("UPDATE holdings SET import_id = NULL WHERE account_id = (SELECT account_id FROM imported_files WHERE file_name = 'd.csv') RETURNING id");
 await restart(db);
 check("positions from 0.1.2 are linked to their file", await fileHoldings("d.csv"), ["XYZ"]);
+// Files from before they noted their account: the moment they were saved is enough.
+await db.one("UPDATE holdings SET import_id = NULL WHERE account_id = (SELECT account_id FROM imported_files WHERE file_name = 'd.csv') RETURNING id");
+await db.one("UPDATE imported_files SET account_id = NULL WHERE file_name = 'd.csv' RETURNING id");
+await restart(db);
+check("also when the file doesn't say which account", await fileHoldings("d.csv"), ["XYZ"]);
 
 finish("portfolio");
