@@ -25,7 +25,7 @@ LANGUAGE sql IMMUTABLE AS $$ SELECT ARRAY[
   'recurring_investment_log', 'purchases', 'vehicles', 'vehicle_costs', 'vehicle_reminders', 'properties',
   'property_costs', 'property_reminders', 'imported_files', 'goals', 'watchlist', 'alert_rules', 'notifications',
   'detected_subscriptions', 'monthly_reports', 'chat_messages', 'user_facts', 'usage_counters', 'assistant_actions',
-  'transfer_rejections', 'cost_targets'] $$;
+  'transfer_rejections', 'cost_targets', 'deleted_transactions'] $$;
 
 -- ---------------------------------------------------------------------------
 -- Settings + security
@@ -696,6 +696,29 @@ CREATE TABLE IF NOT EXISTS transfer_rejections (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (user_id, out_id, in_id)
 );
+
+-- Bank rows and the user's own changes (25.12.2026). edited: the fields the user changed, which a sync leaves alone;
+-- bank_values: what the bank says for those fields, so the row is still recognised as its payment.
+-- direction_unknown: the bank didn't say whether it is money in or out (stored as in, until the user or the bank says).
+ALTER TABLE transactions ADD COLUMN IF NOT EXISTS edited TEXT[] NOT NULL DEFAULT '{}';
+ALTER TABLE transactions ADD COLUMN IF NOT EXISTS bank_values JSONB NULL;
+ALTER TABLE transactions ADD COLUMN IF NOT EXISTS direction_unknown BOOLEAN NOT NULL DEFAULT false;
+-- 0: the bank's list was never read to its end (the account may hold rows of 0.1.2: repeats, wrong signs);
+-- 1: it was, but the last list was cut short; 2: complete. Below 2 the next sync reads everything there is.
+ALTER TABLE accounts ADD COLUMN IF NOT EXISTS sync_version INT NOT NULL DEFAULT 0;
+-- Bank rows the user deleted, so the next sync doesn't bring them back (api.store_bank_rows).
+CREATE TABLE IF NOT EXISTS deleted_transactions (
+  id BIGSERIAL PRIMARY KEY,
+  user_id BIGINT NOT NULL DEFAULT api.uid() REFERENCES users(id) ON DELETE CASCADE,
+  account_id BIGINT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  external_id TEXT NOT NULL,
+  booked_at DATE NOT NULL,
+  amount NUMERIC(20,4) NOT NULL,
+  currency TEXT NOT NULL,
+  txt TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_deleted_transactions_account ON deleted_transactions(account_id);
 
 -- Statement coverage: the account and the dates a statement import covered (first and last row), so the
 -- Import page can show which months of each account have a statement and which are missing.
