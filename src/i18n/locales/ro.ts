@@ -431,6 +431,7 @@ const ro: Messages = {
   "error.eb_bank_unavailable": "Banca nu a partajat conturile de data aceasta (Postbank permite doar câteva citiri pe zi). Ultimele date rămân; următoarea sincronizare va încerca din nou.",
   "error.eb_bank_rate_limited": "Limita băncii pentru citiri automate este epuizată deocamdată. Următoarea sincronizare automată va încerca peste 6 ore, sau apasă „Sincronizează tot” pentru a citi acum.",
   "error.eb_transactions_not_shared": "Banca partajează soldul, dar nu și tranzacțiile pentru: {param}. Reconectează banca și activează „Tranzacții” pentru fiecare cont pe ecranul de consimțământ.",
+  "error.eb_history_incomplete": "Banca nu a trimis lista completă de tranzacții pentru: {param}. Ce a trimis este aici; următoarea sincronizare va citi din nou toată lista.",
   "error.eb_no_accounts": "Niciun cont de citit: toate conturile acestei bănci sunt ascunse. Afișează-le din nou aici (Afișează) sau reconectează banca.",
   "error.ibkr_refused": "IBKR Flex: cererea a fost refuzată",
   "error.ibkr_timeout": "IBKR Flex: raportul nu a fost gata la timp, încearcă din nou",

@@ -6,9 +6,11 @@
  */
 import type { Db } from "../db";
 import {
-  BANK_RATE_LIMIT_HOURS, enableBankingConfigured, fetchBankAccount, isBankRateLimited, isDeadSession, isUnknownAccount,
-  type DirectionStats, type PsuContext,
+  BANK_RATE_LIMIT_HOURS, enableBankingConfigured, fetchBankAccount, isBankRateLimited, isDeadSession, isUnknownAccount, stopsBank,
+  type PsuContext,
 } from "./enablebanking";
+import type { DirectionStats } from "./bank-payments";
+import { hideIbans, shortIban } from "./iban";
 import { binanceConfigured, fetchBinance } from "./platforms/binance";
 import { trading212Configured, fetchTrading212 } from "./platforms/trading212";
 import { ibkrConfigured, fetchIbkr } from "./platforms/ibkr";
@@ -16,7 +18,7 @@ import { krakenConfigured, fetchKraken } from "./platforms/kraken";
 import { coinbaseConfigured, fetchCoinbase } from "./platforms/coinbase";
 import { bybitConfigured, fetchBybit } from "./platforms/bybit";
 import { etoroConfigured, fetchEtoro } from "./platforms/etoro";
-import type { Env, SyncBatch } from "./types";
+import type { Env, SyncAccount, SyncBatch } from "./types";
 
 export type PlatformProvider = "binance" | "trading212" | "ibkr" | "kraken" | "coinbase" | "bybit" | "etoro";
 export const PLATFORM_PROVIDERS: PlatformProvider[] = ["binance", "trading212", "ibkr", "kraken", "coinbase", "bybit", "etoro"];
@@ -55,7 +57,7 @@ export interface SyncResult {
   error?: string;
   /** Bank accounts the bank does not share with KontoMate: hidden and no longer fetched. */
   skipped?: string[];
-  /** Per bank account: how money in / out was told apart (see _enablebanking.ts direction()). */
+  /** Per bank account: how money in / out was told apart (bank-payments.ts direction()). */
   directions?: Record<string, DirectionStats>;
   stored?: Record<string, unknown>;
 }
@@ -68,10 +70,27 @@ export interface BankSession {
   country: string | null;
   consent_expires_at: string | null;
   retry_after?: string | null; // the bank's limit for unattended reads was hit: background syncs wait until then
-  accounts: { uid: string; name: string; currency: string; iban?: string | null; last_booked: string | null; synced_before?: boolean }[];
+  accounts: {
+    uid: string; name: string; currency: string; iban?: string | null; last_booked: string | null; synced_before?: boolean;
+    /** Never read to the end with the ids of this version: read all of it once more. */
+    needs_full_read?: boolean;
+  }[];
 }
 
-const isoDate = (d: Date) => d.toISOString().slice(0, 10);
+const isoDate = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+
+/** Banks give 90 days without the user confirming again; the 90th is refused by some. */
+const MAX_DAYS_BACK = 89;
+/** Payments can be booked late, on an earlier day. */
+const OVERLAP_DAYS = 5;
+/** The day to read from: a few days before the newest booked payment, or everything there is. */
+function readFrom(a: BankSession["accounts"][number], daysBack: number): string {
+  const oldest = isoDate(Date.now() - Math.min(daysBack, MAX_DAYS_BACK) * 864e5);
+  if (a.needs_full_read || !a.last_booked) return oldest;
+  const newest = Math.min(new Date(a.last_booked).getTime(), Date.now()); // some banks book into the future
+  const from = isoDate(newest - OVERLAP_DAYS * 864e5);
+  return from > oldest ? from : oldest;
+}
 
 async function store(db: Db, batch: SyncBatch) {
   return (await db.internal("sync.store", batch as unknown as Record<string, unknown>)) as Record<string, unknown>;
@@ -94,49 +113,47 @@ const BANK_SELF_NAMES: Record<string, string[]> = {
 const selfNames = (institution: string | null, name: string) =>
   [institution, name, ...(BANK_SELF_NAMES[(institution || name).toLowerCase()] ?? [])].filter((n): n is string => !!n);
 
-/** Sync one bank consent (all its accounts). */
+/** Sync one bank consent (all its accounts). What was read is stored, also when the bank stops answering in between. */
 export async function syncBankSession(db: Db, env: Env, s: BankSession, daysBack: number, psu?: PsuContext): Promise<SyncResult> {
   const name = s.institution || s.name;
-  if (s.consent_expires_at && new Date(s.consent_expires_at) < new Date()) {
-    const error = await markError(db, "enable_banking", s.session_id, "bank_access_expired", true);
-    return { provider: "enable_banking", name, ok: false, error };
-  }
+  const failed = (error: string, more: Partial<SyncResult> = {}): SyncResult => ({ provider: "enable_banking", name, ok: false, error, ...more });
+  const note = (error: unknown, expired = false, retryAfterHours = 0) => markError(db, "enable_banking", s.session_id, error, expired, retryAfterHours);
+  // Only Enable Banking's session codes mean the consent is over. Another 401/403 (for example a problem with
+  // the app's own key) is an error to fix, not a reason to ask every user to reconnect their bank.
+  const noteStop = (error: unknown) => isBankRateLimited(error) ? note("eb_bank_rate_limited", false, BANK_RATE_LIMIT_HOURS) : note(error, isDeadSession(error));
+
+  if (s.consent_expires_at && new Date(s.consent_expires_at) < new Date()) return failed(await note("bank_access_expired", true));
   // A background read after the bank's daily limit was hit: wait (Enable Banking: retry after 6 hours). With
   // the user present (PSU headers) the limit doesn't apply, so the Sync button always tries.
-  if (!psu && s.retry_after && new Date(s.retry_after) > new Date()) {
-    return { provider: "enable_banking", name, ok: false, error: "eb_bank_rate_limited" };
-  }
+  if (!psu && s.retry_after && new Date(s.retry_after) > new Date()) return failed("eb_bank_rate_limited");
   try {
-    const accounts = [];
+    const accounts: SyncAccount[] = [];
     const unknown: typeof s.accounts = [];
     // Read fine before, "unknown" now: the bank refused this time (Postbank answers so once its few reads a
     // day are used). Not hidden, data kept, retried at the next sync.
     const refused: typeof s.accounts = [];
     const directions: Record<string, DirectionStats> = {};
+    const txRefused: string[] = [], cut: string[] = [];
+    let stop: unknown = null;
     let failure: { account: string; error: unknown } | null = null;
-    const txRefused: string[] = [];
     // Every account hidden (by the user, or unshared): nothing to read, and nothing to report as "not shared".
     if (!s.accounts.length) throw new Error("eb_no_accounts");
     for (const a of s.accounts) {
-      // Incremental: a few days before the last booked transaction (late bookings), else daysBack.
-      const from = a.last_booked
-        ? new Date(new Date(a.last_booked).getTime() - 5 * 864e5)
-        : new Date(Date.now() - daysBack * 864e5);
-      try {
-        const { direction_stats, transactions_refused, ...fetched } = await fetchBankAccount(env, a, isoDate(from), psu);
-        if (transactions_refused) txRefused.push(a.name + (a.iban ? ` …${a.iban.slice(-4)}` : ""));
-        directions[a.name + (a.iban ? ` …${a.iban.slice(-4)}` : "")] = direction_stats;
-        accounts.push(fetched);
-      } catch (error) {
-        const status = (error as { upstreamStatus?: number }).upstreamStatus;
-        // The consent is gone, the bank's limit is reached, or the app itself was refused: stop for this bank.
-        if (isDeadSession(error) || isBankRateLimited(error) || status === 401 || status === 403) throw error;
-        if (isUnknownAccount(error)) (a.synced_before ? refused : unknown).push(a);
-        else failure ??= { account: a.name, error };
+      const title = hideIbans(a.name), end = shortIban(a.iban)?.slice(2) ?? "", label = title.endsWith(end) ? title : `${title} ${end}`;
+      const read = await fetchBankAccount(env, a, { from: readFrom(a, daysBack), upgrade: a.needs_full_read }, psu);
+      if (read.account) {
+        accounts.push(read.account);
+        directions[label] = read.direction_stats;
       }
+      if (read.transactions_refused) txRefused.push(label);
+      if (read.cut) cut.push(label);
+      if (!read.error) continue;
+      if (stopsBank(read.error)) { stop = read.error; break; }
+      if (!read.account && isUnknownAccount(read.error)) (a.synced_before ? refused : unknown).push(a);
+      else failure ??= { account: title, error: read.error };
     }
     if (!accounts.length) {
-      if (failure) throw failure.error;
+      if (stop || failure) throw stop ?? failure?.error;
       // Every account refused: temporary if they were read before; otherwise the bank doesn't share them.
       throw new Error(refused.length ? "eb_bank_unavailable" : "eb_accounts_not_shared");
     }
@@ -147,30 +164,16 @@ export async function syncBankSession(db: Db, env: Env, s: BankSession, daysBack
       hidden_accounts: unknown.map((a) => a.uid),
       ignore_counterparties: selfNames(s.institution, s.name),
     });
-    const skipped = unknown.map((a) => a.name);
-    if (txRefused.length && !refused.length && !failure) {
-      const error = await markError(db, "enable_banking", s.session_id, `eb_transactions_not_shared:${txRefused.join(", ")}`);
-      return { provider: "enable_banking", name, ok: false, error, stored, skipped, directions };
-    }
-    if (refused.length && !failure) {
-      const error = await markError(db, "enable_banking", s.session_id, "eb_bank_unavailable");
-      return { provider: "enable_banking", name, ok: false, error, stored, skipped, directions };
-    }
-    if (failure) {
-      const message = failure.error instanceof Error ? failure.error.message : String(failure.error);
-      const error = await markError(db, "enable_banking", s.session_id, `${failure.account}: ${message}`);
-      return { provider: "enable_banking", name, ok: false, error, stored, skipped, directions };
-    }
-    return { provider: "enable_banking", name, ok: true, stored, skipped, directions };
+    const more = { stored, skipped: unknown.map((a) => hideIbans(a.name)), directions };
+    // Noted after storing, which marks the connection as fine.
+    if (stop) return failed(await noteStop(stop), more);
+    const problem = failure ? `${failure.account}: ${failure.error instanceof Error ? failure.error.message : failure.error}`
+      : refused.length ? "eb_bank_unavailable"
+      : txRefused.length ? `eb_transactions_not_shared:${txRefused.join(", ")}`
+      : cut.length ? `eb_history_incomplete:${cut.join(", ")}` : null;
+    return problem ? failed(await note(problem), more) : { provider: "enable_banking", name, ok: true, ...more };
   } catch (error) {
-    if (isBankRateLimited(error)) {
-      const msg = await markError(db, "enable_banking", s.session_id, "eb_bank_rate_limited", false, BANK_RATE_LIMIT_HOURS);
-      return { provider: "enable_banking", name, ok: false, error: msg };
-    }
-    // Only Enable Banking's session codes mean the consent is over. Another 401/403 (for example a problem with
-    // the app's own key) is an error to fix, not a reason to ask every user to reconnect their bank.
-    const msg = await markError(db, "enable_banking", s.session_id, error, isDeadSession(error));
-    return { provider: "enable_banking", name, ok: false, error: msg };
+    return failed(await noteStop(error));
   }
 }
 

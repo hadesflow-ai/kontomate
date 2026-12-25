@@ -431,6 +431,7 @@ const de: Messages = {
   "error.eb_bank_unavailable": "Die Bank hat die Konten diesmal nicht freigegeben (Postbank erlaubt nur wenige Abrufe pro Tag). Die letzten Daten bleiben; die nächste Synchronisierung versucht es erneut.",
   "error.eb_bank_rate_limited": "Das Limit der Bank für automatische Abrufe ist vorerst erreicht. Die nächste automatische Synchronisierung versucht es in 6 Stunden erneut, oder klicke auf „Alles synchronisieren“, um jetzt abzurufen.",
   "error.eb_transactions_not_shared": "Die Bank teilt den Kontostand, aber nicht die Transaktionen von: {param}. Verbinden Sie die Bank neu und aktivieren Sie auf ihrer Zustimmungsseite „Transaktionen“ für jedes Konto.",
+  "error.eb_history_incomplete": "Die Bank hat nicht alle Transaktionen gesendet für: {param}. Was sie gesendet hat, ist hier; die nächste Synchronisierung liest die ganze Liste noch einmal.",
   "error.eb_no_accounts": "Keine Konten zum Abrufen: alle Konten dieser Bank sind ausgeblendet. Blenden Sie sie hier wieder ein (Einblenden) oder verbinden Sie die Bank neu.",
   "error.ibkr_refused": "IBKR Flex: Die Anfrage wurde abgelehnt",
   "error.ibkr_timeout": "IBKR Flex: Der Bericht war nicht rechtzeitig fertig, versuch es noch einmal",

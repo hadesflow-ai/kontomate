@@ -431,6 +431,7 @@ const pl: Messages = {
   "error.eb_bank_unavailable": "Bank tym razem nie udostępnił kont (Postbank pozwala na kilka odczytów dziennie). Ostatnie dane zostają; następna synchronizacja spróbuje ponownie.",
   "error.eb_bank_rate_limited": "Limit banku na automatyczne odczyty jest na razie wyczerpany. Następna automatyczna synchronizacja spróbuje za 6 godzin, albo kliknij „Synchronizuj wszystko”, aby odczytać teraz.",
   "error.eb_transactions_not_shared": "Bank udostępnia saldo, ale nie transakcje: {param}. Połącz bank ponownie i włącz „Transakcje” dla każdego konta na ekranie zgody.",
+  "error.eb_history_incomplete": "Bank nie przysłał pełnej listy transakcji dla: {param}. To, co przysłał, jest tutaj; następna synchronizacja odczyta całą listę ponownie.",
   "error.eb_no_accounts": "Brak kont do odczytu: wszystkie konta tego banku są ukryte. Pokaż je ponownie tutaj (Pokaż) lub połącz bank ponownie.",
   "error.ibkr_refused": "IBKR Flex: żądanie zostało odrzucone",
   "error.ibkr_timeout": "IBKR Flex: raport nie był gotowy na czas, spróbuj ponownie",

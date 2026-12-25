@@ -11,7 +11,9 @@ import type { Env } from "./types";
  */
 import { ApiError } from "./errors";
 import { signJwtRs256 } from "./crypto";
-import type { SyncAccount, SyncTransaction } from "./types";
+import { newStats, toTransactions, type DirectionStats, type EbTransaction } from "./bank-payments";
+import { hideIbans, shortIban } from "./iban";
+import type { SyncAccount } from "./types";
 import { num } from "./types";
 
 const BASE = "https://api.enablebanking.com";
@@ -57,6 +59,11 @@ export function isDeadSession(error: unknown): boolean {
 export const BANK_RATE_LIMIT_HOURS = 6;
 export function isBankRateLimited(error: unknown): boolean {
   return upstreamCode(error) === "ASPSP_RATE_LIMIT_EXCEEDED" || (error as EbError | null)?.upstreamStatus === 429;
+}
+
+/** The consent is gone, the bank's limit is reached, or the app itself was refused: no use asking for the next account. */
+export function stopsBank(error: unknown): boolean {
+  return isDeadSession(error) || isBankRateLimited(error) || [401, 403].includes((error as EbError | null)?.upstreamStatus ?? 0);
 }
 
 async function eb<T>(env: Env, path: string, init: RequestInit = {}, psu?: PsuContext): Promise<T> {
@@ -185,155 +192,107 @@ interface EbBalance {
 // Preferred balance types: interim available → closing available → interim booked → closing booked → expected.
 const BALANCE_ORDER = ["ITAV", "CLAV", "ITBD", "CLBD", "XPCD", "OPAV", "OPBD"];
 
-async function balance(env: Env, uid: string, psu?: PsuContext): Promise<SyncAccount["balance"]> {
+/** The account's balance in its own currency: an account can hold several (Enable Banking then calls it "XXX"). */
+async function balance(env: Env, uid: string, currency: string, psu?: PsuContext): Promise<SyncAccount["balance"]> {
   const data = await eb<{ balances: EbBalance[] }>(env, `/accounts/${encodeURIComponent(uid)}/balances`, {}, psu);
-  const list = data.balances ?? [];
-  if (!list.length) return null;
-  const pick = [...list].sort((a, b) => {
-    const ia = BALANCE_ORDER.indexOf(a.balance_type), ib = BALANCE_ORDER.indexOf(b.balance_type);
-    return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
-  })[0];
-  return { amount: num(pick.balance_amount.amount), currency: pick.balance_amount.currency };
+  const rank = (b: EbBalance) => {
+    const type = BALANCE_ORDER.indexOf(b.balance_type), own = b.balance_amount.currency;
+    return (own === currency ? 0 : own === "EUR" ? 100 : 200) + (type < 0 ? 99 : type);
+  };
+  const pick = [...(data.balances ?? [])].sort((a, b) => rank(a) - rank(b))[0];
+  return pick ? { amount: num(pick.balance_amount.amount), currency: pick.balance_amount.currency } : null;
 }
 
-interface EbTransaction {
-  entry_reference?: string | null;
-  transaction_id?: string | null;
-  transaction_amount: { amount: string; currency: string };
-  credit_debit_indicator?: "CRDT" | "DBIT" | string;
-  status?: string;
-  booking_date?: string | null;
-  value_date?: string | null;
-  transaction_date?: string | null;
-  creditor?: { name?: string | null } | null;
-  debtor?: { name?: string | null } | null;
-  creditor_account?: { iban?: string | null } | null;
-  debtor_account?: { iban?: string | null } | null;
-  remittance_information?: string[] | null;
-  note?: string | null;
-}
+/** A person's 89 days are a few pages; this only stops a bank that never says "that was all". */
+const MAX_PAGES = 300;
+const MAX_WAITS = 5;
 
-async function stableId(parts: string[]): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(parts.join("|")));
-  return "h-" + Array.from(new Uint8Array(digest).slice(0, 16), (b) => b.toString(16).padStart(2, "0")).join("");
-}
+interface Listing { pages: EbTransaction[][]; complete: boolean; from: string | null }
 
-/** How each transaction's direction was decided, and the debit/credit flags the bank sent (no personal data). */
-export interface DirectionStats { by_iban: number; by_sign: number; by_indicator: number; unknown: number; indicators: Record<string, number> }
-
-const normIban = (s?: string | null) => (s ?? "").replace(/\s/g, "").toUpperCase();
-
-/**
- * Money out or in. Some banks (Postbank BG) send every amount positive and no usable debit/credit flag, so:
- * our IBAN as payer or payee first, then a negative amount, then the flag in any spelling; else money in.
- */
-export function direction(t: EbTransaction, ownIban: string | null | undefined, stats: DirectionStats): "debit" | "credit" {
-  const own = normIban(ownIban);
-  const flag = (t.credit_debit_indicator ?? "").toString().trim().toUpperCase();
-  stats.indicators[flag || "(none)"] = (stats.indicators[flag || "(none)"] ?? 0) + 1;
-  if (own && normIban(t.debtor_account?.iban) === own) { stats.by_iban++; return "debit"; }
-  if (own && normIban(t.creditor_account?.iban) === own) { stats.by_iban++; return "credit"; }
-  if (num(t.transaction_amount.amount) < 0) { stats.by_sign++; return "debit"; }
-  if (["DBIT", "DEBIT", "DBT", "D"].includes(flag)) { stats.by_indicator++; return "debit"; }
-  if (["CRDT", "CREDIT", "CRD", "C"].includes(flag)) { stats.by_indicator++; return "credit"; }
-  stats.unknown++;
-  return "credit";
-}
-
-async function transactions(env: Env, uid: string, dateFrom: string, psu?: PsuContext, ownIban?: string | null, stats?: DirectionStats): Promise<SyncTransaction[]> {
-  const st = stats ?? { by_iban: 0, by_sign: 0, by_indicator: 0, unknown: 0, indicators: {} };
-  const out: SyncTransaction[] = [];
-  let key: string | null = null;
-  for (let page = 0; page < 20; page++) {
-    const qs = new URLSearchParams({ date_from: dateFrom });
-    if (key) qs.set("continuation_key", key);
-    const data: { transactions: EbTransaction[]; continuation_key?: string | null } = await eb(
-      env, `/accounts/${encodeURIComponent(uid)}/transactions?${qs}`, {}, psu,
-    );
-    for (const t of data.transactions ?? []) {
-      const debit = direction(t, ownIban, st) === "debit";
-      const amount = Math.abs(num(t.transaction_amount.amount)) * (debit ? -1 : 1);
-      const date = t.booking_date || t.value_date || t.transaction_date;
-      if (!date) continue;
-      const description = (t.remittance_information ?? []).filter(Boolean).join(" ").trim() || t.note || null;
-      const counterparty = (debit ? t.creditor?.name : t.debtor?.name) || null;
-      const pending = t.status === "PDNG";
-      // Banks without ids get a content hash, so re-fetching doesn't duplicate rows.
-      const id = t.transaction_id || t.entry_reference ||
-        (await stableId([date, String(amount), description ?? "", counterparty ?? "", pending ? "p" : "b"]));
-      out.push({
-        external_id: id,
-        booked_at: date.slice(0, 10),
-        amount,
-        currency: t.transaction_amount.currency,
-        description: description?.slice(0, 500) ?? null,
-        counterparty: counterparty?.slice(0, 200) ?? null,
-        is_pending: pending,
-      });
+/** Every page of the bank's list from a day on. `complete` is false when the bank never came to an end. */
+async function listTransactions(env: Env, uid: string, dateFrom: string, psu?: PsuContext, strategy?: "longest"): Promise<Listing> {
+  const pages: EbTransaction[][] = [];
+  const keys = new Set<string>();
+  let key: string | null = null, waits = 0;
+  while (pages.length < MAX_PAGES) {
+    const qs = new URLSearchParams({ date_from: dateFrom, ...(strategy ? { strategy } : {}), ...(key ? { continuation_key: key } : {}) });
+    let data: { transactions?: EbTransaction[]; continuation_key?: string | null };
+    try {
+      data = await eb(env, `/accounts/${encodeURIComponent(uid)}/transactions?${qs}`, {}, psu);
+    } catch (error) {
+      // The account is younger than that, or the bank keeps less: ask for as much as there is.
+      if (!pages.length && !strategy && upstreamCode(error) === "WRONG_TRANSACTIONS_PERIOD") return listTransactions(env, uid, dateFrom, psu, "longest");
+      throw error;
     }
+    const page = data.transactions ?? [];
+    pages.push(page);
     key = data.continuation_key || null;
-    if (!key) break;
-  }
-  return uniqueIds(out);
-}
-
-/**
- * One id per transaction within a fetch (the DB stores a batch in one statement and refuses a repeated id):
- * an exact repeat (page overlap) is dropped, a pending and a booked row with the same id keep the booked one,
- * and a different transaction under a reused id — or a second identical one without a bank id (two equal
- * payments on one day) — gets "#2", "#3"… in the bank's order, so a re-fetch gives the same ids.
- */
-export function uniqueIds(list: SyncTransaction[]): SyncTransaction[] {
-  const byId = new Map<string, SyncTransaction[]>();
-  const out: SyncTransaction[] = [];
-  const sig = (t: SyncTransaction) => [t.booked_at, t.amount, t.description ?? "", t.counterparty ?? ""].join("|");
-  for (const t of list) {
-    const same = byId.get(t.external_id);
-    if (!same) { byId.set(t.external_id, [t]); out.push(t); continue; }
-    const twin = same.find((s) => sig(s) === sig(t));
-    if (twin && twin.is_pending === t.is_pending && !t.external_id.startsWith("h-")) continue; // page overlap
-    if (twin && twin.is_pending !== t.is_pending) {
-      if (twin.is_pending && !t.is_pending) out[out.indexOf(twin)] = { ...t };
-      continue;
+    if (!key) {
+      const days = pages.flat().map((t) => (t.booking_date || t.value_date || t.transaction_date || "").slice(0, 10)).filter(Boolean).sort();
+      return { pages, complete: true, from: strategy ? days[0] ?? null : dateFrom };
     }
-    same.push(t);
-    out.push({ ...t, external_id: `${t.external_id}#${same.length}` });
+    if (keys.has(key)) {
+      // An empty page with a key means "not ready yet, ask again"; the same key after payments is a circle.
+      if (page.length || ++waits > MAX_WAITS) break;
+      await new Promise((r) => setTimeout(r, 1000));
+    }
+    keys.add(key);
   }
-  return out;
+  return { pages, complete: false, from: null };
 }
 
+/** The bank's name for the account, never a full IBAN: that would store the number the app only keeps the end of. */
 export function accountName(a: EbAccount): string {
-  return a.name || a.product || a.details || a.account_id?.iban || "Account";
+  return hideIbans(a.name || a.product || a.details || "") || shortIban(a.account_id?.iban) || "Account";
+}
+
+/** What reading one account gave. */
+export interface BankRead {
+  /** What the bank answered, also when one half of it failed; null when nothing could be read. */
+  account: SyncAccount | null;
+  direction_stats: DirectionStats;
+  /** Balance shared, transactions not. */
+  transactions_refused: boolean;
+  /** The bank never came to the end of its list. */
+  cut: boolean;
+  /** Why something is missing. */
+  error?: unknown;
 }
 
 /** Balance + transactions for one bank account, shaped for sync.store. */
 export async function fetchBankAccount(
   env: Env,
   account: { uid: string; name: string; currency: string; iban?: string | null },
-  dateFrom: string,
+  { from, upgrade = false }: { from: string; upgrade?: boolean },
   psu?: PsuContext,
-): Promise<SyncAccount & { direction_stats: DirectionStats; transactions_refused: boolean }> {
-  const stats: DirectionStats = { by_iban: 0, by_sign: 0, by_indicator: 0, unknown: 0, indicators: {} };
+): Promise<BankRead> {
+  const stats = newStats();
+  const own = account.currency && account.currency !== "XXX" ? account.currency : "EUR";
   // The balance and the transactions are separate permissions at some banks (Postbank: "Наличност" and
-  // "Трансакции" per account on the consent screen). Balance shared, transactions not: keep the balance.
-  let refused = false;
-  const [bal, txs] = await Promise.all([
-    balance(env, account.uid, psu),
-    transactions(env, account.uid, dateFrom, psu, account.iban, stats).catch((error) => {
-      if (!isUnknownAccount(error)) throw error;
-      refused = true;
-      return undefined;
-    }),
-  ]);
+  // "Трансакции" per account on the consent screen), and either can fail alone: the other one is kept.
+  const [bal, txs] = await Promise.allSettled([balance(env, account.uid, own, psu), listTransactions(env, account.uid, from, psu)]);
+  const errors = [txs, bal].flatMap((r) => (r.status === "rejected" ? [r.reason as unknown] : []));
+  if (errors.length === 2) {
+    const error = errors.find(stopsBank) ?? errors.find((e) => !isUnknownAccount(e)) ?? errors[0];
+    return { account: null, direction_stats: stats, transactions_refused: false, cut: false, error };
+  }
+  const refused = txs.status === "rejected" && isUnknownAccount(txs.reason);
+  const list = txs.status === "fulfilled" ? txs.value : null;
+  const money = bal.status === "fulfilled" ? bal.value : undefined;
   return {
-    external_id: account.uid,
-    name: account.name,
-    kind: "bank",
-    currency: bal?.currency || account.currency || "EUR",
-    iban: account.iban ?? null,
-    balance: bal,
-    transactions: txs,
+    account: {
+      external_id: account.uid,
+      name: hideIbans(account.name),
+      kind: "bank",
+      currency: money?.currency || own,
+      iban: shortIban(account.iban),
+      balance: money,
+      ...(list && { transactions: await toTransactions(list.pages, account, { upgrade, stats }), sync_version: list.complete ? 2 : 1 }),
+      ...(list?.complete && list.from && { complete_from: list.from }),
+    },
     direction_stats: stats,
     transactions_refused: refused,
+    cut: !!list && !list.complete,
+    error: refused ? undefined : errors[0],
   };
 }

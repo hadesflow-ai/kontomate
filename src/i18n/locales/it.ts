@@ -431,6 +431,7 @@ const it: Messages = {
   "error.eb_bank_unavailable": "La banca non ha condiviso i conti questa volta (Postbank consente poche letture al giorno). Gli ultimi dati restano; la prossima sincronizzazione riproverà.",
   "error.eb_bank_rate_limited": "Il limite della banca per le letture automatiche è esaurito per ora. La prossima sincronizzazione automatica riproverà tra 6 ore, oppure premi «Sincronizza tutto» per leggere subito.",
   "error.eb_transactions_not_shared": "La banca condivide il saldo ma non le transazioni di: {param}. Ricollega la banca e attiva «Transazioni» per ogni conto nella sua schermata di consenso.",
+  "error.eb_history_incomplete": "La banca non ha inviato l’elenco completo delle transazioni di: {param}. Quello che ha inviato è qui; la prossima sincronizzazione rileggerà tutto l’elenco.",
   "error.eb_no_accounts": "Nessun conto da leggere: tutti i conti di questa banca sono nascosti. Mostrali di nuovo qui (Mostra) o ricollega la banca.",
   "error.ibkr_refused": "IBKR Flex: la richiesta è stata rifiutata",
   "error.ibkr_timeout": "IBKR Flex: il report non era pronto in tempo, riprova",

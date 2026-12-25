@@ -430,6 +430,7 @@ const en = {
   "error.eb_bank_unavailable": "The bank didn't share the accounts this time (Postbank allows only a few reads a day). The last data stays; the next sync tries again.",
   "error.eb_bank_rate_limited": "The bank's limit for automatic reads is used up for now. The next automatic sync tries again in 6 hours, or press “Sync everything” to read it now.",
   "error.eb_transactions_not_shared": "The bank shares the balance but not the transactions of: {param}. Reconnect the bank and switch on “Transactions” (Трансакции) for each account on its consent screen.",
+  "error.eb_history_incomplete": "The bank didn't send the full list of transactions for: {param}. What it sent is here; the next sync reads the whole list again.",
   "error.eb_no_accounts": "No accounts to read: every account of this bank is hidden. Show them again here (Show), or reconnect the bank.",
   "error.ibkr_refused": "IBKR Flex: the request was refused",
   "error.ibkr_timeout": "IBKR Flex: the report wasn't ready in time, try again",

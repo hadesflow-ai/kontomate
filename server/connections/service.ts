@@ -14,6 +14,7 @@ import type { Db } from "../db";
 import type { KeyStore } from "./keys";
 import { ApiError } from "./errors";
 import { accountName, closeSessions, createSession, deleteSession, listAspsps, startAuth } from "./enablebanking";
+import { shortIban } from "./iban";
 import { PLATFORM_PROVIDERS, PLATFORM_READERS, runSync, syncBankSession, type BankSession, type PlatformProvider, type Provider } from "./sync";
 
 /** The address registered in the user's Enable Banking application (https is required; nothing listens there). */
@@ -52,19 +53,20 @@ export function createConnections({ db, keys, log = () => {} }: { db: Db; keys: 
     const institution = session.aspsp?.name || p.bank;
     const country = session.aspsp?.country || p.country;
     const accounts = session.accounts.map((a) => ({
-      uid: a.uid, name: accountName(a), currency: a.currency || "EUR", iban: a.account_id?.iban ?? null, last_booked: null,
+      uid: a.uid, name: accountName(a), currency: a.currency && a.currency !== "XXX" ? a.currency : "EUR", iban: a.account_id?.iban ?? null, last_booked: null,
     }));
     // The connection and its accounts first, so a failed first read still shows the bank.
     const stored = (await db.internal("sync.store", {
       provider: "enable_banking",
       connection: { external_id: session.session_id, name: institution, institution, country, consent_expires_at: session.access?.valid_until ?? null },
-      accounts: accounts.map((a) => ({ external_id: a.uid, name: a.name, kind: "bank", currency: a.currency, iban: a.iban })),
+      accounts: accounts.map((a) => ({ external_id: a.uid, name: a.name, kind: "bank", currency: a.currency, iban: shortIban(a.iban) })),
     })) as { connection_id?: number } | null;
     // A reconnect keeps known accounts (moved by IBAN in sync.store): read them like a normal sync.
     let known: BankSession["accounts"] | null = null;
     if (stored?.connection_id) {
       const res = (await db.internal("connections.bank_sessions", { id: stored.connection_id })) as { items?: BankSession[] };
-      known = res.items?.[0]?.accounts ?? null;
+      // The full IBANs are only here, in memory: this first read tells money out from money in more surely with them.
+      known = res.items?.[0]?.accounts.map((a) => ({ ...a, iban: accounts.find((x) => x.uid === a.uid)?.iban ?? a.iban })) ?? null;
     }
     const result = await syncBankSession(db, env, {
       id: 0, session_id: session.session_id, name: institution, institution, country,
