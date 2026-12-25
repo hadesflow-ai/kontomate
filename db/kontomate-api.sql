@@ -350,7 +350,8 @@ WITH h AS (
 SELECT h.*,
   round(api.to_eur(h.value, h.value_currency), 2) AS value_eur,
   round(api.to_eur(h.avg_cost * h.quantity, coalesce(h.cost_currency, h.value_currency)), 2) AS cost_eur,
-  round(api.to_eur(h.value, h.value_currency) - api.to_eur(h.avg_cost * h.quantity, coalesce(h.cost_currency, h.value_currency)), 2) AS pnl_eur
+  round(api.to_eur(h.value, h.value_currency) - api.to_eur(h.avg_cost * h.quantity, coalesce(h.cost_currency, h.value_currency)), 2) AS pnl_eur,
+  CASE WHEN h.value IS NULL THEN 'no_price' WHEN api.to_eur(h.value, h.value_currency) IS NULL THEN 'no_rate' END AS unvalued
 FROM h;
 
 -- Which total a transaction belongs to: the kind of its category ('income', 'expense', 'transfer'); without a
@@ -376,16 +377,18 @@ CROSS JOIN LATERAL (SELECT round(api.to_eur(t.amount, t.currency), 2) AS amount_
 -- Net worth
 -- ===========================================================================
 
+-- unvalued: what the totals leave out, a balance in a currency without a rate or a position without a price.
+--   [{ kind: 'account' | 'position' | 'transactions' (api.budget_totals), name, currency, count, reason: 'no_rate' | 'no_price' }]
 CREATE OR REPLACE FUNCTION api.net_worth_now() RETURNS jsonb
 LANGUAGE sql STABLE AS $$
 WITH cash AS (
-  SELECT c.name AS platform, b.currency, api.to_eur(b.amount, b.currency) AS eur
+  SELECT a.name, c.name AS platform, b.currency, b.amount, api.to_eur(b.amount, b.currency) AS eur
   FROM api.v_balances b
   JOIN accounts a ON a.id = b.account_id
   JOIN connections c ON c.id = a.connection_id
   WHERE NOT a.is_hidden AND c.status <> 'revoked'
 ), pos AS (
-  SELECT asset_class, platform, value_currency AS currency, value_eur AS eur
+  SELECT symbol, asset_class, platform, value_currency AS currency, value_eur AS eur, unvalued
   FROM api.v_positions WHERE NOT is_hidden
 ), items AS (
   SELECT 'cash'::text AS asset_class, platform, currency, eur FROM cash
@@ -397,7 +400,10 @@ SELECT jsonb_build_object(
   'investments_eur', round(coalesce((SELECT sum(eur) FROM pos), 0), 2),
   'by_class', coalesce((SELECT jsonb_object_agg(asset_class, s) FROM (SELECT asset_class, round(sum(eur), 2) s FROM items GROUP BY 1 HAVING sum(eur) <> 0) x), '{}'),
   'by_platform', coalesce((SELECT jsonb_object_agg(platform, s) FROM (SELECT platform, round(sum(eur), 2) s FROM items GROUP BY 1 HAVING sum(eur) <> 0) x), '{}'),
-  'by_currency', coalesce((SELECT jsonb_object_agg(coalesce(currency, '?'), s) FROM (SELECT currency, round(sum(eur), 2) s FROM items GROUP BY 1 HAVING sum(eur) <> 0) x), '{}')
+  'by_currency', coalesce((SELECT jsonb_object_agg(coalesce(currency, '?'), s) FROM (SELECT currency, round(sum(eur), 2) s FROM items GROUP BY 1 HAVING sum(eur) <> 0) x), '{}'),
+  'unvalued', coalesce((SELECT jsonb_agg(jsonb_build_object('kind', kind, 'name', name, 'currency', currency, 'count', 1, 'reason', reason) ORDER BY kind, name) FROM (
+    SELECT 'account' AS kind, name, currency, 'no_rate' AS reason FROM cash WHERE eur IS NULL AND amount <> 0
+    UNION ALL SELECT 'position', symbol, currency, unvalued FROM pos WHERE unvalued IS NOT NULL) u), '[]')
 )
 $$;
 
@@ -414,21 +420,26 @@ $$;
 
 -- The same with the monthly limits. budget_eur: the sum of the limits (above 0, category not archived);
 -- limited_spent_eur: what was spent in those categories, so the amount to compare with it; unlimited_spent_eur: the
--- rest of the spending (no limit, archived or without a category).
+-- rest of the spending (no limit, archived or without a category). unvalued: rows in a currency without a rate, which
+-- are in none of these amounts.
 CREATE OR REPLACE FUNCTION api.budget_totals(d_from date, d_to date) RETURNS jsonb
 LANGUAGE sql STABLE AS $$
   WITH lim AS (
     SELECT id, monthly_budget FROM categories WHERE kind = 'expense' AND NOT is_archived AND monthly_budget > 0
+  ), t AS MATERIALIZED (
+    SELECT category_id, currency, flow, flow_eur FROM api.v_transactions
+    WHERE booked_at >= d_from AND booked_at < d_to AND NOT is_pending AND flow <> 'transfer'
   ), s AS (
     SELECT coalesce(sum(flow_eur) FILTER (WHERE flow = 'income'), 0) AS income,
       coalesce(sum(flow_eur) FILTER (WHERE flow = 'expense'), 0) AS spent,
       coalesce(sum(flow_eur) FILTER (WHERE flow = 'expense' AND category_id IN (SELECT id FROM lim)), 0) AS limited
-    FROM api.v_transactions
-    WHERE booked_at >= d_from AND booked_at < d_to AND NOT is_pending
+    FROM t
   )
   SELECT jsonb_build_object('income_eur', round(income, 2), 'expenses_eur', round(spent, 2),
     'budget_eur', (SELECT round(coalesce(sum(monthly_budget), 0), 2) FROM lim),
-    'limited_spent_eur', round(limited, 2), 'unlimited_spent_eur', round(spent - limited, 2))
+    'limited_spent_eur', round(limited, 2), 'unlimited_spent_eur', round(spent - limited, 2),
+    'unvalued', coalesce((SELECT jsonb_agg(jsonb_build_object('kind', 'transactions', 'name', NULL, 'currency', cur, 'count', n, 'reason', 'no_rate') ORDER BY n DESC, cur)
+      FROM (SELECT upper(currency) AS cur, count(*) AS n FROM t WHERE flow_eur IS NULL GROUP BY 1) u), '[]'))
   FROM s
 $$;
 
@@ -578,6 +589,7 @@ DECLARE
   total numeric := (nw->>'total_eur')::numeric;
   past numeric;
   m_start date := date_trunc('month', current_date)::date;
+  tot jsonb := api.budget_totals(m_start, (m_start + interval '1 month')::date);
 BEGIN
   SELECT total_eur INTO past FROM net_worth_snapshots
   WHERE as_of <= current_date - 30 ORDER BY as_of DESC LIMIT 1;
@@ -596,7 +608,8 @@ BEGIN
         SELECT current_date, total, (nw->>'cash_eur')::numeric, (nw->>'investments_eur')::numeric
       ) h
     ), '[]'),
-    'month', api.budget_totals(m_start, (m_start + interval '1 month')::date) || jsonb_build_object('period', to_char(m_start, 'YYYY-MM')),
+    'month', (tot - 'unvalued') || jsonb_build_object('period', to_char(m_start, 'YYYY-MM')),
+    'unvalued', (nw->'unvalued') || (tot->'unvalued'),
     'upcoming_investments', coalesce((
       SELECT jsonb_agg(x ORDER BY x->>'due_date') FROM (
         SELECT jsonb_build_object(
@@ -1317,10 +1330,12 @@ LANGUAGE plpgsql STABLE AS $$
 DECLARE
   m_start date := api.month_start(p->>'month');
   m_end date := (api.month_start(p->>'month') + interval '1 month')::date;
+  tot jsonb := api.budget_totals(m_start, m_end);
 BEGIN
   RETURN jsonb_build_object(
     'period', to_char(m_start, 'YYYY-MM'),
-    'totals', api.budget_totals(m_start, m_end) || jsonb_build_object(
+    'unvalued', tot->'unvalued',
+    'totals', (tot - 'unvalued') || jsonb_build_object(
       'uncategorized_eur', (SELECT round(coalesce(-sum(amount_eur), 0), 2) FROM api.v_transactions
         WHERE category_id IS NULL AND amount < 0 AND booked_at >= m_start AND booked_at < m_end AND NOT is_pending)
     ),
@@ -1502,18 +1517,19 @@ LANGUAGE sql STABLE AS $$
       'price_source', price_source, 'quantity', quantity, 'avg_cost', avg_cost, 'cost_currency', cost_currency,
       'price', price, 'price_currency', price_currency, 'change_24h_pct', change_24h_pct,
       'value', round(value, 2), 'value_currency', value_currency, 'value_eur', value_eur,
-      'cost_eur', cost_eur, 'pnl_eur', pnl_eur,
+      'cost_eur', cost_eur, 'pnl_eur', pnl_eur, 'unvalued', unvalued,
       'pnl_pct', CASE WHEN cost_eur IS NULL OR cost_eur = 0 THEN NULL ELSE round(pnl_eur / cost_eur * 100, 2) END,
       'note', note, 'updated_at', updated_at
     ) ORDER BY value_eur DESC NULLS LAST) FROM pos), '[]'),
-    'totals', jsonb_build_object(
-      'value_eur', (SELECT round(coalesce(sum(value_eur), 0), 2) FROM pos),
-      'cost_eur', (SELECT round(coalesce(sum(cost_eur), 0), 2) FROM pos WHERE cost_eur IS NOT NULL),
-      'pnl_eur', (SELECT round(coalesce(sum(pnl_eur), 0), 2) FROM pos WHERE pnl_eur IS NOT NULL)
-    ),
-    'by_class', coalesce((SELECT jsonb_object_agg(asset_class, s) FROM (SELECT asset_class, round(sum(value_eur), 2) s FROM pos GROUP BY 1) x), '{}'),
-    'by_platform', coalesce((SELECT jsonb_object_agg(platform, s) FROM (SELECT platform, round(sum(value_eur), 2) s FROM pos GROUP BY 1) x), '{}'),
-    'by_currency', coalesce((SELECT jsonb_object_agg(coalesce(value_currency, '?'), s) FROM (SELECT value_currency, round(sum(value_eur), 2) s FROM pos GROUP BY 1) x), '{}'),
+    -- cost and gain only over the positions that have both, so the percentage is right; unpriced: how many have no value
+    'totals', (SELECT jsonb_build_object(
+      'value_eur', round(coalesce(sum(value_eur), 0), 2),
+      'cost_eur', round(coalesce(sum(cost_eur) FILTER (WHERE pnl_eur IS NOT NULL), 0), 2),
+      'pnl_eur', round(coalesce(sum(pnl_eur), 0), 2),
+      'unpriced', count(*) FILTER (WHERE unvalued IS NOT NULL)) FROM pos),
+    'by_class', coalesce((SELECT jsonb_object_agg(asset_class, s) FROM (SELECT asset_class, round(sum(value_eur), 2) s FROM pos GROUP BY 1 HAVING sum(value_eur) <> 0) x), '{}'),
+    'by_platform', coalesce((SELECT jsonb_object_agg(platform, s) FROM (SELECT platform, round(sum(value_eur), 2) s FROM pos GROUP BY 1 HAVING sum(value_eur) <> 0) x), '{}'),
+    'by_currency', coalesce((SELECT jsonb_object_agg(coalesce(value_currency, '?'), s) FROM (SELECT value_currency, round(sum(value_eur), 2) s FROM pos GROUP BY 1 HAVING sum(value_eur) <> 0) x), '{}'),
     'net_worth', api.net_worth_now()
   )
 $$;
@@ -5057,6 +5073,7 @@ DECLARE
   m_start date;
   m_end date;
   nw_start numeric; nw_end numeric;
+  tot jsonb;
 BEGIN
   PERFORM api.enter(p_user);
   IF p_period IS NULL OR p_period = '' THEN
@@ -5067,6 +5084,7 @@ BEGIN
   m_end := (m_start + interval '1 month')::date;
   SELECT total_eur INTO nw_start FROM net_worth_snapshots WHERE as_of <= m_start ORDER BY as_of DESC LIMIT 1;
   SELECT total_eur INTO nw_end FROM net_worth_snapshots WHERE as_of < m_end ORDER BY as_of DESC LIMIT 1;
+  tot := api.budget_totals(m_start, m_end);
   RETURN jsonb_build_object(
     'user_id', p_user,
     'language', api.lang(),
@@ -5076,7 +5094,8 @@ BEGIN
       OR EXISTS (SELECT 1 FROM recurring_investment_log WHERE period = to_char(m_start, 'YYYY-MM')),
     'cashflow', api.cashflow(m_start, m_end),
     'previous_cashflow', api.cashflow((m_start - interval '1 month')::date, m_start),
-    'budget', api.budget_totals(m_start, m_end) - ARRAY['income_eur', 'expenses_eur'],
+    'budget', tot - ARRAY['income_eur', 'expenses_eur', 'unvalued'],
+    'unvalued', tot->'unvalued',
     'net_worth_start_eur', nw_start, 'net_worth_end_eur', nw_end,
     'by_category', (api.f_budget__month(jsonb_build_object('month', to_char(m_start, 'YYYY-MM')))->'categories'),
     'top_merchants', coalesce((SELECT jsonb_agg(jsonb_build_object('name', nm, 'spent_eur', s) ORDER BY s DESC) FROM (

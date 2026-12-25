@@ -2,6 +2,16 @@
 
 export type Breakdown = Record<string, number>;
 
+/** Money the totals leave out: a currency without an exchange rate, or a position without a price. */
+export interface Unvalued {
+  kind: "account" | "position" | "transactions";
+  /** The account's name or the asset's symbol; null for transactions. */
+  name: string | null;
+  currency: string | null;
+  count: number;
+  reason: "no_rate" | "no_price";
+}
+
 export interface NetWorth {
   total_eur: number;
   cash_eur: number;
@@ -9,6 +19,8 @@ export interface NetWorth {
   by_class: Breakdown;
   by_platform: Breakdown;
   by_currency: Breakdown;
+  /** Accounts and positions that aren't in the totals. */
+  unvalued: Unvalued[];
 }
 
 export interface NotificationItem {
@@ -42,6 +54,8 @@ export interface Overview {
   change_30d_pct: number | null;
   history: { date: string; total: number; cash: number; investments: number }[];
   month: { period: string; income_eur: number; expenses_eur: number } & BudgetLimits;
+  /** Accounts, positions and this month's transactions that aren't in the amounts above. */
+  unvalued: Unvalued[];
   upcoming_investments: { id: number; name: string; platform: string; amount: number | null; quantity: number | null; currency: string; due_date: string; done: boolean }[];
   notifications_unread: number;
   latest_notifications: NotificationItem[];
@@ -155,6 +169,8 @@ export interface BudgetLimits {
 
 export interface BudgetMonth {
   period: string;
+  /** The month's transactions in a currency without a rate: in none of the amounts. */
+  unvalued: Unvalued[];
   totals: { income_eur: number; expenses_eur: number; uncategorized_eur: number } & BudgetLimits;
   /** spent_eur is below 0 when a category got back more than was spent in it. */
   categories: { id: number; name: string; kind: string; icon: string | null; color: string | null; budget_eur: number | null; spent_eur: number; count: number }[];
@@ -222,17 +238,31 @@ export interface Holding {
   cost_eur: number | null;
   pnl_eur: number | null;
   pnl_pct: number | null;
+  /** Why value_eur is null. */
+  unvalued: Unvalued["reason"] | null;
   note: string | null;
   updated_at: string;
 }
 
 export interface Portfolio {
   items: Holding[];
-  totals: { value_eur: number; cost_eur: number; pnl_eur: number };
+  /** cost_eur and pnl_eur cover the positions that have both a value and a cost; unpriced: positions without a value. */
+  totals: { value_eur: number; cost_eur: number; pnl_eur: number; unpriced: number };
   by_class: Breakdown;
   by_platform: Breakdown;
   by_currency: Breakdown;
   net_worth: NetWorth;
+}
+
+/** A position that isn't in a positions file (portfolio.import_check, portfolio.import_holdings). */
+export type MissingPosition = Pick<Holding, "id" | "asset_id" | "symbol" | "name" | "asset_class" | "quantity" | "value_eur">;
+
+/** portfolio.import_check: what importing a positions file would remove, unless it is sent with keep_missing. */
+export interface PositionsCheck {
+  held: number;
+  positions: number;
+  missing: MissingPosition[];
+  missing_eur: number;
 }
 
 export interface InvestmentIncome {
