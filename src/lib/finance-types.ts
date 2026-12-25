@@ -359,6 +359,11 @@ export interface AlertRule {
 export interface DetectedSubscription {
   id: number;
   display_name: string;
+  /** bill: rent, energy, phone, insurance, loan, fees. Follows the category of the payments. */
+  kind: "subscription" | "bill";
+  /** The account that pays it. */
+  account_id: number | null;
+  account_name: string | null;
   avg_amount: number;
   currency: string;
   avg_amount_eur: number | null;
@@ -366,7 +371,8 @@ export interface DetectedSubscription {
   first_seen: string;
   last_seen: string;
   next_expected: string | null;
-  status: "active" | "ignored";
+  /** ended: its account has data for more than 35 days past the expected date, without a charge. ignored: hidden by the user. */
+  status: "active" | "ended" | "ignored";
   /** The latest charge (avg_amount for bills found before 26.11.2026). */
   amount: number;
   amount_eur: number | null;
@@ -374,11 +380,16 @@ export interface DetectedSubscription {
   /** The price before it changed, and the first charge at the new price. */
   prev_amount: number | null;
   price_changed_at: string | null;
-  /** missed: the data reaches past the expected date and no charge came. */
+  /** missed: its account's data reaches past the expected date and no charge came. null: not active. */
   state: "missed" | "upcoming" | "later" | null;
 }
 
 export interface BillList {
+  /** What the running subscriptions cost a month. */
+  monthly_eur: number;
+  /** What the running bills (rent, energy, phone, insurance…) cost a month. */
+  bills_monthly_eur: number;
+  /** Both together. */
   monthly_total_eur: number;
   upcoming_total_eur: number;
   missed_count: number;

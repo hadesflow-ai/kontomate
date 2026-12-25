@@ -3141,43 +3141,79 @@ BEGIN
   RETURN jsonb_build_object('ok', true);
 END $$;
 
--- Bills (26.11.2026): a bill is missed when the data already reaches 5 days past its expected date and no
--- charge from it came (from a week before that date on). Without later data (a statement not imported
--- yet) it is just expected.
-CREATE OR REPLACE FUNCTION api.bill_missed(next_expected date, merchant_key text) RETURNS boolean
-LANGUAGE sql STABLE AS $$
-  SELECT next_expected IS NOT NULL
-    AND next_expected + 5 <= (SELECT max(booked_at) FROM transactions WHERE NOT is_pending)
-    AND NOT EXISTS (SELECT 1 FROM transactions t WHERE t.amount < 0 AND t.booked_at >= next_expected - 7
-                    AND api.merchant_key(t.counterparty, t.description) = bill_missed.merchant_key)
+-- What a monthly charge is: a 'bill' (home, energy, phone, insurance, loan, fees), a 'subscription', or neither (NULL):
+-- groceries, eating out, fuel, shopping and travel, however regular. The category decides, by its seeded name or icon
+-- (so a renamed one counts too), and before it the kind of car or home cost and a payee that is plainly an insurer or lender.
+CREATE OR REPLACE FUNCTION api.recurring_kind(p_merchant_key text, p_category text, p_icon text, p_cost text) RETURNS text
+LANGUAGE sql IMMUTABLE AS $$
+  SELECT CASE
+    WHEN p_category = 'Абонаменти' OR p_icon = 'repeat' THEN 'subscription'
+    WHEN p_cost IN ('rent', 'mortgage', 'electricity', 'water', 'heating', 'gas', 'internet', 'fees', 'tax', 'insurance', 'casco')
+      OR p_merchant_key ~ '(insur|versicher|assuranc|assicura|seguros?\M|ubezpiecz|asigur|застрахов|mortgage|hypothe|hipote|ipotec|ипоте|darlehen|leasing|лизинг)' THEN 'bill'
+    WHEN p_category IN ('Храна и супермаркет', 'Ресторанти и кафе', 'Транспорт и гориво', 'Пазаруване', 'Пътувания')
+      OR p_icon IN ('shopping-cart', 'utensils', 'car', 'shopping-bag', 'plane') THEN NULL
+    WHEN p_category IN ('Жилище и наем', 'Сметки и комунални', 'Телефон и интернет', 'Такси и комисионни')
+      OR p_icon IN ('home', 'receipt', 'smartphone', 'percent')
+      OR p_merchant_key ~ '\m(rent|miete|loyer|alquiler|affitto|chirie|czynsz|наем|electric|elektr|électric|eléctric|elettric|energ|електр|енерг|strom|stadtwerke|топлоф|telecom|telekom|телеком)' THEN 'bill'
+    ELSE 'subscription' END
 $$;
 
--- Bills and subscriptions. amount = the latest charge (the average for rows from before 26.11.2026).
--- state: missed (the data reaches past the expected date and no charge came), upcoming (expected within
--- 30 days, or expected and the statement not imported yet), later. upcoming: the next 30 days by date.
+-- Subscriptions and bills with where they stand, judged by the data of the account that pays them (another bank's newer
+-- rows say nothing about it): its newest row, or the day a connected account was last read.
+--   status: ended when that data goes on for more than 35 days past the expected date without a charge.
+--   state: missed (for 5 days), upcoming (expected within 30 days, or expected and the statement not imported yet), later.
+DROP VIEW IF EXISTS api.v_subscriptions;
+CREATE VIEW api.v_subscriptions WITH (security_invoker = true) AS
+WITH tx AS (
+  SELECT account_id, max(booked_at) AS until FROM transactions WHERE NOT is_pending GROUP BY account_id
+), b AS (  -- not api.v_balances: that view is dropped at every start
+  SELECT account_id, max(as_of) AS as_of FROM balance_snapshots GROUP BY account_id
+), s AS (
+  SELECT s.id, s.merchant_key, s.display_name, s.kind, s.account_id, a.name AS account_name, s.currency, s.avg_amount, s.last_amount,
+    coalesce(s.last_amount, s.avg_amount) AS amount, s.prev_amount, s.price_changed_at, s.charges, s.first_seen, s.last_seen,
+    s.next_expected, s.status AS stored,
+    greatest(tx.until, CASE WHEN c.provider NOT IN ('manual', 'import') THEN b.as_of END) - s.next_expected AS late
+  FROM detected_subscriptions s
+  LEFT JOIN accounts a ON a.id = s.account_id
+  LEFT JOIN connections c ON c.id = a.connection_id
+  LEFT JOIN tx ON tx.account_id = s.account_id
+  LEFT JOIN b ON b.account_id = s.account_id
+)
+SELECT s.id, s.merchant_key, s.display_name, s.kind, s.account_id, s.account_name, s.currency, s.avg_amount, s.last_amount, s.amount,
+  s.prev_amount, s.price_changed_at, s.charges, s.first_seen, s.last_seen, s.next_expected,
+  CASE WHEN s.stored = 'active' AND s.late > 35 THEN 'ended' ELSE s.stored END AS status,
+  CASE WHEN s.stored <> 'active' OR s.next_expected IS NULL OR s.late > 35 THEN NULL
+       WHEN s.late >= 5 THEN 'missed'
+       WHEN s.next_expected <= current_date + 30 THEN 'upcoming' ELSE 'later' END AS state
+FROM s;
+
+-- Bills and subscriptions, found anew each time, so an import or a changed category shows at once. amount = the latest
+-- charge. status: active, ended or ignored (hidden by the owner). monthly_eur: the subscriptions that run, bills_monthly_eur:
+-- the bills, monthly_total_eur: both. upcoming: the next 30 days by date.
 CREATE OR REPLACE FUNCTION api.f_subscriptions__list(p jsonb) RETURNS jsonb
-LANGUAGE sql STABLE AS $$
+LANGUAGE plpgsql AS $$
+DECLARE res jsonb;
+BEGIN
+  PERFORM api.refresh_subscriptions();
   WITH s AS (
-    SELECT s.*, coalesce(s.last_amount, s.avg_amount) AS amount,
-      round(api.to_eur(coalesce(s.last_amount, s.avg_amount), s.currency), 2) AS amount_eur,
-      CASE WHEN s.status <> 'active' OR s.next_expected IS NULL THEN NULL
-           WHEN api.bill_missed(s.next_expected, s.merchant_key) THEN 'missed'
-           WHEN s.next_expected <= current_date + 30 THEN 'upcoming' ELSE 'later' END AS state
-    FROM detected_subscriptions s
+    SELECT v.*, round(api.to_eur(v.amount, v.currency), 2) AS amount_eur FROM api.v_subscriptions v
   )
   SELECT jsonb_build_object(
+    'monthly_eur', (SELECT round(coalesce(sum(amount_eur), 0), 2) FROM s WHERE status = 'active' AND kind = 'subscription'),
+    'bills_monthly_eur', (SELECT round(coalesce(sum(amount_eur), 0), 2) FROM s WHERE status = 'active' AND kind = 'bill'),
     'monthly_total_eur', (SELECT round(coalesce(sum(amount_eur), 0), 2) FROM s WHERE status = 'active'),
     'upcoming_total_eur', (SELECT round(coalesce(sum(amount_eur), 0), 2) FROM s WHERE state = 'upcoming'),
     'missed_count', (SELECT count(*) FROM s WHERE state = 'missed'),
     'items', coalesce(jsonb_agg(jsonb_build_object(
-      'id', s.id, 'display_name', s.display_name, 'avg_amount', s.avg_amount, 'currency', s.currency,
+      'id', s.id, 'display_name', s.display_name, 'kind', s.kind, 'account_id', s.account_id, 'account_name', s.account_name, 'avg_amount', s.avg_amount, 'currency', s.currency,
       'avg_amount_eur', round(api.to_eur(s.avg_amount, s.currency), 2), 'charges', s.charges,
       'amount', s.amount, 'amount_eur', s.amount_eur, 'last_amount', s.last_amount,
       'prev_amount', s.prev_amount, 'price_changed_at', s.price_changed_at, 'state', s.state,
       'first_seen', s.first_seen, 'last_seen', s.last_seen, 'next_expected', s.next_expected, 'status', s.status
     ) ORDER BY s.status, s.amount DESC), '[]'))
-  FROM s
-$$;
+  INTO res FROM s;
+  RETURN res;
+END $$;
 
 CREATE OR REPLACE FUNCTION api.f_subscriptions__update(p jsonb) RETURNS jsonb
 LANGUAGE plpgsql AS $$
@@ -3943,7 +3979,7 @@ BEGIN
       ('salary', 4, 2800.00, api.tpl('demo.salary'), 'ACME Ltd.', salary),
       ('rent', 2, -650.00, api.tpl('demo.rent'), api.tpl('demo.landlord'), housing),
       ('power', 12, -64.30 - i * 3, 'Electricity', 'Energo-Pro', bills),
-      ('phone', 15, -24.99, 'Mobile + internet', 'A1', phone),
+      ('phone', 1, -24.99, 'Mobile + internet', 'A1', phone),
       ('netflix', 17, -15.99, 'Netflix', 'Netflix', subs),
       ('spotify', 19, CASE WHEN i = 2 THEN -9.99 ELSE -10.99 END, 'Spotify', 'Spotify', subs),
       ('etf', 10, -200.00, api.tpl('demo.recurring'), api.tpl('demo.broker'), invest),
@@ -3955,7 +3991,7 @@ BEGIN
       ('f2', 21, -22.80 - i * 5, 'Coffee', 'Costa Coffee', food),
       ('t1', 6, -62.00, 'Fuel', 'Shell', transport),
       ('t2', 20, -58.40 + i * 2, 'Fuel', 'OMV', transport),
-      ('cinema', 25, -24.00, 'Cinema', 'Cinema City', fun)
+      ('cinema', 25, -18.00 - i * 7, 'Cinema', 'Cinema City', fun)
     ) AS x(k, day, amt, descr, who, cat)
     WHERE d + x.day <= current_date OR (i = 0 AND x.k IN ('salary', 'rent', 'phone', 'g1', 'f1'));
     GET DIAGNOSTICS cnt = ROW_COUNT;
@@ -4086,16 +4122,15 @@ BEGIN
   INSERT INTO alert_rules (kind, asset_id, threshold) VALUES ('price_below', eth, 2500) RETURNING to_jsonb(id) INTO r;
   alerts := alerts || r;
 
-  -- Subscriptions (what the daily job finds after three monthly charges)
+  -- Subscriptions and bills, known from the start: this month's charge of some is still to come, and a new one needs three
   INSERT INTO detected_subscriptions (merchant_key, display_name, avg_amount, currency, charges, first_seen, last_seen, next_expected)
   SELECT api.merchant_key(t.counterparty, t.description), max(t.counterparty), round(avg(-t.amount), 2), 'EUR', count(*), min(t.booked_at),
     max(t.booked_at), max(t.booked_at) + 30
-  FROM transactions t WHERE t.account_id = a_cur AND t.external_id ~ '^demo-[0-9]+-(netflix|spotify|phone)$'
+  FROM transactions t WHERE t.account_id = a_cur AND t.external_id ~ '^demo-[0-9]+-(netflix|spotify|phone|rent|power)$'
   GROUP BY 1
   ON CONFLICT (user_id, merchant_key) DO NOTHING;
-  -- The latest charge of each; Spotify went from 9.99 to 10.99 two charges ago (as the daily job finds it).
-  UPDATE detected_subscriptions s SET last_amount = (SELECT -t.amount FROM transactions t WHERE t.account_id = a_cur
-    AND api.merchant_key(t.counterparty, t.description) = s.merchant_key ORDER BY t.booked_at DESC LIMIT 1);
+  PERFORM api.refresh_subscriptions();
+  -- Spotify went from 9.99 to 10.99 two charges ago (found by itself only after a fourth charge)
   UPDATE detected_subscriptions s SET prev_amount = 9.99, price_changed_at = (SELECT min(t.booked_at) FROM transactions t
     WHERE t.account_id = a_cur AND t.external_id ~ '^demo-[0-9]+-spotify$' AND t.amount = -10.99)
   WHERE s.display_name = 'Spotify';
@@ -4717,55 +4752,97 @@ BEGIN
   RETURN jsonb_build_object('ok', true, 'users', n);
 END $$;
 
--- Recurring charges: ≥3 charges in ≥3 different months, ~monthly spacing, stable amount.
+-- The user's recurring charges. New ones: at least 3 charges in 3 different months, each 20 to 40 days after the one
+-- before, of a stable amount. A known one stays, unless most of its charges come closer together than that: a statement
+-- that is missing or one charge too many is no reason to drop it. Whether it has ended: api.v_subscriptions.
+CREATE OR REPLACE FUNCTION api.refresh_subscriptions() RETURNS int
+LANGUAGE plpgsql AS $$
+DECLARE
+  v_n int;
+  -- 0.1.2 went by the average distance, so fuel stops 2 and 57 days apart looked monthly: its rows (still without a kind)
+  -- are checked once from their first charge on
+  old_keys text[] := ARRAY(SELECT merchant_key FROM detected_subscriptions WHERE kind IS NULL);
+  d_from date := least(current_date - 200, (SELECT min(first_seen) FROM detected_subscriptions WHERE kind IS NULL));
+BEGIN
+  -- Price change (bills, 26.11.2026): the last two charges agree on an amount that differs from the
+  -- usual one before them (at least 2% and 0.50). One odd charge is never enough. A bill that changed
+  -- price stays detected although the change widens the spread of its amounts.
+  WITH tx AS (
+    SELECT x.*, row_number() OVER w AS rn, x.booked_at - lead(x.booked_at) OVER w AS gap
+    FROM (SELECT t.id, t.account_id, t.booked_at, t.amount, t.currency, t.category_id,
+            coalesce(nullif(t.counterparty, ''), t.description) AS who, api.merchant_key(t.counterparty, t.description) AS mk
+          FROM api.v_transactions t
+          WHERE t.amount < 0 AND t.booked_at >= d_from AND NOT t.is_pending AND t.flow <> 'transfer') x
+    WHERE x.mk <> '' AND (x.booked_at >= current_date - 200 OR x.mk = ANY (old_keys))  -- one letter is a name too: A1, O2
+    WINDOW w AS (PARTITION BY x.mk ORDER BY x.booked_at DESC, x.id DESC)
+  ), g AS (
+    SELECT mk, count(*) AS cnt, avg(-amount) AS avg_amt, stddev_pop(-amount) AS sd,
+      min(booked_at) AS first_seen, max(booked_at) AS last_seen, max(currency) AS cur,
+      count(DISTINCT date_trunc('month', booked_at)) AS months,
+      count(gap) AS gaps, count(*) FILTER (WHERE gap < 20) AS short, count(*) FILTER (WHERE gap > 40) AS long,
+      avg(gap) FILTER (WHERE gap BETWEEN 20 AND 40) AS usual_gap,
+      max(who) AS display, max(id) FILTER (WHERE rn = 1) AS last_id, max(account_id) FILTER (WHERE rn = 1) AS account_id,
+      (array_agg(category_id ORDER BY rn) FILTER (WHERE category_id IS NOT NULL))[1] AS category_id,
+      max(-amount) FILTER (WHERE rn = 1) AS last1, max(-amount) FILTER (WHERE rn = 2) AS last2,
+      max(booked_at) FILTER (WHERE rn = 2) AS last2_at,
+      percentile_cont(0.5) WITHIN GROUP (ORDER BY -amount) FILTER (WHERE rn > 2) AS earlier,
+      stddev_pop(-amount) FILTER (WHERE rn > 2) AS earlier_sd
+    FROM tx GROUP BY mk
+  ), c AS (
+    SELECT g.*, (cnt >= 4 AND abs(last1 - last2) <= 0.01 * last1 + 0.01
+      AND coalesce(earlier_sd, 0) <= earlier * 0.15
+      AND abs(last1 - earlier) >= greatest(0.5, 0.02 * earlier)) AS changed,
+      s.id IS NOT NULL AS known,
+      api.recurring_kind(g.mk, cat.name, cat.icon, coalesce((SELECT kind FROM property_costs WHERE transaction_id = g.last_id),
+        (SELECT kind FROM vehicle_costs WHERE transaction_id = g.last_id))) AS kind
+    FROM g
+    LEFT JOIN detected_subscriptions s ON s.merchant_key = g.mk
+    LEFT JOIN categories cat ON cat.id = g.category_id
+    WHERE g.cnt >= 3 OR s.id IS NOT NULL
+  ), q AS MATERIALIZED (
+    SELECT * FROM c
+    WHERE kind IS NOT NULL AND CASE WHEN known THEN short * 2 < greatest(gaps, 1)
+      ELSE cnt >= 3 AND months >= 3 AND short + long = 0 AND (coalesce(sd, 0) <= avg_amt * 0.15 OR changed) END
+  ), gone AS (
+    -- no longer one, or its last payment isn't there any more (a file undone, a transaction deleted)
+    DELETE FROM detected_subscriptions s
+    WHERE s.status = 'active' AND NOT EXISTS (SELECT 1 FROM q WHERE q.mk = s.merchant_key)
+      AND (EXISTS (SELECT 1 FROM g WHERE g.mk = s.merchant_key)
+        OR NOT EXISTS (SELECT 1 FROM transactions t WHERE t.booked_at = s.last_seen AND t.amount < 0
+                       AND api.merchant_key(t.counterparty, t.description) = s.merchant_key))
+  )
+  INSERT INTO detected_subscriptions AS s (merchant_key, display_name, kind, account_id, avg_amount, currency, charges, first_seen, last_seen,
+    next_expected, last_amount, prev_amount, price_changed_at, updated_at)
+  SELECT mk, left(display, 120), kind, account_id, round(avg_amt, 2), cur, cnt, first_seen, last_seen, last_seen + round(coalesce(usual_gap, 30))::int,
+    round(last1, 2), CASE WHEN changed THEN round(earlier::numeric, 2) END, CASE WHEN changed THEN last2_at END, now()
+  FROM q
+  ON CONFLICT (user_id, merchant_key) DO UPDATE SET kind = EXCLUDED.kind, account_id = EXCLUDED.account_id,
+    avg_amount = EXCLUDED.avg_amount, last_amount = EXCLUDED.last_amount, last_seen = EXCLUDED.last_seen,
+    -- without a new charge the date stays (one alert for one missing payment) and older charges still count
+    next_expected = CASE WHEN EXCLUDED.last_seen = s.last_seen THEN s.next_expected ELSE EXCLUDED.next_expected END,
+    charges = CASE WHEN EXCLUDED.last_seen = s.last_seen THEN greatest(EXCLUDED.charges, s.charges) ELSE EXCLUDED.charges END,
+    -- a change found once stays (later charges at the new price make it the usual amount)
+    prev_amount = coalesce(EXCLUDED.prev_amount, s.prev_amount),
+    price_changed_at = coalesce(EXCLUDED.price_changed_at, s.price_changed_at),
+    updated_at = now()
+  WHERE (s.kind, s.account_id, s.avg_amount, s.last_amount, s.last_seen) IS DISTINCT FROM
+      (EXCLUDED.kind, EXCLUDED.account_id, EXCLUDED.avg_amount, EXCLUDED.last_amount, EXCLUDED.last_seen)
+    OR EXCLUDED.charges > s.charges OR EXCLUDED.price_changed_at IS DISTINCT FROM coalesce(s.price_changed_at, EXCLUDED.price_changed_at);
+  GET DIAGNOSTICS v_n = ROW_COUNT;
+  -- one the owner hid and that wouldn't be found today: kept as it is, not checked again
+  UPDATE detected_subscriptions SET kind = 'subscription' WHERE kind IS NULL;
+  RETURN v_n;
+END $$;
+
 CREATE OR REPLACE FUNCTION api.job_detect_subscriptions() RETURNS jsonb
 LANGUAGE plpgsql AS $$
-DECLARE v_n int; total int := 0; u bigint;
+DECLARE total int := 0; u bigint;
 BEGIN
   PERFORM api.assert_isolated();
   FOR u IN SELECT id FROM users WHERE role = 'owner' AND (email IS NULL OR email_verified_at IS NOT NULL) ORDER BY id LOOP
   BEGIN
   PERFORM api.as_user(u);
-  -- Price change (bills, 26.11.2026): the last two charges agree on an amount that differs from the
-  -- usual one before them (at least 2% and 0.50). One odd charge is never enough. A bill that changed
-  -- price stays detected although the change widens the spread of its amounts.
-  WITH tx AS (
-    SELECT x.*, row_number() OVER (PARTITION BY x.mk ORDER BY x.booked_at DESC, x.id DESC) AS rn
-    FROM (SELECT t.*, api.merchant_key(t.counterparty, t.description) AS mk
-          FROM api.v_transactions t
-          WHERE t.amount < 0 AND t.booked_at >= current_date - 200 AND NOT t.is_pending
-            AND coalesce(t.category_kind, '') <> 'transfer') x
-  ), g AS (
-    SELECT mk, count(*) AS cnt, avg(-amount) AS avg_amt, stddev_pop(-amount) AS sd,
-      min(booked_at) AS first_seen, max(booked_at) AS last_seen, max(currency) AS cur,
-      count(DISTINCT date_trunc('month', booked_at)) AS months,
-      (max(booked_at) - min(booked_at))::numeric / NULLIF(count(*) - 1, 0) AS avg_gap,
-      max(coalesce(nullif(counterparty, ''), description)) AS display,
-      max(-amount) FILTER (WHERE rn = 1) AS last1, max(-amount) FILTER (WHERE rn = 2) AS last2,
-      max(booked_at) FILTER (WHERE rn = 2) AS last2_at,
-      percentile_cont(0.5) WITHIN GROUP (ORDER BY -amount) FILTER (WHERE rn > 2) AS earlier,
-      stddev_pop(-amount) FILTER (WHERE rn > 2) AS earlier_sd
-    FROM tx WHERE length(mk) >= 3 GROUP BY mk
-  ), c AS (
-    SELECT g.*, (cnt >= 4 AND abs(last1 - last2) <= 0.01 * last1 + 0.01
-      AND coalesce(earlier_sd, 0) <= earlier * 0.15
-      AND abs(last1 - earlier) >= greatest(0.5, 0.02 * earlier)) AS changed
-    FROM g
-  )
-  INSERT INTO detected_subscriptions (merchant_key, display_name, avg_amount, currency, charges, first_seen, last_seen, next_expected,
-    last_amount, prev_amount, price_changed_at, updated_at)
-  SELECT mk, left(display, 120), round(avg_amt, 2), cur, cnt, first_seen, last_seen, last_seen + round(avg_gap)::int,
-    round(last1, 2), CASE WHEN changed THEN round(earlier::numeric, 2) END, CASE WHEN changed THEN last2_at END, now()
-  FROM c
-  WHERE cnt >= 3 AND months >= 3 AND avg_gap BETWEEN 25 AND 35 AND (coalesce(sd, 0) <= avg_amt * 0.15 OR changed)
-  ON CONFLICT (user_id, merchant_key) DO UPDATE SET avg_amount = EXCLUDED.avg_amount, charges = EXCLUDED.charges,
-    last_seen = EXCLUDED.last_seen, next_expected = EXCLUDED.next_expected, last_amount = EXCLUDED.last_amount,
-    -- a change found once stays (later charges at the new price make it the usual amount)
-    prev_amount = coalesce(EXCLUDED.prev_amount, detected_subscriptions.prev_amount),
-    price_changed_at = coalesce(EXCLUDED.price_changed_at, detected_subscriptions.price_changed_at),
-    updated_at = now();
-  GET DIAGNOSTICS v_n = ROW_COUNT;
-  total := total + v_n;
+  total := total + api.refresh_subscriptions();
   EXCEPTION
     -- PL/pgSQL's OTHERS doesn't catch query_canceled (statement timeout): named, so one user's timeout skips
     -- only that user (security audit run-2, leads #5 and #6).
@@ -5019,7 +5096,8 @@ BEGIN
   END LOOP;
 
   -- Bills: a new price (the last two charges), and a charge that didn't come although later days are in the data
-  FOR r IN SELECT * FROM detected_subscriptions WHERE status = 'active' AND prev_amount IS NOT NULL AND last_amount IS NOT NULL
+  PERFORM api.refresh_subscriptions();
+  FOR r IN SELECT * FROM api.v_subscriptions WHERE status = 'active' AND prev_amount IS NOT NULL AND last_amount IS NOT NULL
            AND price_changed_at >= current_date - 45 LOOP
     n := api.notify('bill', api.tpl('bill.price.title', jsonb_build_object('name', r.display_name,
         'old', api.fmt_money(r.prev_amount, r.currency), 'new', api.fmt_money(r.last_amount, r.currency))),
@@ -5028,11 +5106,10 @@ BEGIN
       '/subscriptions', 'bill_price:' || r.id || ':' || r.price_changed_at);
     IF n IS NOT NULL THEN res := res || n; END IF;
   END LOOP;
-  FOR r IN SELECT * FROM detected_subscriptions WHERE status = 'active' AND next_expected >= current_date - 40
-           AND api.bill_missed(next_expected, merchant_key) LOOP
+  FOR r IN SELECT * FROM api.v_subscriptions WHERE state = 'missed' AND next_expected >= current_date - 40 LOOP
     n := api.notify('bill', api.tpl('bill.missed.title', jsonb_build_object('name', r.display_name)),
       api.tpl('bill.missed.body', jsonb_build_object('date', api.fmt_date(r.next_expected, false),
-        'amount', api.fmt_money(coalesce(r.last_amount, r.avg_amount), r.currency))),
+        'amount', api.fmt_money(r.amount, r.currency))),
       '/subscriptions', 'bill_missed:' || r.id || ':' || r.next_expected);
     IF n IS NOT NULL THEN res := res || n; END IF;
   END LOOP;

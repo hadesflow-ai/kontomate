@@ -739,6 +739,10 @@ ALTER TABLE accounts ADD COLUMN IF NOT EXISTS anchor_date DATE NULL;
 ALTER TABLE detected_subscriptions ADD COLUMN IF NOT EXISTS last_amount NUMERIC(20,2) NULL;
 ALTER TABLE detected_subscriptions ADD COLUMN IF NOT EXISTS prev_amount NUMERIC(20,2) NULL;
 ALTER TABLE detected_subscriptions ADD COLUMN IF NOT EXISTS price_changed_at DATE NULL;
+-- What it is (api.recurring_kind) and the account the latest charge came from. Rows from 0.1.2 have neither:
+-- api.refresh_subscriptions checks and fills them in once.
+ALTER TABLE detected_subscriptions ADD COLUMN IF NOT EXISTS kind TEXT NULL CHECK (kind IN ('subscription', 'bill'));
+ALTER TABLE detected_subscriptions ADD COLUMN IF NOT EXISTS account_id BIGINT NULL REFERENCES accounts(id) ON DELETE SET NULL;
 
 
 -- ---------------------------------------------------------------------------
