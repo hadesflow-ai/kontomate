@@ -119,7 +119,6 @@ for (const [as_of, want] of [["2026-11-20", 1000], ["2026-11-10", 1000], ["2026-
 {
   const db = await open("2026-12-20", { cash: 1000 });
   await db.finance("categories.list"); // the first call creates the categories
-  await db.pg.exec("RESET ROLE; ALTER TABLE transactions ADD COLUMN IF NOT EXISTS direction_unknown BOOLEAN NOT NULL DEFAULT false; SET ROLE kontomate_app");
   await db.one(`INSERT INTO transactions (account_id, external_id, booked_at, amount, currency, category_id, direction_unknown)
     SELECT $1, 'x', '2026-12-10', 10, 'EUR', (SELECT id FROM categories WHERE name = 'Заплата'), true RETURNING id`, [db.account]);
   await db.one("UPDATE accounts SET iban = 'BG…5501', name = 'Current' WHERE id = $1 RETURNING id", [db.account]);
@@ -127,8 +126,7 @@ for (const [as_of, want] of [["2026-11-20", 1000], ["2026-11-10", 1000], ["2026-
     INSERT INTO accounts (connection_id, external_id, name, kind, currency, iban) SELECT id, 'main', 'Bank EUR', 'bank', 'EUR', 'BG…5501' FROM c RETURNING id`);
   const { items } = await db.finance("dashboard.attention");
   check("a payment whose direction isn't known", items[0], { code: "direction_unknown", params: { count: 1 }, link: "/accounts" });
-  const same = (await db.finance("accounts.list")).items.filter((a) => a.same_as);
-  check("the same account twice, as the account list says", items.slice(1), same.map((a) => ({ code: "same_account", params: { count: 1, name: a.name }, link: "/accounts" })));
+  check("the same account twice", items.slice(1), [{ code: "same_account", params: { count: 1, name: "Current" }, link: "/accounts" }]);
 }
 
 finish("dashboard");

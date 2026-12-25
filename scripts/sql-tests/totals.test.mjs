@@ -57,6 +57,9 @@ const of = (rows, kind) => rows.filter((r) => r.kind === kind);
 const month = (await db.finance("dashboard.overview")).month;
 check("dashboard", [month.income_eur, month.expenses_eur], both);
 
+const list = await db.finance("transactions.list", { from: "2026-12-01", to: "2026-12-31" });
+check("transaction list", [list.in_eur, list.out_eur], both);
+
 const flow = await db.finance("dashboard.cashflow", { days: 30 });
 check("cash-flow chart", [flow.income_eur, flow.expenses_eur, flow.net_eur], [...both, income - spending]);
 check("cash-flow chart: its bars", [sum(flow.income, "eur"), sum(flow.expenses, "eur")], both);

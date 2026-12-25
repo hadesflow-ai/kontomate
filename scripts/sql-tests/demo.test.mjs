@@ -10,6 +10,8 @@ async function limit(db, name, monthly_budget) {
   const c = (await db.finance("categories.list")).items.find((x) => x.name === name);
   await db.finance("categories.upsert", { id: c.id, name, kind: c.kind, monthly_budget });
 }
+const accounts = async (db) => (await db.finance("accounts.list")).items;
+const cash = async (db) => (await accounts(db)).find((a) => a.name === "Пари в брой");
 const daily = async (db) => { for (const job of ["net_worth_snapshot", "detect_subscriptions", "alerts"]) await db.one(`SELECT api.job_${job}()`); };
 
 // 1. The demo is loaded on 10 December, the app runs for five days, then the owner removes it and starts with real money.
@@ -45,11 +47,25 @@ for (const old of [false, true]) {
   check(`demo ${what}: no subscriptions from it`, (await db.finance("subscriptions.list")).monthly_total_eur, 0);
 }
 
-// 2. "Delete everything" while the demo is loaded
+// 2. The demo's bank accounts work like the owner's own: a payment typed in moves the balance.
 {
   at("2026-12-10T12:00:00Z");
   const db = await openTestDb();
   await db.finance("demo.load");
+  const bank = async () => (await accounts(db)).filter((a) => ["bank", "credit_card"].includes(a.kind));
+  const balances = async () => (await bank()).map((a) => a.balance).sort((a, b) => a - b);
+  check("the demo's balances", await balances(), [-245.9, 3240.55, 8500]);
+  for (const a of await bank()) await db.finance("transactions.add", { account_id: a.id, amount: -10.55, description: "Lunch" });
+  check("a payment typed into each of them moves it", await balances(), [-256.45, 3230, 8489.45]);
+}
+
+// 3. "Delete everything" while the demo is loaded
+{
+  at("2026-12-10T12:00:00Z");
+  const db = await openTestDb();
+  await db.finance("demo.load");
+  await db.finance("accounts.set_balance", { id: (await cash(db)).id, amount: 500 });
+  await db.finance("accounts.update", { id: (await cash(db)).id, low_balance_threshold: 50 });
   await db.finance("portfolio.manual_upsert", { asset: { symbol: "HOUSEFUND", name: "My fund", asset_class: "fund" }, quantity: 1, price: 10, price_currency: "EUR" });
   await db.finance("assistant.propose", { method: "transactions.add", params: { booked_at: "2026-12-10", amount: -5, description: "Coffee with Ann" } });
   for (const a of (await db.finance("alerts.list")).items) await db.finance("alerts.delete", { id: a.id });
@@ -59,10 +75,16 @@ for (const old of [false, true]) {
   check("the two alerts every account starts with are back", (await db.finance("alerts.list")).items.map((a) => [a.kind, Number(a.threshold)]).sort(), [["budget_exceeded", 100], ["large_expense", 300]]);
   check("the demo is forgotten and can be loaded again", await db.finance("demo.status"), { loaded: false, can_load: true });
   await limit(db, GROCERIES, 350);
+  const coffee = { amount: -5, description: "Coffee" };
+  await db.finance("transactions.add", coffee);
+  const fresh = await openTestDb();
+  await fresh.finance("transactions.add", coffee);
+  const start = ({ balance, anchor_amount, low_balance_threshold }) => ({ balance, anchor_amount, low_balance_threshold });
+  check("cash starts as in a new account: the next entry doesn't bring the old balance back", start(await cash(db)), start(await cash(fresh)));
   check("so removing it can't touch the new limits", [await db.failsWith("demo.clear"), await limits(db)], ["demo_not_loaded", { [GROCERIES]: 350 }]);
 }
 
-// 3. Clearing the chat, and the export
+// 4. Clearing the chat, and the export
 {
   const db = await openTestDb();
   await db.finance("assistant.propose", { method: "transactions.add", params: { booked_at: "2026-12-10", amount: -5, description: "Coffee with Ann" } });
@@ -74,7 +96,7 @@ for (const old of [false, true]) {
   check("clearing the chat takes the proposals from it", await count(db, "assistant_actions"), 0);
 }
 
-// 4. BGN is fixed to the euro, whatever a rate feed says
+// 5. BGN is fixed to the euro, whatever a rate feed says
 {
   const db = await openTestDb();
   const rate = async () => Number((await db.one("SELECT per_eur FROM fx_rates WHERE currency = 'BGN'")).per_eur);
@@ -85,7 +107,7 @@ for (const old of [false, true]) {
   check("one that 0.1.2 stored is put right at the next start", await rate(), 1.95583);
 }
 
-// 5. The app's own database role only works with data
+// 6. The app's own database role only works with data
 {
   const db = await openTestDb();
   const denied = await db.pg.query("CREATE TABLE public.mine (id int)").then(() => "created", (e) => e.message);

@@ -689,11 +689,9 @@ BEGIN
   END IF;
 
   -- Payments whose bank doesn't say whether the money came in or went out
-  IF EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = 'transactions'::regclass AND attname = 'direction_unknown' AND NOT attisdropped) THEN
-    EXECUTE 'SELECT count(*) FROM transactions WHERE direction_unknown' INTO n;
-    IF n > 0 THEN
-      items := items || jsonb_build_object('code', 'direction_unknown', 'link', '/accounts', 'params', jsonb_build_object('count', n));
-    END IF;
+  n := (SELECT count(*) FROM transactions WHERE direction_unknown);
+  IF n > 0 THEN
+    items := items || jsonb_build_object('code', 'direction_unknown', 'link', '/accounts', 'params', jsonb_build_object('count', n));
   END IF;
 
   -- An imported account that is also connected: its money counts twice. The account list decides (same_as); it is only
@@ -3767,6 +3765,8 @@ BEGIN
   DELETE FROM transactions; DELETE FROM balance_snapshots; DELETE FROM holdings; DELETE FROM investment_income;
   DELETE FROM accounts a USING connections c WHERE c.id = a.connection_id AND c.provider <> 'manual';
   DELETE FROM connections WHERE provider <> 'manual';
+  -- Cash and manual assets stay, without a known balance: the next entry would bring the old one back.
+  UPDATE accounts SET anchor_amount = NULL, anchor_date = NULL, anchor_seq = NULL, low_balance_threshold = NULL;
   DELETE FROM net_worth_snapshots; DELETE FROM income_sources; DELETE FROM planned_expenses;
   DELETE FROM purchases; DELETE FROM imported_files; DELETE FROM vehicles; DELETE FROM properties; DELETE FROM recurring_investments; DELETE FROM goals; DELETE FROM watchlist; DELETE FROM alert_rules;
   DELETE FROM notifications; DELETE FROM detected_subscriptions; DELETE FROM transfer_rejections;
@@ -4538,7 +4538,6 @@ BEGIN
   VALUES (c_bank, 'demo-current', api.tpl('demo.current'), 'bank', 'EUR', 'BG…0001') RETURNING id INTO a_cur;
   INSERT INTO accounts (connection_id, external_id, name, kind, currency, iban)
   VALUES (c_bank, 'demo-savings', api.tpl('demo.savings'), 'bank', 'EUR', 'BG…0002') RETURNING id INTO a_sav;
-  INSERT INTO balance_snapshots (account_id, as_of, amount, currency) VALUES (a_cur, current_date, 3240.55, 'EUR'), (a_sav, current_date, 8500, 'EUR');
 
   -- Three months of transactions (fixed pattern, so every demo looks the same)
   FOR i IN 0..2 LOOP
@@ -4577,17 +4576,20 @@ BEGIN
   VALUES (a_cur, 'demo-move-out', d, -300, 'EUR', api.tpl('demo.toSavings'), NULL),
          (a_sav, 'demo-move-in', d + 1, 300, 'EUR', api.tpl('demo.toSavings'), NULL);
   n := n + 2;
-  -- A credit card: purchases, what was owed 4 weeks ago (the balance follows from there) and its top-up from
-  -- the current account, already linked as a transfer.
-  INSERT INTO accounts (connection_id, external_id, name, kind, currency, anchor_amount, anchor_date)
-  VALUES (c_bank, 'demo-card', api.tpl('demo.card'), 'credit_card', 'EUR', -310.40, current_date - 28) RETURNING id INTO a_card;
+  -- A credit card: purchases, what was owed 4 weeks ago and its top-up from the current account, already linked as a
+  -- transfer.
+  INSERT INTO accounts (connection_id, external_id, name, kind, currency)
+  VALUES (c_bank, 'demo-card', api.tpl('demo.card'), 'credit_card', 'EUR') RETURNING id INTO a_card;
   INSERT INTO transactions (account_id, external_id, booked_at, amount, currency, description, counterparty, category_id, category_source) VALUES
     (a_card, 'demo-card-1', current_date - 26, -129.90, 'EUR', 'Amazon', 'Amazon', api.demo_category('Пазаруване'), 'rule'),
     (a_card, 'demo-card-2', current_date - 14, -38.20, 'EUR', 'Booking.com', 'Booking.com', api.demo_category('Пътувания'), 'rule'),
     (a_card, 'demo-card-pay', current_date - 9, 232.60, 'EUR', api.tpl('demo.cardTopUp'), NULL, NULL, NULL),
     (a_cur, 'demo-card-topup', current_date - 10, -232.60, 'EUR', api.tpl('demo.cardTopUp'), NULL, NULL, NULL);
   n := n + 4;
-  PERFORM api.roll_balance(a_card);
+  -- The balances after the rows they include: whatever is typed in later moves them.
+  PERFORM api.f_accounts__set_balance(jsonb_build_object('id', a_cur, 'amount', 3240.55)),
+    api.f_accounts__set_balance(jsonb_build_object('id', a_sav, 'amount', 8500)),
+    api.f_accounts__set_balance(jsonb_build_object('id', a_card, 'amount', -310.40, 'as_of', current_date - 28));
   PERFORM api.f_transfers__link(jsonb_build_object(
     'out_id', (SELECT id FROM transactions WHERE account_id = a_cur AND external_id = 'demo-card-topup'),
     'in_id', (SELECT id FROM transactions WHERE account_id = a_card AND external_id = 'demo-card-pay')));
