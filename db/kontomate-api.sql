@@ -1174,7 +1174,7 @@ BEGIN
       'monthly_budget', c.monthly_budget, 'sort_order', c.sort_order, 'is_archived', c.is_archived,
       'tx_count', (SELECT count(*) FROM transactions t WHERE t.category_id = c.id),
       'month_total_eur', (
-        SELECT round(coalesce(sum(abs(t.amount_eur)), 0), 2) FROM api.v_transactions t
+        SELECT round(coalesce(sum(t.flow_eur), 0), 2) FROM api.v_transactions t
         WHERE t.category_id = c.id AND t.booked_at >= m_start AND t.booked_at < (m_start + interval '1 month')::date AND NOT t.is_pending
       )
     ) ORDER BY c.is_archived, c.sort_order, c.name)
@@ -1312,7 +1312,7 @@ BEGIN
       SELECT jsonb_agg(x ORDER BY (x->>'spent_eur')::numeric DESC) FROM (
         SELECT jsonb_build_object(
           'id', c.id, 'name', c.name, 'kind', c.kind, 'icon', c.icon, 'color', c.color, 'budget_eur', c.monthly_budget,
-          'spent_eur', round(coalesce(abs(sum(t.amount_eur)), 0), 2),
+          'spent_eur', round(coalesce(sum(t.flow_eur), 0), 2),
           'count', count(t.id)
         ) AS x
         FROM categories c
@@ -1324,8 +1324,8 @@ BEGIN
     ), '[]'),
     'daily', coalesce((
       SELECT jsonb_agg(jsonb_build_object('date', d, 'spent', s, 'count', n) ORDER BY d) FROM (
-        SELECT booked_at AS d, round(-sum(amount_eur), 2) AS s, count(*) AS n FROM api.v_transactions
-        WHERE amount < 0 AND coalesce(category_kind, '') <> 'transfer' AND booked_at >= m_start AND booked_at < m_end AND NOT is_pending
+        SELECT booked_at AS d, round(sum(flow_eur), 2) AS s, count(*) AS n FROM api.v_transactions
+        WHERE flow = 'expense' AND booked_at >= m_start AND booked_at < m_end AND NOT is_pending
         GROUP BY booked_at
       ) dd
     ), '[]'),
@@ -1338,8 +1338,8 @@ BEGIN
 END $$;
 
 -- Spending per day for the heatmap on the Budget page: { year } is a calendar year, empty = the last 12 months
--- (365 days to today). Expenses count as in budget.month's daily: money out, no transfers, nothing pending.
--- Only days with spending are listed; 'years' are the years that have any, newest first.
+-- (365 days to today). Expenses count as in budget.month's daily, so the days add up to the month's spending; a day
+-- with more refunds than spending is negative. Only days with spending are listed; 'years' are the years that have any, newest first.
 CREATE OR REPLACE FUNCTION api.f_budget__daily(p jsonb) RETURNS jsonb
 LANGUAGE plpgsql STABLE AS $$
 DECLARE
@@ -1357,15 +1357,15 @@ BEGIN
     'to', d_to,
     'days', coalesce((
       SELECT jsonb_agg(jsonb_build_object('date', d, 'spent', s, 'count', n) ORDER BY d) FROM (
-        SELECT booked_at AS d, round(-sum(amount_eur), 2) AS s, count(*) AS n FROM api.v_transactions
-        WHERE amount < 0 AND coalesce(category_kind, '') <> 'transfer' AND NOT is_pending AND booked_at BETWEEN d_from AND d_to
+        SELECT booked_at AS d, round(sum(flow_eur), 2) AS s, count(*) AS n FROM api.v_transactions
+        WHERE flow = 'expense' AND NOT is_pending AND booked_at BETWEEN d_from AND d_to
         GROUP BY booked_at
       ) dd
     ), '[]'),
     'years', coalesce((
       SELECT jsonb_agg(yr ORDER BY yr DESC) FROM (
         SELECT DISTINCT extract(year FROM booked_at)::int AS yr FROM api.v_transactions
-        WHERE amount < 0 AND coalesce(category_kind, '') <> 'transfer' AND NOT is_pending
+        WHERE flow = 'expense' AND NOT is_pending
       ) yy
     ), '[]')
   );
@@ -3749,18 +3749,18 @@ BEGIN
     lines := lines || E'\n' || api.tpl('demo.r.priceUp', jsonb_build_object('name', s.display_name,
       'new', api.fmt_money(s.last_amount), 'old', api.fmt_money(s.prev_amount), 'year', api.fmt_money((s.last_amount - s.prev_amount) * 12)));
   END LOOP;
-  SELECT round(-sum(t.amount_eur), 2) INTO amt FROM api.v_transactions t
-  WHERE t.amount < 0 AND t.booked_at >= api.month_start(per) AND t.booked_at < m_end
+  SELECT round(sum(t.flow_eur), 2) INTO amt FROM api.v_transactions t
+  WHERE t.flow = 'expense' AND NOT t.is_pending AND t.booked_at >= api.month_start(per) AND t.booked_at < m_end
     AND api.merchant_key(t.counterparty, t.description) IN (SELECT merchant_key FROM detected_subscriptions);
   IF coalesce(amt, 0) > 0 THEN
     lines := lines || E'\n' || api.tpl('demo.r.subsTotal', jsonb_build_object('amount', api.fmt_money(amt)));
   END IF;
   SELECT c.name, x.a, x.b INTO s FROM (
     SELECT t.category_id,
-      -sum(t.amount_eur) FILTER (WHERE t.booked_at >= api.month_start(per)) a,
-      -sum(t.amount_eur) FILTER (WHERE t.booked_at < api.month_start(per)) b
+      sum(t.flow_eur) FILTER (WHERE t.booked_at >= api.month_start(per)) a,
+      sum(t.flow_eur) FILTER (WHERE t.booked_at < api.month_start(per)) b
     FROM api.v_transactions t
-    WHERE t.amount < 0 AND t.booked_at >= api.month_start(prev) AND t.booked_at < m_end AND t.category_kind = 'expense'
+    WHERE NOT t.is_pending AND t.booked_at >= api.month_start(prev) AND t.booked_at < m_end AND t.category_kind = 'expense'
     GROUP BY 1) x JOIN categories c ON c.id = x.category_id
   WHERE x.a > 0 AND x.b > 0 AND abs(x.a - x.b) >= 1
   ORDER BY abs(x.a - x.b) DESC LIMIT 1;
@@ -4305,10 +4305,13 @@ $$;
 -- ===========================================================================
 -- Cash flow chart (26.11.2026): where the money came from and where it went, for the Dashboard's Sankey
 -- ===========================================================================
--- { days: 30|90|365 } → { from, to, income_eur, expenses_eur, net_eur, income: [{name, eur}], expenses: [{name, eur}] }.
+-- { days: 30|90|365 } → { from, to, income_eur, expenses_eur, net_eur, income: [{name, eur}], expenses: [{name, eur}],
+-- refunds_eur, returned_eur }.
 -- Transfers (own accounts, investments, friends) are left out. The biggest 5 income and 8 expense categories,
 -- the rest as "other"; name null = uncategorised. Names are as stored (seed names in Bulgarian, shown with
 -- the app's translation).
+-- A category that got back more than was spent in it has no bar: refunds_eur is what such categories got back, so
+-- expenses = expenses_eur + refunds_eur. returned_eur is the same for income (income = income_eur + returned_eur).
 CREATE OR REPLACE FUNCTION api.f_dashboard__cashflow(p jsonb) RETURNS jsonb
 LANGUAGE plpgsql STABLE AS $$
 DECLARE
@@ -4319,32 +4322,28 @@ DECLARE
 BEGIN
   IF days NOT IN (30, 90, 365) THEN PERFORM api.fail('invalid_period'); END IF;
   d_from := current_date - days + 1;
-  -- A category is netted on its own side: a refund in an expense category lowers that category's spending, a
-  -- correction in an income category lowers that income. Uncategorised money goes by its sign.
-  WITH x AS (
-    SELECT t.category_name AS name, t.amount_eur,
-      CASE WHEN t.category_kind = 'expense' THEN 'out' WHEN t.category_kind = 'income' THEN 'in'
-           WHEN t.amount > 0 THEN 'in' ELSE 'out' END AS dir
+  WITH net AS (
+    SELECT t.flow AS dir, t.category_name AS name, sum(t.flow_eur) AS eur
     FROM api.v_transactions t
-    WHERE t.booked_at BETWEEN d_from AND d_to AND NOT t.is_pending AND coalesce(t.category_kind, '') <> 'transfer'
-      AND t.amount_eur IS NOT NULL AND t.amount <> 0
-  ), net AS (
-    SELECT dir, name, CASE dir WHEN 'in' THEN sum(amount_eur) ELSE -sum(amount_eur) END AS eur FROM x GROUP BY dir, name
+    WHERE t.booked_at BETWEEN d_from AND d_to AND NOT t.is_pending AND t.flow <> 'transfer'
+    GROUP BY 1, 2
   ), t AS (SELECT * FROM net WHERE eur > 0),
   g AS (
     SELECT dir, name, eur, row_number() OVER (PARTITION BY dir ORDER BY eur DESC, name) AS rn FROM t
   ), top AS (
-    SELECT dir, CASE WHEN rn <= CASE dir WHEN 'in' THEN 5 ELSE 8 END THEN name ELSE '__other' END AS name,
+    SELECT dir, CASE WHEN rn <= CASE dir WHEN 'income' THEN 5 ELSE 8 END THEN name ELSE '__other' END AS name,
       sum(eur) AS eur, min(rn) AS rn
     FROM g GROUP BY 1, 2
   )
   SELECT jsonb_build_object(
     'from', d_from, 'to', d_to,
-    'income_eur', round(coalesce((SELECT sum(eur) FROM t WHERE dir = 'in'), 0), 2),
-    'expenses_eur', round(coalesce((SELECT sum(eur) FROM t WHERE dir = 'out'), 0), 2),
-    'net_eur', round(coalesce((SELECT sum(CASE dir WHEN 'in' THEN eur ELSE -eur END) FROM t), 0), 2),
-    'income', coalesce((SELECT jsonb_agg(jsonb_build_object('name', name, 'eur', round(eur, 2)) ORDER BY rn) FROM top WHERE dir = 'in'), '[]'),
-    'expenses', coalesce((SELECT jsonb_agg(jsonb_build_object('name', name, 'eur', round(eur, 2)) ORDER BY rn) FROM top WHERE dir = 'out'), '[]')
+    'income_eur', round(coalesce((SELECT sum(eur) FROM net WHERE dir = 'income'), 0), 2),
+    'expenses_eur', round(coalesce((SELECT sum(eur) FROM net WHERE dir = 'expense'), 0), 2),
+    'net_eur', round(coalesce((SELECT sum(CASE dir WHEN 'income' THEN eur ELSE -eur END) FROM net), 0), 2),
+    'income', coalesce((SELECT jsonb_agg(jsonb_build_object('name', name, 'eur', round(eur, 2)) ORDER BY rn) FROM top WHERE dir = 'income'), '[]'),
+    'expenses', coalesce((SELECT jsonb_agg(jsonb_build_object('name', name, 'eur', round(eur, 2)) ORDER BY rn) FROM top WHERE dir = 'expense'), '[]'),
+    'refunds_eur', round(coalesce(-(SELECT sum(eur) FROM net WHERE dir = 'expense' AND eur < 0), 0), 2),
+    'returned_eur', round(coalesce(-(SELECT sum(eur) FROM net WHERE dir = 'income' AND eur < 0), 0), 2)
   ) INTO res;
   RETURN res;
 END $$;
@@ -4379,9 +4378,9 @@ BEGIN
   IF first_tx IS NOT NULL AND dom >= 10 AND first_tx <= (m_start - interval '3 months')::date + 7 THEN
     FOR r IN
       WITH x AS (
-        SELECT t.category_id, t.category_name, t.booked_at, -t.amount_eur AS eur
+        SELECT t.category_id, t.category_name, t.booked_at, t.flow_eur AS eur
         FROM api.v_transactions t
-        WHERE t.amount < 0 AND NOT t.is_pending AND t.category_kind = 'expense'
+        WHERE NOT t.is_pending AND t.category_kind = 'expense'
           AND t.booked_at >= (m_start - interval '3 months')::date AND t.booked_at <= p_today
           AND extract(day FROM t.booked_at) <= dom
           AND NOT EXISTS (SELECT 1 FROM detected_subscriptions s WHERE s.status = 'active'
@@ -4410,10 +4409,9 @@ BEGIN
   IF prev_complete AND dom >= 3 AND first_tx <= (prev_start - interval '3 months')::date + 7 THEN
     WITH mon AS (
       SELECT date_trunc('month', booked_at)::date AS m,
-        sum(amount_eur) FILTER (WHERE amount > 0) AS inc, coalesce(-sum(amount_eur) FILTER (WHERE amount < 0), 0) AS outg
+        sum(flow_eur) FILTER (WHERE flow = 'income') AS inc, coalesce(sum(flow_eur) FILTER (WHERE flow = 'expense'), 0) AS outg
       FROM api.v_transactions
-      WHERE NOT is_pending AND coalesce(category_kind, '') <> 'transfer'
-        AND booked_at >= (prev_start - interval '3 months')::date AND booked_at < m_start
+      WHERE NOT is_pending AND booked_at >= (prev_start - interval '3 months')::date AND booked_at < m_start
       GROUP BY 1
     ), rate AS (SELECT m, (inc - outg) / inc AS saved FROM mon WHERE inc > 0)
     SELECT (SELECT saved FROM rate WHERE m = prev_start), (SELECT avg(saved) FROM rate WHERE m < prev_start),
@@ -4447,10 +4445,10 @@ BEGIN
 
   -- Bank fees and commissions last month (the seeded fees category)
   IF prev_complete AND dom >= 3 THEN
-    SELECT coalesce(-sum(amount_eur) FILTER (WHERE booked_at >= prev_start), 0), coalesce(-sum(amount_eur), 0)
+    SELECT coalesce(sum(flow_eur) FILTER (WHERE booked_at >= prev_start), 0), coalesce(sum(flow_eur), 0)
     INTO fees, fees_year
     FROM api.v_transactions
-    WHERE amount < 0 AND NOT is_pending AND category_name = 'Такси и комисионни'
+    WHERE flow = 'expense' AND NOT is_pending AND category_name = 'Такси и комисионни'
       AND booked_at >= (m_start - interval '12 months')::date AND booked_at < m_start;
     IF fees >= 5 THEN
       n := api.notify('insight', api.tpl('insight.fees.title', jsonb_build_object('amount', api.fmt_money(round(fees, 2)), 'month', api.fmt_period(prev_per))),
@@ -4797,8 +4795,8 @@ BEGIN
   -- Budget (one category, or the whole budget when category_id is NULL)
   FOR r IN SELECT ar.*, c.name AS category_name FROM alert_rules ar LEFT JOIN categories c ON c.id = ar.category_id
            WHERE ar.is_active AND ar.kind = 'budget_exceeded' LOOP
-    SELECT coalesce(-sum(t.amount_eur), 0) INTO spent FROM api.v_transactions t
-    WHERE t.amount < 0 AND t.booked_at >= m_start AND NOT t.is_pending AND coalesce(t.category_kind, '') <> 'transfer'
+    SELECT coalesce(sum(t.flow_eur), 0) INTO spent FROM api.v_transactions t
+    WHERE t.flow = 'expense' AND t.booked_at >= m_start AND NOT t.is_pending
       AND (r.category_id IS NULL OR t.category_id = r.category_id);
     SELECT CASE WHEN r.category_id IS NULL THEN sum(monthly_budget) ELSE max(monthly_budget) FILTER (WHERE id = r.category_id) END
       INTO budget FROM categories WHERE kind = 'expense';
@@ -4815,8 +4813,8 @@ BEGIN
   -- Large single expense (new transactions in the last 3 days)
   FOR r IN
     SELECT t.*, ar.id AS rule_id, ar.threshold FROM alert_rules ar
-    JOIN api.v_transactions t ON t.amount < 0 AND -t.amount_eur >= ar.threshold AND t.created_at >= now() - interval '3 days'
-      AND t.booked_at >= current_date - 7 AND coalesce(t.category_kind, '') <> 'transfer'
+    JOIN api.v_transactions t ON t.flow = 'expense' AND t.flow_eur >= ar.threshold AND t.created_at >= now() - interval '3 days'
+      AND t.booked_at >= current_date - 7
     WHERE ar.is_active AND ar.kind = 'large_expense'
   LOOP
     n := api.notify('large_expense', api.tpl('large.title', jsonb_build_object('amount', api.fmt_money(-r.amount, r.currency))),
@@ -4972,9 +4970,9 @@ BEGIN
     'net_worth_start_eur', nw_start, 'net_worth_end_eur', nw_end,
     'by_category', (api.f_budget__month(jsonb_build_object('month', to_char(m_start, 'YYYY-MM')))->'categories'),
     'top_merchants', coalesce((SELECT jsonb_agg(jsonb_build_object('name', nm, 'spent_eur', s) ORDER BY s DESC) FROM (
-      SELECT coalesce(nullif(counterparty, ''), left(description, 60)) nm, round(-sum(amount_eur), 2) s
-      FROM api.v_transactions WHERE amount < 0 AND booked_at >= m_start AND booked_at < m_end AND coalesce(category_kind, '') <> 'transfer'
-      GROUP BY 1 ORDER BY 2 DESC LIMIT 8) x), '[]'),
+      SELECT coalesce(nullif(counterparty, ''), left(description, 60)) nm, round(sum(flow_eur), 2) s
+      FROM api.v_transactions WHERE flow = 'expense' AND NOT is_pending AND booked_at >= m_start AND booked_at < m_end
+      GROUP BY 1 HAVING sum(flow_eur) > 0 ORDER BY 2 DESC LIMIT 8) x), '[]'),
     'invested', coalesce((SELECT jsonb_agg(jsonb_build_object('name', ri.name, 'amount', l.amount, 'currency', ri.currency))
       FROM recurring_investment_log l JOIN recurring_investments ri ON ri.id = l.recurring_investment_id
       WHERE l.period = to_char(m_start, 'YYYY-MM')), '[]'),
