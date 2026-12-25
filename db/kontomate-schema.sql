@@ -706,7 +706,7 @@ ALTER TABLE transactions ADD COLUMN IF NOT EXISTS direction_unknown BOOLEAN NOT 
 -- 0: the bank's list was never read to its end (the account may hold rows of 0.1.2: repeats, wrong signs);
 -- 1: it was, but the last list was cut short; 2: complete. Below 2 the next sync reads everything there is.
 ALTER TABLE accounts ADD COLUMN IF NOT EXISTS sync_version INT NOT NULL DEFAULT 0;
--- Bank rows the user deleted, so the next sync doesn't bring them back (api.store_bank_rows).
+-- Bank rows the user deleted, so the next sync doesn't bring them back (api.store_bank_rows). txt: a hash of the text.
 CREATE TABLE IF NOT EXISTS deleted_transactions (
   id BIGSERIAL PRIMARY KEY,
   user_id BIGINT NOT NULL DEFAULT api.uid() REFERENCES users(id) ON DELETE CASCADE,

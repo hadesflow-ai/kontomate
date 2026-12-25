@@ -58,11 +58,13 @@ export interface Account {
   iban: string | null;
   is_hidden: boolean;
   low_balance_threshold: number | null;
-  /** The balance typed in for an imported account and its date; it then follows the imports. */
+  /** The known balance (typed in or from the newest statement) and its day; the balance follows from it. */
   anchor_amount?: number | null;
   anchor_date?: string | null;
   /** Manual accounts and imported bank / credit card accounts. */
   balance_editable?: boolean;
+  /** On an imported account: the connected account it also is. Both count until the user merges them. */
+  same_as?: number | null;
   provider: string;
   platform: string;
   connection_id: number;
@@ -92,6 +94,10 @@ export interface Transaction {
   category_source: "rule" | "ai" | "user" | null;
   is_pending: boolean;
   note: string | null;
+  /** The fields the user changed on a bank's or a statement's row; a sync leaves them alone. */
+  edited?: ("booked_at" | "amount" | "description" | "counterparty")[];
+  /** The bank didn't say whether this is money in or out: transactions.update { id, amount } answers it. */
+  direction_unknown?: boolean;
   /** The other side of a linked transfer between own accounts, and its account. */
   transfer_peer_id?: number | null;
   transfer_account_name?: string | null;
@@ -124,6 +130,7 @@ export interface CoverageAccount {
   months: { period: string; covered: boolean }[];
 }
 
+/** in_eur, out_eur: income and spending of the whole filter; a refund is less spending, transfers and pending rows don't count. */
 export interface TransactionList {
   total: number;
   in_eur: number;
