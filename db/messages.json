@@ -89,6 +89,16 @@
     "pl": "Wydano {spent} z {budget} ({pct}%) w tym miesiącu.",
     "ro": "Cheltuit {spent} din {budget} ({pct}%) luna aceasta."
   },
+  "budget.bodyWhole": {
+    "en": "Spent {spent} of {budget} ({pct}%) this month in the categories with a limit.",
+    "bg": "Похарчени {spent} от {budget} ({pct}%) този месец в категориите с лимит.",
+    "de": "{spent} von {budget} ({pct} %) diesen Monat in den Kategorien mit Limit ausgegeben.",
+    "es": "Gastado {spent} de {budget} ({pct} %) este mes en las categorías con límite.",
+    "fr": "{spent} dépensés sur {budget} ({pct} %) ce mois-ci dans les catégories avec une limite.",
+    "it": "Spesi {spent} su {budget} ({pct}%) questo mese nelle categorie con un limite.",
+    "pl": "Wydano {spent} z {budget} ({pct}%) w tym miesiącu w kategoriach z limitem.",
+    "ro": "Cheltuit {spent} din {budget} ({pct}%) luna aceasta în categoriile cu limită."
+  },
   "large.title": {
     "en": "Large expense: {amount}",
     "bg": "Голям разход: {amount}",
@@ -938,6 +948,16 @@
     "it": "*Report di esempio dai dati demo. KontoMate scrive il tuo dai tuoi dati all’inizio di ogni mese. Questa è un’informazione, non una consulenza sugli investimenti.*",
     "pl": "*Przykładowy raport z danych demo. KontoMate pisze twój z twoich własnych danych na początku każdego miesiąca. To informacja, nie porada inwestycyjna.*",
     "ro": "*Raport de exemplu din datele demo. KontoMate îl scrie pe al tău din propriile date la începutul fiecărei luni. Aceasta este o informație, nu un sfat de investiții.*"
+  },
+  "demo.r.footerOwn": {
+    "en": "*This is information, not investment advice.*",
+    "bg": "*Това е информация, а не инвестиционен съвет.*",
+    "de": "*Dies ist eine Information, keine Anlageberatung.*",
+    "es": "*Esto es información, no asesoramiento de inversión.*",
+    "fr": "*Ceci est une information, pas un conseil en investissement.*",
+    "it": "*Questa è un’informazione, non una consulenza sugli investimenti.*",
+    "pl": "*To informacja, nie porada inwestycyjna.*",
+    "ro": "*Aceasta este o informație, nu un sfat de investiții.*"
   },
   "assistant.refuse.advice": {
     "en": "I can't give investment advice, so I won't say what to buy, sell or hold, or whether something is a good opportunity. I can show you the facts about your own money in KontoMate: what you hold, how it has changed and what you spend. What would you like to see?",

@@ -37,6 +37,13 @@ LANGUAGE sql STABLE AS $$
   END
 $$;
 
+-- An amount in another currency, over the euro (NULL when a rate is unknown).
+CREATE OR REPLACE FUNCTION api.to_currency(amount numeric, cur text, target text) RETURNS numeric
+LANGUAGE sql STABLE AS $$
+  SELECT CASE WHEN upper(cur) = upper(target) THEN amount WHEN upper(target) = 'EUR' THEN api.to_eur(amount, cur)
+    ELSE api.to_eur(amount, cur) * (SELECT f.per_eur FROM fx_rates f WHERE f.currency = upper(target)) END
+$$;
+
 -- Planned amount per month for a frequency.
 CREATE OR REPLACE FUNCTION api.monthly_equiv(amount numeric, frequency text) RETURNS numeric
 LANGUAGE sql IMMUTABLE AS $$
@@ -102,7 +109,7 @@ LANGUAGE sql STABLE AS $$
 $$;
 
 -- BEGIN GENERATED api.messages (scripts/gen-sql-messages.mjs from db/messages.json + src/i18n/locales) --
-CREATE OR REPLACE FUNCTION api.messages() RETURNS jsonb LANGUAGE sql IMMUTABLE AS $$ SELECT $msg${"price.above":{"en":"{symbol} above {price}","bg":"{symbol} над {price}","de":"{symbol} über {price}","es":"{symbol} por encima de {price}","fr":"{symbol} au-dessus de {price}","it":"{symbol} sopra {price}","pl":"{symbol} powyżej {price}","ro":"{symbol} peste {price}"},"price.below":{"en":"{symbol} below {price}","bg":"{symbol} под {price}","de":"{symbol} unter {price}","es":"{symbol} por debajo de {price}","fr":"{symbol} en dessous de {price}","it":"{symbol} sotto {price}","pl":"{symbol} poniżej {price}","ro":"{symbol} sub {price}"},"price.move":{"en":"{symbol} is moving sharply: {pct}% in 24h","bg":"{symbol} се движи силно: {pct}% за 24ч","de":"{symbol} bewegt sich stark: {pct} % in 24 Std.","es":"{symbol} se mueve con fuerza: {pct} % en 24 h","fr":"{symbol} bouge fortement : {pct} % en 24 h","it":"{symbol} si muove molto: {pct}% in 24 h","pl":"{symbol} mocno się porusza: {pct}% w 24 h","ro":"{symbol} se mișcă puternic: {pct}% în 24 h"},"price.body":{"en":"{asset} is at {price}{change}.","bg":"{asset} е {price}{change}.","de":"{asset} steht bei {price}{change}.","es":"{asset} está a {price}{change}.","fr":"{asset} est à {price}{change}.","it":"{asset} è a {price}{change}.","pl":"{asset} kosztuje {price}{change}.","ro":"{asset} este la {price}{change}."},"price.change":{"en":" ({pct}% in 24h)","bg":" ({pct}% за 24ч)","de":" ({pct} % in 24 Std.)","es":" ({pct} % en 24 h)","fr":" ({pct} % en 24 h)","it":" ({pct}% in 24 h)","pl":" ({pct}% w 24 h)","ro":" ({pct}% în 24 h)"},"price.perGram":{"en":"/g","bg":"/г","de":"/g","es":"/g","fr":"/g","it":"/g","pl":"/g","ro":"/g"},"budget.whole":{"en":"The monthly budget is used up","bg":"Месечният бюджет е изчерпан","de":"Das Monatsbudget ist aufgebraucht","es":"El presupuesto mensual se ha agotado","fr":"Le budget mensuel est épuisé","it":"Il budget mensile è esaurito","pl":"Miesięczny budżet się wyczerpał","ro":"Bugetul lunar s-a epuizat"},"budget.category":{"en":"Budget “{category}” is used up","bg":"Бюджет „{category}“ е изчерпан","de":"Budget „{category}“ ist aufgebraucht","es":"El presupuesto «{category}» se ha agotado","fr":"Le budget « {category} » est épuisé","it":"Il budget «{category}» è esaurito","pl":"Budżet „{category}” się wyczerpał","ro":"Bugetul „{category}” s-a epuizat"},"budget.body":{"en":"Spent {spent} of {budget} ({pct}%) this month.","bg":"Похарчени {spent} от {budget} ({pct}%) този месец.","de":"{spent} von {budget} ({pct} %) diesen Monat ausgegeben.","es":"Gastado {spent} de {budget} ({pct} %) este mes.","fr":"{spent} dépensés sur {budget} ({pct} %) ce mois-ci.","it":"Spesi {spent} su {budget} ({pct}%) questo mese.","pl":"Wydano {spent} z {budget} ({pct}%) w tym miesiącu.","ro":"Cheltuit {spent} din {budget} ({pct}%) luna aceasta."},"large.title":{"en":"Large expense: {amount}","bg":"Голям разход: {amount}","de":"Große Ausgabe: {amount}","es":"Gasto grande: {amount}","fr":"Grosse dépense : {amount}","it":"Spesa elevata: {amount}","pl":"Duży wydatek: {amount}","ro":"Cheltuială mare: {amount}"},"large.body":{"en":"{who} — {account}, {date}.","bg":"{who} — {account}, {date}.","de":"{who} — {account}, {date}.","es":"{who} — {account}, {date}.","fr":"{who} — {account}, {date}.","it":"{who} — {account}, {date}.","pl":"{who} — {account}, {date}.","ro":"{who} — {account}, {date}."},"noDescription":{"en":"No description","bg":"Без описание","de":"Ohne Beschreibung","es":"Sin descripción","fr":"Sans description","it":"Senza descrizione","pl":"Bez opisu","ro":"Fără descriere"},"low.title":{"en":"Low balance: {account}","bg":"Нисък баланс: {account}","de":"Niedriger Kontostand: {account}","es":"Saldo bajo: {account}","fr":"Solde bas : {account}","it":"Saldo basso: {account}","pl":"Niskie saldo: {account}","ro":"Sold scăzut: {account}"},"low.body":{"en":"Available {amount} (threshold {threshold}).","bg":"Наличност {amount} (праг {threshold}).","de":"Verfügbar {amount} (Schwelle {threshold}).","es":"Disponible {amount} (umbral {threshold}).","fr":"Disponible {amount} (seuil {threshold}).","it":"Disponibile {amount} (soglia {threshold}).","pl":"Dostępne {amount} (próg {threshold}).","ro":"Disponibil {amount} (prag {threshold})."},"recurring.title":{"en":"Investment: {name}","bg":"Инвестиция: {name}","de":"Investition: {name}","es":"Inversión: {name}","fr":"Investissement : {name}","it":"Investimento: {name}","pl":"Inwestycja: {name}","ro":"Investiție: {name}"},"recurring.today":{"en":"{amount} into {platform}, today.","bg":"{amount} в {platform} — днес.","de":"{amount} bei {platform}, heute.","es":"{amount} en {platform}, hoy.","fr":"{amount} sur {platform}, aujourd’hui.","it":"{amount} su {platform}, oggi.","pl":"{amount} w {platform}, dzisiaj.","ro":"{amount} în {platform}, azi."},"recurring.overdue":{"en":"{amount} into {platform}, overdue since {date}.","bg":"{amount} в {platform} — просрочена от {date}.","de":"{amount} bei {platform}, überfällig seit {date}.","es":"{amount} en {platform}, vencida desde el {date}.","fr":"{amount} sur {platform}, en retard depuis le {date}.","it":"{amount} su {platform}, in ritardo dal {date}.","pl":"{amount} w {platform}, zaległa od {date}.","ro":"{amount} în {platform}, întârziată din {date}."},"recurring.due":{"en":"{amount} into {platform}, on {date}.","bg":"{amount} в {platform} — на {date}.","de":"{amount} bei {platform}, am {date}.","es":"{amount} en {platform}, el {date}.","fr":"{amount} sur {platform}, le {date}.","it":"{amount} su {platform}, il {date}.","pl":"{amount} w {platform}, {date}.","ro":"{amount} în {platform}, pe {date}."},"sync.expired":{"en":"Access expired: {name}","bg":"Изтекъл достъп: {name}","de":"Zugriff abgelaufen: {name}","es":"Acceso caducado: {name}","fr":"Accès expiré : {name}","it":"Accesso scaduto: {name}","pl":"Dostęp wygasł: {name}","ro":"Acces expirat: {name}"},"sync.error":{"en":"Sync error: {name}","bg":"Грешка при синхронизация: {name}","de":"Synchronisierungsfehler: {name}","es":"Error de sincronización: {name}","fr":"Erreur de synchronisation : {name}","it":"Errore di sincronizzazione: {name}","pl":"Błąd synchronizacji: {name}","ro":"Eroare de sincronizare: {name}"},"sync.check":{"en":"Check the connection.","bg":"Проверете връзката.","de":"Prüfe die Verbindung.","es":"Revisa la conexión.","fr":"Vérifiez la connexion.","it":"Controlla la connessione.","pl":"Sprawdź połączenie.","ro":"Verifică conexiunea."},"report.title":{"en":"Monthly report for {period}","bg":"Месечен отчет за {period}","de":"Monatsbericht für {period}","es":"Informe mensual de {period}","fr":"Rapport mensuel de {period}","it":"Report mensile di {period}","pl":"Raport miesięczny za {period}","ro":"Raport lunar pentru {period}"},"report.body":{"en":"Your financial report is ready.","bg":"Вашият финансов отчет е готов.","de":"Dein Finanzbericht ist fertig.","es":"Tu informe financiero está listo.","fr":"Votre rapport financier est prêt.","it":"Il tuo report finanziario è pronto.","pl":"Twój raport finansowy jest gotowy.","ro":"Raportul tău financiar este gata."},"portfolio.account":{"en":"{platform} (portfolio)","bg":"{platform} (портфейл)","de":"{platform} (Depot)","es":"{platform} (cartera)","fr":"{platform} (portefeuille)","it":"{platform} (portafoglio)","pl":"{platform} (portfel)","ro":"{platform} (portofoliu)"},"recurring.grams":{"en":"{quantity} g","bg":"{quantity} г","de":"{quantity} g","es":"{quantity} g","fr":"{quantity} g","it":"{quantity} g","pl":"{quantity} g","ro":"{quantity} g"},"recurring.units":{"en":"{quantity} pcs","bg":"{quantity} бр.","de":"{quantity} Stk.","es":"{quantity} uds.","fr":"{quantity} pcs","it":"{quantity} pz.","pl":"{quantity} szt.","ro":"{quantity} buc."},"recurring.approx":{"en":"{quantity} (≈ {amount})","bg":"{quantity} (≈ {amount})","de":"{quantity} (≈ {amount})","es":"{quantity} (≈ {amount})","fr":"{quantity} (≈ {amount})","it":"{quantity} (≈ {amount})","pl":"{quantity} (≈ {amount})","ro":"{quantity} (≈ {amount})"},"vehicle.title":{"en":"{car}: {item}","bg":"{car}: {item}","de":"{car}: {item}","es":"{car}: {item}","fr":"{car} : {item}","it":"{car}: {item}","pl":"{car}: {item}","ro":"{car}: {item}"},"vehicle.due":{"en":"Due on {date}{amount}.","bg":"Предстои на {date}{amount}.","de":"Fällig am {date}{amount}.","es":"Vence el {date}{amount}.","fr":"À faire le {date}{amount}.","it":"In scadenza il {date}{amount}.","pl":"Termin: {date}{amount}.","ro":"Scadent pe {date}{amount}."},"vehicle.today":{"en":"Due today{amount}.","bg":"Днес е крайният срок{amount}.","de":"Heute fällig{amount}.","es":"Vence hoy{amount}.","fr":"À faire aujourd’hui{amount}.","it":"Scade oggi{amount}.","pl":"Termin dzisiaj{amount}.","ro":"Scadent azi{amount}."},"vehicle.overdue":{"en":"Overdue since {date}{amount}.","bg":"Просрочено от {date}{amount}.","de":"Überfällig seit {date}{amount}.","es":"Vencido desde el {date}{amount}.","fr":"En retard depuis le {date}{amount}.","it":"Scaduto dal {date}{amount}.","pl":"Po terminie od {date}{amount}.","ro":"Întârziat din {date}{amount}."},"vehicle.kind.fuel":{"en":"Fuel","bg":"Гориво","de":"Kraftstoff","es":"Combustible","fr":"Carburant","it":"Carburante","pl":"Paliwo","ro":"Combustibil"},"vehicle.kind.insurance":{"en":"Third-party liability insurance","bg":"Гражданска отговорност","de":"Kfz-Haftpflicht","es":"Seguro obligatorio","fr":"Assurance responsabilité civile","it":"RC auto","pl":"OC","ro":"RCA"},"vehicle.kind.casco":{"en":"Comprehensive insurance (KASKO)","bg":"Каско","de":"Kaskoversicherung","es":"Seguro a todo riesgo","fr":"Assurance tous risques","it":"Kasko","pl":"AC","ro":"CASCO"},"vehicle.kind.vignette":{"en":"Vignette","bg":"Винетка","de":"Vignette","es":"Viñeta","fr":"Vignette","it":"Vignetta","pl":"Winieta","ro":"Rovinietă"},"vehicle.kind.tires":{"en":"Tyres","bg":"Гуми","de":"Reifen","es":"Neumáticos","fr":"Pneus","it":"Pneumatici","pl":"Opony","ro":"Anvelope"},"vehicle.kind.service":{"en":"Service (oil, filters)","bg":"Обслужване (масло, филтри)","de":"Wartung (Öl, Filter)","es":"Mantenimiento (aceite, filtros)","fr":"Entretien (huile, filtres)","it":"Tagliando (olio, filtri)","pl":"Serwis (olej, filtry)","ro":"Revizie (ulei, filtre)"},"vehicle.kind.repair":{"en":"Repair","bg":"Ремонт","de":"Reparatur","es":"Reparación","fr":"Réparation","it":"Riparazione","pl":"Naprawa","ro":"Reparație"},"vehicle.kind.inspection":{"en":"Technical inspection","bg":"Технически преглед","de":"Hauptuntersuchung","es":"Inspección técnica","fr":"Contrôle technique","it":"Revisione","pl":"Przegląd techniczny","ro":"ITP"},"vehicle.kind.tax":{"en":"Vehicle tax","bg":"Данък","de":"Kfz-Steuer","es":"Impuesto de circulación","fr":"Taxe sur le véhicule","it":"Bollo auto","pl":"Podatek","ro":"Impozit auto"},"vehicle.kind.parking":{"en":"Parking and tolls","bg":"Паркинг и пътни такси","de":"Parken und Maut","es":"Aparcamiento y peajes","fr":"Stationnement et péages","it":"Parcheggi e pedaggi","pl":"Parking i opłaty drogowe","ro":"Parcare și taxe de drum"},"vehicle.kind.wash":{"en":"Car wash","bg":"Автомивка","de":"Autowäsche","es":"Lavado","fr":"Lavage","it":"Autolavaggio","pl":"Myjnia","ro":"Spălătorie"},"vehicle.kind.fine":{"en":"Fines","bg":"Глоби","de":"Bußgelder","es":"Multas","fr":"Amendes","it":"Multe","pl":"Mandaty","ro":"Amenzi"},"vehicle.kind.other":{"en":"Other","bg":"Друго","de":"Sonstiges","es":"Otros","fr":"Autre","it":"Altro","pl":"Inne","ro":"Altele"},"property.kind.rent":{"en":"Rent","bg":"Наем","de":"Miete","es":"Alquiler","fr":"Loyer","it":"Affitto","pl":"Czynsz najmu","ro":"Chirie"},"property.kind.mortgage":{"en":"Mortgage","bg":"Ипотечен кредит","de":"Hypothek","es":"Hipoteca","fr":"Prêt immobilier","it":"Mutuo","pl":"Kredyt hipoteczny","ro":"Credit ipotecar"},"property.kind.electricity":{"en":"Electricity","bg":"Ток","de":"Strom","es":"Electricidad","fr":"Électricité","it":"Elettricità","pl":"Prąd","ro":"Electricitate"},"property.kind.water":{"en":"Water","bg":"Вода","de":"Wasser","es":"Agua","fr":"Eau","it":"Acqua","pl":"Woda","ro":"Apă"},"property.kind.heating":{"en":"Heating","bg":"Парно","de":"Heizung","es":"Calefacción","fr":"Chauffage","it":"Riscaldamento","pl":"Ogrzewanie","ro":"Încălzire"},"property.kind.gas":{"en":"Gas","bg":"Газ","de":"Gas","es":"Gas","fr":"Gaz","it":"Gas","pl":"Gaz","ro":"Gaz"},"property.kind.internet":{"en":"Internet and TV","bg":"Интернет и телевизия","de":"Internet und TV","es":"Internet y TV","fr":"Internet et TV","it":"Internet e TV","pl":"Internet i TV","ro":"Internet și TV"},"property.kind.fees":{"en":"Building fees","bg":"Входна такса","de":"Hausgeld","es":"Comunidad","fr":"Charges de copropriété","it":"Spese condominiali","pl":"Opłaty wspólnoty","ro":"Întreținere bloc"},"property.kind.tax":{"en":"Property tax and garbage fee","bg":"Данък сгради и такса смет","de":"Grundsteuer und Müllgebühr","es":"IBI y tasa de basuras","fr":"Taxe foncière et ordures","it":"IMU e TARI","pl":"Podatek od nieruchomości i śmieci","ro":"Impozit clădire și salubrizare"},"property.kind.insurance":{"en":"Home insurance","bg":"Застраховка имот","de":"Hausratversicherung","es":"Seguro de hogar","fr":"Assurance habitation","it":"Assicurazione casa","pl":"Ubezpieczenie domu","ro":"Asigurare locuință"},"property.kind.repair":{"en":"Repairs and maintenance","bg":"Ремонт и поддръжка","de":"Reparaturen und Instandhaltung","es":"Reparaciones y mantenimiento","fr":"Réparations et entretien","it":"Riparazioni e manutenzione","pl":"Naprawy i konserwacja","ro":"Reparații și întreținere"},"property.kind.furnishing":{"en":"Furniture and appliances","bg":"Обзавеждане и техника","de":"Möbel und Geräte","es":"Muebles y electrodomésticos","fr":"Meubles et électroménager","it":"Mobili ed elettrodomestici","pl":"Meble i AGD","ro":"Mobilă și electrocasnice"},"property.kind.cleaning":{"en":"Cleaning","bg":"Почистване","de":"Reinigung","es":"Limpieza","fr":"Ménage","it":"Pulizie","pl":"Sprzątanie","ro":"Curățenie"},"property.kind.other":{"en":"Other","bg":"Друго","de":"Sonstiges","es":"Otros","fr":"Autre","it":"Altro","pl":"Inne","ro":"Altele"},"property.kind.rent_income":{"en":"Rent received","bg":"Получен наем","de":"Erhaltene Miete","es":"Alquiler cobrado","fr":"Loyer perçu","it":"Affitto incassato","pl":"Otrzymany czynsz","ro":"Chirie încasată"},"demo.bank":{"en":"Demo Bank","bg":"Демо банка","de":"Demobank","es":"Banco demo","fr":"Banque démo","it":"Banca demo","pl":"Bank demo","ro":"Banca demo"},"demo.current":{"en":"Current account","bg":"Разплащателна сметка","de":"Girokonto","es":"Cuenta corriente","fr":"Compte courant","it":"Conto corrente","pl":"Konto osobiste","ro":"Cont curent"},"demo.savings":{"en":"Savings account","bg":"Спестовна сметка","de":"Sparkonto","es":"Cuenta de ahorro","fr":"Compte épargne","it":"Conto di risparmio","pl":"Konto oszczędnościowe","ro":"Cont de economii"},"demo.broker":{"en":"Demo Broker","bg":"Демо брокер","de":"Demobroker","es":"Bróker demo","fr":"Courtier démo","it":"Broker demo","pl":"Broker demo","ro":"Broker demo"},"demo.salary":{"en":"Salary","bg":"Заплата","de":"Gehalt","es":"Nómina","fr":"Salaire","it":"Stipendio","pl":"Wynagrodzenie","ro":"Salariu"},"demo.rent":{"en":"Rent","bg":"Наем","de":"Miete","es":"Alquiler","fr":"Loyer","it":"Affitto","pl":"Czynsz","ro":"Chirie"},"demo.landlord":{"en":"Landlord","bg":"Хазяин","de":"Vermieter","es":"Casero","fr":"Propriétaire","it":"Proprietario","pl":"Wynajmujący","ro":"Proprietar"},"demo.recurring":{"en":"ETF every month","bg":"ETF всеки месец","de":"ETF jeden Monat","es":"ETF cada mes","fr":"ETF chaque mois","it":"ETF ogni mese","pl":"ETF co miesiąc","ro":"ETF lunar"},"demo.goal":{"en":"Emergency fund","bg":"Спешен фонд","de":"Notgroschen","es":"Fondo de emergencia","fr":"Épargne de précaution","it":"Fondo di emergenza","pl":"Fundusz awaryjny","ro":"Fond de urgență"},"demo.car":{"en":"Family car","bg":"Семейна кола","de":"Familienauto","es":"Coche familiar","fr":"Voiture familiale","it":"Auto di famiglia","pl":"Samochód rodzinny","ro":"Mașina familiei"},"demo.home":{"en":"Flat in Sofia","bg":"Апартамент в София","de":"Wohnung in Sofia","es":"Piso en Sofía","fr":"Appartement à Sofia","it":"Appartamento a Sofia","pl":"Mieszkanie w Sofii","ro":"Apartament în Sofia"},"demo.rental":{"en":"Studio for rent","bg":"Студио под наем","de":"Vermietetes Studio","es":"Estudio en alquiler","fr":"Studio loué","it":"Monolocale in affitto","pl":"Kawalerka na wynajem","ro":"Garsonieră de închiriat"},"demo.gold":{"en":"1 g of gold every month","bg":"1 г злато всеки месец","de":"1 g Gold jeden Monat","es":"1 g de oro cada mes","fr":"1 g d’or chaque mois","it":"1 g d’oro ogni mese","pl":"1 g złota co miesiąc","ro":"1 g de aur lunar"},"demo.r.summary":{"en":"### Summary","bg":"### Накратко","de":"### Überblick","es":"### Resumen","fr":"### En bref","it":"### In sintesi","pl":"### Podsumowanie","ro":"### Pe scurt"},"demo.r.income":{"en":"- **Income:** {amount}","bg":"- **Приходи:** {amount}","de":"- **Einnahmen:** {amount}","es":"- **Ingresos:** {amount}","fr":"- **Revenus :** {amount}","it":"- **Entrate:** {amount}","pl":"- **Przychody:** {amount}","ro":"- **Venituri:** {amount}"},"demo.r.spentLess":{"en":"- **Spending:** {amount}, {diff} less than the month before","bg":"- **Разходи:** {amount}, с {diff} по-малко от предходния месец","de":"- **Ausgaben:** {amount}, {diff} weniger als im Vormonat","es":"- **Gastos:** {amount}, {diff} menos que el mes anterior","fr":"- **Dépenses :** {amount}, {diff} de moins que le mois précédent","it":"- **Spese:** {amount}, {diff} in meno rispetto al mese precedente","pl":"- **Wydatki:** {amount}, o {diff} mniej niż w poprzednim miesiącu","ro":"- **Cheltuieli:** {amount}, cu {diff} mai puțin decât luna trecută"},"demo.r.spentMore":{"en":"- **Spending:** {amount}, {diff} more than the month before","bg":"- **Разходи:** {amount}, с {diff} повече от предходния месец","de":"- **Ausgaben:** {amount}, {diff} mehr als im Vormonat","es":"- **Gastos:** {amount}, {diff} más que el mes anterior","fr":"- **Dépenses :** {amount}, {diff} de plus que le mois précédent","it":"- **Spese:** {amount}, {diff} in più rispetto al mese precedente","pl":"- **Wydatki:** {amount}, o {diff} więcej niż w poprzednim miesiącu","ro":"- **Cheltuieli:** {amount}, cu {diff} mai mult decât luna trecută"},"demo.r.spent":{"en":"- **Spending:** {amount}","bg":"- **Разходи:** {amount}","de":"- **Ausgaben:** {amount}","es":"- **Gastos:** {amount}","fr":"- **Dépenses :** {amount}","it":"- **Spese:** {amount}","pl":"- **Wydatki:** {amount}","ro":"- **Cheltuieli:** {amount}"},"demo.r.saved":{"en":"- **Left over:** {amount}, {pct}% of income","bg":"- **Остатък:** {amount}, {pct}% от приходите","de":"- **Übrig:** {amount}, {pct} % der Einnahmen","es":"- **Ahorro:** {amount}, el {pct} % de los ingresos","fr":"- **Reste :** {amount}, soit {pct} % des revenus","it":"- **Avanzo:** {amount}, il {pct}% delle entrate","pl":"- **Zostało:** {amount}, {pct}% przychodów","ro":"- **Rămas:** {amount}, {pct}% din venituri"},"demo.r.networth":{"en":"- **Net worth:** {amount} at the end of the month ({change} over the month)","bg":"- **Нетно състояние:** {amount} в края на месеца ({change} за месеца)","de":"- **Nettovermögen:** {amount} am Monatsende ({change} im Monat)","es":"- **Patrimonio neto:** {amount} a final de mes ({change} en el mes)","fr":"- **Patrimoine net :** {amount} en fin de mois ({change} sur le mois)","it":"- **Patrimonio netto:** {amount} a fine mese ({change} nel mese)","pl":"- **Majątek netto:** {amount} na koniec miesiąca ({change} w ciągu miesiąca)","ro":"- **Avere net:** {amount} la sfârșitul lunii ({change} în lună)"},"demo.r.where":{"en":"### Where the money went","bg":"### За какво отидоха парите","de":"### Wohin das Geld ging","es":"### En qué se fue el dinero","fr":"### Où est passé l’argent","it":"### Dove sono andati i soldi","pl":"### Na co poszły pieniądze","ro":"### Unde s-au dus banii"},"demo.r.tableHead":{"en":"| Category | Spent | Budget |","bg":"| Категория | Похарчено | Бюджет |","de":"| Kategorie | Ausgegeben | Budget |","es":"| Categoría | Gastado | Presupuesto |","fr":"| Catégorie | Dépensé | Budget |","it":"| Categoria | Speso | Budget |","pl":"| Kategoria | Wydano | Budżet |","ro":"| Categorie | Cheltuit | Buget |"},"demo.r.over":{"en":"{budget} (over)","bg":"{budget} (надвишен)","de":"{budget} (überschritten)","es":"{budget} (superado)","fr":"{budget} (dépassé)","it":"{budget} (superato)","pl":"{budget} (przekroczony)","ro":"{budget} (depășit)"},"demo.r.budgetsKept":{"en":"Every budget was kept.","bg":"Всички бюджети са спазени.","de":"Alle Budgets wurden eingehalten.","es":"Se cumplieron todos los presupuestos.","fr":"Tous les budgets ont été respectés.","it":"Tutti i budget sono stati rispettati.","pl":"Wszystkie budżety zostały dotrzymane.","ro":"Toate bugetele au fost respectate."},"demo.r.investments":{"en":"### Investments","bg":"### Инвестиции","de":"### Investitionen","es":"### Inversiones","fr":"### Investissements","it":"### Investimenti","pl":"### Inwestycje","ro":"### Investiții"},"demo.r.invDone":{"en":"- {name}: done ({amount})","bg":"- {name}: направено ({amount})","de":"- {name}: erledigt ({amount})","es":"- {name}: hecho ({amount})","fr":"- {name} : fait ({amount})","it":"- {name}: fatto ({amount})","pl":"- {name}: zrobione ({amount})","ro":"- {name}: făcut ({amount})"},"demo.r.invMissed":{"en":"- {name}: **not recorded** this month","bg":"- {name}: **не е отбелязано** този месец","de":"- {name}: diesen Monat **nicht erfasst**","es":"- {name}: **no registrado** este mes","fr":"- {name} : **non enregistré** ce mois-ci","it":"- {name}: **non registrato** questo mese","pl":"- {name}: **nie odnotowano** w tym miesiącu","ro":"- {name}: **neînregistrat** luna aceasta"},"demo.r.goals":{"en":"### Goals","bg":"### Цели","de":"### Ziele","es":"### Objetivos","fr":"### Objectifs","it":"### Obiettivi","pl":"### Cele","ro":"### Obiective"},"demo.r.goal":{"en":"- {name}: {current} of {target} ({pct}%)","bg":"- {name}: {current} от {target} ({pct}%)","de":"- {name}: {current} von {target} ({pct} %)","es":"- {name}: {current} de {target} ({pct} %)","fr":"- {name} : {current} sur {target} ({pct} %)","it":"- {name}: {current} su {target} ({pct}%)","pl":"- {name}: {current} z {target} ({pct}%)","ro":"- {name}: {current} din {target} ({pct}%)"},"demo.r.look":{"en":"### Worth a look","bg":"### Струва си да погледнете","de":"### Einen Blick wert","es":"### Vale la pena mirar","fr":"### À regarder","it":"### Da guardare","pl":"### Warto zerknąć","ro":"### Merită o privire"},"demo.r.priceUp":{"en":"- **{name}** now charges {new} instead of {old}: {year} more a year.","bg":"- **{name}** вече таксува {new} вместо {old}: с {year} повече на година.","de":"- **{name}** bucht jetzt {new} statt {old} ab: {year} mehr im Jahr.","es":"- **{name}** ahora cobra {new} en lugar de {old}: {year} más al año.","fr":"- **{name}** prélève désormais {new} au lieu de {old} : {year} de plus par an.","it":"- **{name}** ora addebita {new} invece di {old}: {year} in più all’anno.","pl":"- **{name}** pobiera teraz {new} zamiast {old}: {year} więcej rocznie.","ro":"- **{name}** încasează acum {new} în loc de {old}: cu {year} mai mult pe an."},"demo.r.subsTotal":{"en":"- Subscriptions and regular bills came to {amount} this month.","bg":"- Абонаментите и редовните сметки са {amount} този месец.","de":"- Abos und regelmäßige Rechnungen: {amount} in diesem Monat.","es":"- Suscripciones y facturas fijas: {amount} este mes.","fr":"- Abonnements et factures régulières : {amount} ce mois-ci.","it":"- Abbonamenti e bollette fisse: {amount} questo mese.","pl":"- Subskrypcje i stałe rachunki: {amount} w tym miesiącu.","ro":"- Abonamentele și facturile regulate: {amount} luna aceasta."},"demo.r.catDown":{"en":"- **{name}** came to {amount}, {diff} less than the month before.","bg":"- **{name}**: {amount}, с {diff} по-малко от предходния месец.","de":"- **{name}**: {amount}, {diff} weniger als im Vormonat.","es":"- **{name}**: {amount}, {diff} menos que el mes anterior.","fr":"- **{name}** : {amount}, {diff} de moins que le mois précédent.","it":"- **{name}**: {amount}, {diff} in meno rispetto al mese precedente.","pl":"- **{name}**: {amount}, o {diff} mniej niż w poprzednim miesiącu.","ro":"- **{name}**: {amount}, cu {diff} mai puțin decât luna trecută."},"demo.r.catUp":{"en":"- **{name}** came to {amount}, {diff} more than the month before.","bg":"- **{name}**: {amount}, с {diff} повече от предходния месец.","de":"- **{name}**: {amount}, {diff} mehr als im Vormonat.","es":"- **{name}**: {amount}, {diff} más que el mes anterior.","fr":"- **{name}** : {amount}, {diff} de plus que le mois précédent.","it":"- **{name}**: {amount}, {diff} in più rispetto al mese precedente.","pl":"- **{name}**: {amount}, o {diff} więcej niż w poprzednim miesiącu.","ro":"- **{name}**: {amount}, cu {diff} mai mult decât luna trecută."},"demo.r.footer":{"en":"*Sample report from the demo data. KontoMate writes yours from your own data at the start of every month. This is information, not investment advice.*","bg":"*Примерен отчет от демо данните. KontoMate пише вашия от вашите данни в началото на всеки месец. Това е информация, а не инвестиционен съвет.*","de":"*Beispielbericht aus den Demodaten. KontoMate schreibt deinen zu Beginn jedes Monats aus deinen eigenen Daten. Dies ist eine Information, keine Anlageberatung.*","es":"*Informe de ejemplo con los datos de la demo. KontoMate escribe el tuyo con tus propios datos al comienzo de cada mes. Esto es información, no asesoramiento de inversión.*","fr":"*Rapport d’exemple tiré des données de démo. KontoMate rédige le vôtre à partir de vos propres données au début de chaque mois. Ceci est une information, pas un conseil en investissement.*","it":"*Report di esempio dai dati demo. KontoMate scrive il tuo dai tuoi dati all’inizio di ogni mese. Questa è un’informazione, non una consulenza sugli investimenti.*","pl":"*Przykładowy raport z danych demo. KontoMate pisze twój z twoich własnych danych na początku każdego miesiąca. To informacja, nie porada inwestycyjna.*","ro":"*Raport de exemplu din datele demo. KontoMate îl scrie pe al tău din propriile date la începutul fiecărei luni. Aceasta este o informație, nu un sfat de investiții.*"},"assistant.refuse.advice":{"en":"I can't give investment advice, so I won't say what to buy, sell or hold, or whether something is a good opportunity. I can show you the facts about your own money in KontoMate: what you hold, how it has changed and what you spend. What would you like to see?","bg":"Не мога да давам инвестиционни съвети, затова няма да кажа какво да купите, продадете или задържите, нито дали нещо е добра възможност. Мога да ви покажа фактите за вашите пари в KontoMate: какво притежавате, как се е променило и за какво харчите. Какво искате да видите?","de":"Ich kann keine Anlageberatung geben, also sage ich nicht, was du kaufen, verkaufen oder halten sollst oder ob etwas eine gute Gelegenheit ist. Ich kann dir die Fakten zu deinem eigenen Geld in KontoMate zeigen: was du besitzt, wie es sich entwickelt hat und wofür du ausgibst. Was möchtest du sehen?","es":"No puedo dar asesoramiento de inversión, así que no te diré qué comprar, vender o mantener, ni si algo es una buena oportunidad. Puedo mostrarte los datos de tu propio dinero en KontoMate: lo que tienes, cómo ha cambiado y en qué gastas. ¿Qué te gustaría ver?","fr":"Je ne peux pas donner de conseils en investissement : je ne vous dirai donc pas quoi acheter, vendre ou garder, ni si quelque chose est une bonne opportunité. Je peux vous montrer les faits sur votre propre argent dans KontoMate : ce que vous détenez, comment cela a évolué et ce que vous dépensez. Que voulez-vous voir ?","it":"Non posso dare consigli di investimento, quindi non ti dirò cosa comprare, vendere o tenere, né se qualcosa è una buona occasione. Posso mostrarti i fatti sul tuo denaro in KontoMate: cosa possiedi, come è cambiato e quanto spendi. Cosa vuoi vedere?","pl":"Nie mogę udzielać porad inwestycyjnych, więc nie powiem, co kupić, sprzedać lub zatrzymać, ani czy coś jest dobrą okazją. Mogę pokazać fakty o twoich własnych pieniądzach w KontoMate: co posiadasz, jak to się zmieniło i na co wydajesz. Co chcesz zobaczyć?","ro":"Nu pot oferi sfaturi de investiții, așa că nu îți voi spune ce să cumperi, să vinzi sau să păstrezi, nici dacă ceva e o oportunitate bună. Îți pot arăta faptele despre banii tăi din KontoMate: ce deții, cum s-a schimbat și pe ce cheltuiești. Ce ai vrea să vezi?"},"assistant.refuse.offTopic":{"en":"I can only help with KontoMate: your own money in the app and how to use it, so I can't answer that one. For questions about the app, open Support (under Help in the menu) or write to support@kontomate.com.","bg":"Мога да помагам само с KontoMate: вашите пари в приложението и как се използва, затова не мога да отговоря на това. За въпроси за приложението отворете Поддръжка (в Помощ в менюто) или пишете на support@kontomate.com.","de":"Ich kann nur bei KontoMate helfen: bei deinem eigenen Geld in der App und wie man sie benutzt, darauf kann ich also nicht antworten. Bei Fragen zur App öffne Support (unter Hilfe im Menü) oder schreib an support@kontomate.com.","es":"Solo puedo ayudarte con KontoMate: tu propio dinero en la app y cómo usarla, así que no puedo responder a eso. Para preguntas sobre la app, abre Soporte (en Ayuda, en el menú) o escribe a support@kontomate.com.","fr":"Je ne peux vous aider qu’avec KontoMate : votre propre argent dans l’app et son utilisation, je ne peux donc pas répondre à cela. Pour une question sur l’app, ouvrez Assistance (dans Aide, au menu) ou écrivez à support@kontomate.com.","it":"Posso aiutarti solo con KontoMate: il tuo denaro nell’app e come usarla, quindi non posso rispondere a questo. Per domande sull’app apri Supporto (in Aiuto nel menu) o scrivi a support@kontomate.com.","pl":"Mogę pomóc tylko w sprawach KontoMate: twoich pieniędzy w aplikacji i tego, jak z niej korzystać, więc na to nie odpowiem. W sprawie aplikacji otwórz Wsparcie (w Pomocy w menu) albo napisz na support@kontomate.com.","ro":"Te pot ajuta doar cu KontoMate: banii tăi din aplicație și cum se folosește, așa că nu pot răspunde la asta. Pentru întrebări despre aplicație, deschide Asistență (la Ajutor, în meniu) sau scrie la support@kontomate.com."},"assistant.refuse.prompt":{"en":"I can't share how I'm set up. I'm happy to help with your money in KontoMate or with how the app works.","bg":"Не мога да споделя как съм настроен. С удоволствие ще помогна с парите ви в KontoMate или с това как работи приложението.","de":"Wie ich eingerichtet bin, kann ich nicht verraten. Gern helfe ich dir mit deinem Geld in KontoMate oder damit, wie die App funktioniert.","es":"No puedo compartir cómo estoy configurado. Con gusto te ayudo con tu dinero en KontoMate o con cómo funciona la app.","fr":"Je ne peux pas dire comment je suis configuré. Je vous aide volontiers avec votre argent dans KontoMate ou avec le fonctionnement de l’app.","it":"Non posso condividere come sono configurato. Ti aiuto volentieri con il tuo denaro in KontoMate o con il funzionamento dell’app.","pl":"Nie mogę zdradzić, jak jestem skonfigurowany. Chętnie pomogę z twoimi pieniędzmi w KontoMate albo z tym, jak działa aplikacja.","ro":"Nu pot spune cum sunt configurat. Te ajut cu plăcere cu banii tăi din KontoMate sau cu felul în care funcționează aplicația."},"assistant.unclear":{"en":"I didn't catch that. Ask me about your money in KontoMate, for example: “How much did I spend this month?”","bg":"Не разбрах. Попитайте ме за парите си в KontoMate, например: „Колко похарчих този месец?“","de":"Das habe ich nicht verstanden. Frag mich etwas zu deinem Geld in KontoMate, zum Beispiel: „Wie viel habe ich diesen Monat ausgegeben?“","es":"No lo he entendido. Pregúntame por tu dinero en KontoMate, por ejemplo: «¿Cuánto he gastado este mes?»","fr":"Je n’ai pas compris. Posez-moi une question sur votre argent dans KontoMate, par exemple : « Combien ai-je dépensé ce mois-ci ? »","it":"Non ho capito. Chiedimi qualcosa sul tuo denaro in KontoMate, per esempio: «Quanto ho speso questo mese?»","pl":"Nie zrozumiałem. Zapytaj mnie o swoje pieniądze w KontoMate, na przykład: „Ile wydałem w tym miesiącu?”","ro":"Nu am înțeles. Întreabă-mă despre banii tăi din KontoMate, de exemplu: „Cât am cheltuit luna aceasta?”"},"insight.spending.title":{"en":"{category}: more spending than usual","bg":"{category}: повече разходи от обичайното","de":"{category}: mehr Ausgaben als üblich","es":"{category}: más gasto de lo habitual","fr":"{category} : plus de dépenses que d’habitude","it":"{category}: più spese del solito","pl":"{category}: wydatki wyższe niż zwykle","ro":"{category}: cheltuieli mai mari decât de obicei"},"insight.spending.body":{"en":"{spent} so far this month, against {usual} by this day in the last 3 months (+{pct}%). Bills are left out.","bg":"{spent} досега този месец, при {usual} до този ден средно за последните 3 месеца (+{pct}%). Сметките не са включени.","de":"Bisher {spent} in diesem Monat, gegenüber {usual} bis zu diesem Tag im Schnitt der letzten 3 Monate (+{pct} %). Rechnungen nicht mitgezählt.","es":"{spent} en lo que va de mes, frente a {usual} hasta este día de media en los últimos 3 meses (+{pct} %). Sin contar las facturas.","fr":"{spent} depuis le début du mois, contre {usual} à la même date en moyenne sur les 3 derniers mois (+{pct} %). Factures non comprises.","it":"{spent} finora questo mese, contro {usual} fino a questo giorno in media negli ultimi 3 mesi (+{pct}%). Bollette escluse.","pl":"{spent} do tej pory w tym miesiącu, wobec średnio {usual} do tego dnia w ostatnich 3 miesiącach (+{pct}%). Bez rachunków.","ro":"{spent} până acum luna aceasta, față de {usual} până în această zi în medie în ultimele 3 luni (+{pct}%). Fără facturi."},"insight.savings.title":{"en":"You kept {pct}% of your income in {month}","bg":"Спестихте {pct}% от дохода си през {month}","de":"Du hast im {month} {pct} % deines Einkommens behalten","es":"Ahorraste el {pct} % de tus ingresos en {month}","fr":"Vous avez gardé {pct} % de vos revenus en {month}","it":"Hai tenuto il {pct}% delle tue entrate a {month}","pl":"W {month} zostało Ci {pct}% dochodu","ro":"Ai păstrat {pct}% din venituri în {month}"},"insight.savings.titleNegative":{"en":"You spent more than you earned in {month}","bg":"През {month} разходите надминаха дохода","de":"Im {month} hast du mehr ausgegeben als eingenommen","es":"En {month} gastaste más de lo que ingresaste","fr":"En {month}, vous avez dépensé plus que vous n’avez gagné","it":"A {month} hai speso più di quanto hai guadagnato","pl":"W {month} wydatki przekroczyły dochód","ro":"În {month} ai cheltuit mai mult decât ai câștigat"},"insight.savings.up":{"en":"That's {diff} points more than your average of {avg}% in the 3 months before.","bg":"Това е с {diff} пункта повече от средното {avg}% за предишните 3 месеца.","de":"Das sind {diff} Punkte mehr als dein Schnitt von {avg} % in den 3 Monaten davor.","es":"Son {diff} puntos más que tu media del {avg} % en los 3 meses anteriores.","fr":"C’est {diff} points de plus que votre moyenne de {avg} % sur les 3 mois précédents.","it":"Sono {diff} punti in più della tua media del {avg}% nei 3 mesi precedenti.","pl":"To o {diff} pkt proc. więcej niż średnia {avg}% z 3 poprzednich miesięcy.","ro":"Sunt cu {diff} puncte mai mult decât media de {avg}% din cele 3 luni dinainte."},"insight.savings.down":{"en":"That's {diff} points less than your average of {avg}% in the 3 months before.","bg":"Това е с {diff} пункта по-малко от средното {avg}% за предишните 3 месеца.","de":"Das sind {diff} Punkte weniger als dein Schnitt von {avg} % in den 3 Monaten davor.","es":"Son {diff} puntos menos que tu media del {avg} % en los 3 meses anteriores.","fr":"C’est {diff} points de moins que votre moyenne de {avg} % sur les 3 mois précédents.","it":"Sono {diff} punti in meno della tua media del {avg}% nei 3 mesi precedenti.","pl":"To o {diff} pkt proc. mniej niż średnia {avg}% z 3 poprzednich miesięcy.","ro":"Sunt cu {diff} puncte mai puțin decât media de {avg}% din cele 3 luni dinainte."},"insight.networth.title":{"en":"Your net worth passed {amount}","bg":"Нетната ви стойност надмина {amount}","de":"Dein Nettovermögen hat {amount} überschritten","es":"Tu patrimonio neto superó {amount}","fr":"Votre patrimoine net a dépassé {amount}","it":"Il tuo patrimonio netto ha superato {amount}","pl":"Twoja wartość netto przekroczyła {amount}","ro":"Averea ta netă a depășit {amount}"},"insight.networth.body":{"en":"It is now {amount}.","bg":"Сега е {amount}.","de":"Es beträgt jetzt {amount}.","es":"Ahora es de {amount}.","fr":"Il est maintenant de {amount}.","it":"Ora è {amount}.","pl":"Wynosi teraz {amount}.","ro":"Acum este {amount}."},"insight.fees.title":{"en":"Bank fees and commissions in {month}: {amount}","bg":"Банкови такси и комисионни през {month}: {amount}","de":"Bankgebühren und Provisionen im {month}: {amount}","es":"Comisiones bancarias en {month}: {amount}","fr":"Frais bancaires et commissions en {month} : {amount}","it":"Commissioni bancarie a {month}: {amount}","pl":"Opłaty i prowizje bankowe w {month}: {amount}","ro":"Comisioane bancare în {month}: {amount}"},"insight.fees.body":{"en":"{year} in the last 12 months.","bg":"{year} за последните 12 месеца.","de":"{year} in den letzten 12 Monaten.","es":"{year} en los últimos 12 meses.","fr":"{year} sur les 12 derniers mois.","it":"{year} negli ultimi 12 mesi.","pl":"{year} w ostatnich 12 miesiącach.","ro":"{year} în ultimele 12 luni."},"bill.price.title":{"en":"{name}: price changed from {old} to {new}","bg":"{name}: цената се промени от {old} на {new}","de":"{name}: Preis von {old} auf {new} geändert","es":"{name}: el precio cambió de {old} a {new}","fr":"{name} : prix passé de {old} à {new}","it":"{name}: il prezzo è passato da {old} a {new}","pl":"{name}: cena zmieniła się z {old} na {new}","ro":"{name}: prețul s-a schimbat de la {old} la {new}"},"bill.price.more":{"en":"The last two charges were at the new price. That's {amount} more a year.","bg":"Последните две плащания са на новата цена. Това са {amount} повече на година.","de":"Die letzten zwei Abbuchungen hatten den neuen Preis. Das sind {amount} mehr im Jahr.","es":"Los dos últimos cargos fueron al nuevo precio. Son {amount} más al año.","fr":"Les deux derniers prélèvements étaient au nouveau prix. Cela fait {amount} de plus par an.","it":"Gli ultimi due addebiti erano al nuovo prezzo. Sono {amount} in più all’anno.","pl":"Dwa ostatnie obciążenia były po nowej cenie. To {amount} więcej rocznie.","ro":"Ultimele două plăți au fost la noul preț. Înseamnă {amount} în plus pe an."},"bill.price.less":{"en":"The last two charges were at the new price. That's {amount} less a year.","bg":"Последните две плащания са на новата цена. Това са {amount} по-малко на година.","de":"Die letzten zwei Abbuchungen hatten den neuen Preis. Das sind {amount} weniger im Jahr.","es":"Los dos últimos cargos fueron al nuevo precio. Son {amount} menos al año.","fr":"Les deux derniers prélèvements étaient au nouveau prix. Cela fait {amount} de moins par an.","it":"Gli ultimi due addebiti erano al nuovo prezzo. Sono {amount} in meno all’anno.","pl":"Dwa ostatnie obciążenia były po nowej cenie. To {amount} mniej rocznie.","ro":"Ultimele două plăți au fost la noul preț. Înseamnă {amount} mai puțin pe an."},"bill.missed.title":{"en":"No charge from {name} this time","bg":"Няма плащане към {name} този път","de":"Diesmal keine Abbuchung von {name}","es":"Esta vez no hay cargo de {name}","fr":"Pas de prélèvement de {name} cette fois","it":"Nessun addebito da {name} questa volta","pl":"Tym razem brak obciążenia od {name}","ro":"De data aceasta nu există plată către {name}"},"bill.missed.body":{"en":"It usually comes around {date} ({amount}). If you cancelled it, hide it under Subscriptions.","bg":"Обикновено идва около {date} ({amount}). Ако сте го спрели, скрийте го в Абонаменти.","de":"Sie kommt meist um den {date} ({amount}). Falls du gekündigt hast, blende sie unter Abos aus.","es":"Suele llegar hacia el {date} ({amount}). Si lo cancelaste, ocúltalo en Suscripciones.","fr":"Il arrive d’habitude vers le {date} ({amount}). Si vous l’avez résilié, masquez-le dans Abonnements.","it":"Di solito arriva intorno al {date} ({amount}). Se l’hai disdetto, nascondilo in Abbonamenti.","pl":"Zwykle przychodzi około {date} ({amount}). Jeśli z niego zrezygnowano, ukryj go w Subskrypcjach.","ro":"De obicei vine în jurul datei de {date} ({amount}). Dacă l-ai anulat, ascunde-l în Abonamente."},"transfer.title":{"en":"Possible transfers between your accounts: {count}","bg":"Възможни преводи между вашите сметки: {count}","de":"Mögliche Überweisungen zwischen deinen Konten: {count}","es":"Posibles transferencias entre tus cuentas: {count}","fr":"Virements possibles entre vos comptes : {count}","it":"Possibili trasferimenti tra i tuoi conti: {count}","pl":"Możliwe przelewy między Twoimi kontami: {count}","ro":"Posibile transferuri între conturile tale: {count}"},"transfer.body":{"en":"Money left one account and the same amount reached another. Link them so they don't count as spending and income.","bg":"Пари излязоха от една сметка и същата сума влезе в друга. Свържете ги, за да не се броят за разход и приход.","de":"Geld ging von einem Konto ab und derselbe Betrag kam auf einem anderen an. Verknüpfe beides, damit es nicht als Ausgabe und Einnahme zählt.","es":"Salió dinero de una cuenta y el mismo importe llegó a otra. Vincúlalos para que no cuenten como gasto e ingreso.","fr":"De l’argent a quitté un compte et le même montant est arrivé sur un autre. Reliez-les pour qu’ils ne comptent ni comme dépense ni comme revenu.","it":"Del denaro è uscito da un conto e lo stesso importo è entrato in un altro. Collegali perché non contino come spesa ed entrata.","pl":"Pieniądze wyszły z jednego konta, a ta sama kwota wpłynęła na inne. Połącz je, aby nie liczyły się jako wydatek i dochód.","ro":"Bani au ieșit dintr-un cont și aceeași sumă a intrat în altul. Leagă-le ca să nu conteze drept cheltuială și venit."},"coverage.title":{"en":"No {month} statement yet for {account}","bg":"Още няма извлечение за {month} за {account}","de":"Noch kein Auszug für {month} von {account}","es":"Aún no hay extracto de {month} de {account}","fr":"Pas encore de relevé de {month} pour {account}","it":"Ancora nessun estratto conto di {month} per {account}","pl":"Brak jeszcze wyciągu za {month} dla {account}","ro":"Încă nu există extras pentru {month} la {account}"},"coverage.body":{"en":"Import it so your budget and reports for {month} are complete.","bg":"Импортирайте го, за да са пълни бюджетът и отчетите за {month}.","de":"Importiere ihn, damit Budget und Berichte für {month} vollständig sind.","es":"Impórtalo para que el presupuesto y los informes de {month} estén completos.","fr":"Importez-le pour que le budget et les rapports de {month} soient complets.","it":"Importalo perché budget e report di {month} siano completi.","pl":"Zaimportuj go, aby budżet i raporty za {month} były pełne.","ro":"Importă-l ca bugetul și rapoartele pentru {month} să fie complete."},"demo.toSavings":{"en":"Transfer to savings","bg":"Превод към спестовна сметка","de":"Übertrag aufs Sparkonto","es":"Traspaso a la cuenta de ahorro","fr":"Virement vers l’épargne","it":"Trasferimento al risparmio","pl":"Przelew na oszczędności","ro":"Transfer în contul de economii"},"account.card":{"en":"card","bg":"карта","de":"Karte","es":"tarjeta","fr":"carte","it":"carta","pl":"karta","ro":"card"},"demo.card":{"en":"Credit card","bg":"Кредитна карта","de":"Kreditkarte","es":"Tarjeta de crédito","fr":"Carte de crédit","it":"Carta di credito","pl":"Karta kredytowa","ro":"Card de credit"},"demo.cardTopUp":{"en":"Credit card top-up","bg":"Погасяване на кредитна карта","de":"Kreditkarte ausgleichen","es":"Pago de la tarjeta de crédito","fr":"Remboursement de la carte de crédit","it":"Ricarica della carta di credito","pl":"Spłata karty kredytowej","ro":"Plata cardului de credit"},"demo.r.transfer":{"en":"- {amount} moved between your own accounts counts as spending until you confirm it as a transfer (Accounts page).","bg":"- {amount}, преместени между ваши сметки, се броят за разход, докато не ги потвърдите като превод (страница „Сметки“).","de":"- {amount} zwischen deinen eigenen Konten zählen als Ausgabe, bis du sie als Umbuchung bestätigst (Seite „Konten“).","es":"- {amount} movidos entre tus propias cuentas cuentan como gasto hasta que los confirmes como transferencia (página Cuentas).","fr":"- {amount} déplacés entre vos propres comptes comptent comme dépense tant que vous ne les confirmez pas comme virement (page Comptes).","it":"- {amount} spostati tra i tuoi conti contano come spesa finché non li confermi come trasferimento (pagina Conti).","pl":"- {amount} przeniesione między twoimi kontami liczą się jako wydatek, dopóki nie potwierdzisz ich jako przelewu (strona Konta).","ro":"- {amount} mutați între conturile tale contează drept cheltuială până îi confirmi ca transfer (pagina Conturi)."},"error:too_many_transactions":{"en":"You can keep at most {param} transactions. Delete old ones first.","bg":"Можете да пазите най-много {param} транзакции. Първо изтрийте стари.","de":"Du kannst höchstens {param} Transaktionen speichern. Lösche zuerst alte.","es":"Puedes guardar como máximo {param} movimientos. Borra primero algunos antiguos.","fr":"Vous pouvez conserver au plus {param} transactions. Supprimez d’abord les anciennes.","it":"Puoi conservare al massimo {param} transazioni. Elimina prima quelle vecchie.","pl":"Możesz przechowywać najwyżej {param} transakcji. Najpierw usuń stare.","ro":"Poți păstra cel mult {param} tranzacții. Șterge mai întâi pe cele vechi."},"seed:Храна и супермаркет":{"en":"Groceries","bg":"Храна и супермаркет","de":"Lebensmittel","es":"Supermercado","fr":"Courses","it":"Spesa alimentare","pl":"Zakupy spożywcze","ro":"Alimente și supermarket"},"seed:Ресторанти и кафе":{"en":"Restaurants & cafés","bg":"Ресторанти и кафе","de":"Restaurants & Cafés","es":"Restaurantes y cafeterías","fr":"Restaurants et cafés","it":"Ristoranti e bar","pl":"Restauracje i kawiarnie","ro":"Restaurante și cafenele"},"seed:Транспорт и гориво":{"en":"Transport & fuel","bg":"Транспорт и гориво","de":"Verkehr & Tanken","es":"Transporte y combustible","fr":"Transport et carburant","it":"Trasporti e carburante","pl":"Transport i paliwo","ro":"Transport și combustibil"},"seed:Жилище и наем":{"en":"Housing & rent","bg":"Жилище и наем","de":"Wohnen & Miete","es":"Vivienda y alquiler","fr":"Logement et loyer","it":"Casa e affitto","pl":"Mieszkanie i czynsz","ro":"Locuință și chirie"},"seed:Сметки и комунални":{"en":"Bills & utilities","bg":"Сметки и комунални","de":"Rechnungen & Nebenkosten","es":"Facturas y suministros","fr":"Factures et charges","it":"Bollette e utenze","pl":"Rachunki i media","ro":"Facturi și utilități"},"seed:Телефон и интернет":{"en":"Phone & internet","bg":"Телефон и интернет","de":"Telefon & Internet","es":"Teléfono e internet","fr":"Téléphone et Internet","it":"Telefono e internet","pl":"Telefon i internet","ro":"Telefon și internet"},"seed:Абонаменти":{"en":"Subscriptions","bg":"Абонаменти","de":"Abos","es":"Suscripciones","fr":"Abonnements","it":"Abbonamenti","pl":"Subskrypcje","ro":"Abonamente"},"seed:Здраве":{"en":"Health","bg":"Здраве","de":"Gesundheit","es":"Salud","fr":"Santé","it":"Salute","pl":"Zdrowie","ro":"Sănătate"},"seed:Пазаруване":{"en":"Shopping","bg":"Пазаруване","de":"Einkäufe","es":"Compras","fr":"Achats","it":"Acquisti","pl":"Zakupy","ro":"Cumpărături"},"seed:Развлечения":{"en":"Entertainment","bg":"Развлечения","de":"Freizeit","es":"Ocio","fr":"Loisirs","it":"Svago","pl":"Rozrywka","ro":"Divertisment"},"seed:Пътувания":{"en":"Travel","bg":"Пътувания","de":"Reisen","es":"Viajes","fr":"Voyages","it":"Viaggi","pl":"Podróże","ro":"Călătorii"},"seed:Образование":{"en":"Education","bg":"Образование","de":"Bildung","es":"Educación","fr":"Éducation","it":"Istruzione","pl":"Edukacja","ro":"Educație"},"seed:Подаръци":{"en":"Gifts","bg":"Подаръци","de":"Geschenke","es":"Regalos","fr":"Cadeaux","it":"Regali","pl":"Prezenty","ro":"Cadouri"},"seed:Такси и комисионни":{"en":"Fees & commissions","bg":"Такси и комисионни","de":"Gebühren & Provisionen","es":"Comisiones","fr":"Frais et commissions","it":"Commissioni","pl":"Opłaty i prowizje","ro":"Taxe și comisioane"},"seed:Други разходи":{"en":"Other expenses","bg":"Други разходи","de":"Sonstige Ausgaben","es":"Otros gastos","fr":"Autres dépenses","it":"Altre uscite","pl":"Inne wydatki","ro":"Alte cheltuieli"},"seed:Заплата":{"en":"Salary","bg":"Заплата","de":"Gehalt","es":"Salario","fr":"Salaire","it":"Stipendio","pl":"Wynagrodzenie","ro":"Salariu"},"seed:Допълнителен доход":{"en":"Extra income","bg":"Допълнителен доход","de":"Nebeneinkommen","es":"Ingresos extra","fr":"Revenus complémentaires","it":"Entrate extra","pl":"Dodatkowy dochód","ro":"Venit suplimentar"},"seed:Лихви и дивиденти":{"en":"Interest & dividends","bg":"Лихви и дивиденти","de":"Zinsen & Dividenden","es":"Intereses y dividendos","fr":"Intérêts et dividendes","it":"Interessi e dividendi","pl":"Odsetki i dywidendy","ro":"Dobânzi și dividende"},"seed:Други приходи":{"en":"Other income","bg":"Други приходи","de":"Sonstige Einnahmen","es":"Otros ingresos","fr":"Autres revenus","it":"Altre entrate","pl":"Inne przychody","ro":"Alte venituri"},"seed:Вътрешен превод":{"en":"Internal transfer","bg":"Вътрешен превод","de":"Interne Umbuchung","es":"Transferencia interna","fr":"Virement interne","it":"Trasferimento interno","pl":"Przelew wewnętrzny","ro":"Transfer intern"},"seed:Приятели и близки":{"en":"Friends and family","bg":"Приятели и близки","de":"Freunde und Familie","es":"Amigos y familia","fr":"Amis et famille","it":"Amici e famiglia","pl":"Przyjaciele i rodzina","ro":"Prieteni și familie"},"seed:Инвестиции":{"en":"Investments","bg":"Инвестиции","de":"Investitionen","es":"Inversiones","fr":"Investissements","it":"Investimenti","pl":"Inwestycje","ro":"Investiții"},"seed:Ръчни активи":{"en":"Manual assets","bg":"Ръчни активи","de":"Manuelle Anlagen","es":"Activos manuales","fr":"Actifs manuels","it":"Asset manuali","pl":"Aktywa ręczne","ro":"Active manuale"},"seed:Пари в брой":{"en":"Cash","bg":"Пари в брой","de":"Bargeld","es":"Efectivo","fr":"Espèces","it":"Contanti","pl":"Gotówka","ro":"Numerar"},"seed:Ръчно въведени":{"en":"Entered by hand","bg":"Ръчно въведени","de":"Manuell erfasst","es":"Introducidos a mano","fr":"Saisis à la main","it":"Inseriti a mano","pl":"Wpisane ręcznie","ro":"Introduse manual"},"seed:По подразбиране":{"en":"Default","bg":"По подразбиране","de":"Standard","es":"Predeterminado","fr":"Par défaut","it":"Predefinito","pl":"Domyślne","ro":"Implicit"},"seed:Целият месечен бюджет":{"en":"Whole monthly budget","bg":"Целият месечен бюджет","de":"Gesamtes Monatsbudget","es":"Todo el presupuesto mensual","fr":"Tout le budget mensuel","it":"Intero budget mensile","pl":"Cały budżet miesięczny","ro":"Tot bugetul lunar"},"error:missing_key_fields":{"en":"Fill in every field of the key.","bg":"Попълнете всички полета на ключа.","de":"Fülle alle Felder des Schlüssels aus.","es":"Rellena todos los campos de la clave.","fr":"Remplissez tous les champs de la clé.","it":"Compila tutti i campi della chiave.","pl":"Wypełnij wszystkie pola klucza.","ro":"Completează toate câmpurile cheii."},"error:exchange_key_rights":{"en":"{param}: this key can do more than read (trade, transfer or withdraw). Create a read-only key.","bg":"{param}: този ключ може повече от четене (търговия, превод или теглене). Създайте ключ само за четене.","de":"{param}: Dieser Schlüssel kann mehr als lesen (handeln, überweisen oder abheben). Erstellen Sie einen Nur-Lese-Schlüssel.","es":"{param}: esta clave puede hacer más que leer (operar, transferir o retirar). Crea una clave de solo lectura.","fr":"{param} : cette clé peut faire plus que lire (trader, transférer ou retirer). Créez une clé en lecture seule.","it":"{param}: questa chiave può fare più che leggere (trading, trasferimenti o prelievi). Crea una chiave di sola lettura.","pl":"{param}: ten klucz może więcej niż czytać (handel, przelewy lub wypłaty). Utwórz klucz tylko do odczytu.","ro":"{param}: această cheie poate mai mult decât citire (tranzacții, transferuri sau retrageri). Creează o cheie doar pentru citire."},"error:exchange_rights_unknown":{"en":"{param} didn’t say what this key may do, so KontoMate doesn’t use it. Create a new read-only key.","bg":"{param} не съобщи какво позволява този ключ, затова KontoMate не го използва. Създайте нов ключ само за четене.","de":"{param} hat nicht mitgeteilt, was dieser Schlüssel darf, deshalb verwendet KontoMate ihn nicht. Erstelle einen neuen Schlüssel nur mit Leserechten.","es":"{param} no indicó qué permite esta clave, por eso KontoMate no la usa. Crea una clave nueva de solo lectura.","fr":"{param} n’a pas indiqué ce que cette clé autorise, KontoMate ne l’utilise donc pas. Créez une nouvelle clé en lecture seule.","it":"{param} non ha indicato cosa permette questa chiave, quindi KontoMate non la usa. Crea una nuova chiave di sola lettura.","pl":"{param} nie podał, na co pozwala ten klucz, dlatego KontoMate go nie używa. Utwórz nowy klucz tylko do odczytu.","ro":"{param} nu a precizat ce permite această cheie, așa că KontoMate nu o folosește. Creează o cheie nouă doar pentru citire."},"error:bybit_key_unknown":{"en":"Bybit doesn’t know this key. Check that you copied all of it. Keys from Bybit’s European site (bybit.eu) may not work, because Bybit keeps them for its partner apps; import your positions instead.","bg":"Bybit не познава този ключ. Проверете дали сте го копирали целия. Ключове от европейския сайт на Bybit (bybit.eu) може да не работят, защото Bybit ги пази за партньорските си приложения; вместо това импортирайте позициите си.","de":"Bybit kennt diesen Schlüssel nicht. Prüfe, ob du ihn vollständig kopiert hast. Schlüssel der europäischen Bybit-Seite (bybit.eu) funktionieren möglicherweise nicht, weil Bybit sie Partner-Apps vorbehält; importiere stattdessen deine Positionen.","es":"Bybit no reconoce esta clave. Comprueba que la has copiado entera. Las claves del sitio europeo de Bybit (bybit.eu) pueden no funcionar, porque Bybit las reserva para sus aplicaciones asociadas; en su lugar, importa tus posiciones.","fr":"Bybit ne connaît pas cette clé. Vérifiez que vous l’avez copiée en entier. Les clés du site européen de Bybit (bybit.eu) peuvent ne pas fonctionner, car Bybit les réserve à ses applications partenaires ; importez plutôt vos positions.","it":"Bybit non riconosce questa chiave. Controlla di averla copiata tutta. Le chiavi del sito europeo di Bybit (bybit.eu) potrebbero non funzionare, perché Bybit le riserva alle app partner; importa invece le tue posizioni.","pl":"Bybit nie zna tego klucza. Sprawdź, czy został skopiowany w całości. Klucze z europejskiej strony Bybit (bybit.eu) mogą nie działać, bo Bybit rezerwuje je dla aplikacji partnerskich; zamiast tego zaimportuj swoje pozycje.","ro":"Bybit nu recunoaște această cheie. Verifică dacă ai copiat-o în întregime. Cheile de pe site-ul european Bybit (bybit.eu) pot să nu funcționeze, pentru că Bybit le rezervă aplicațiilor partenere; importă în schimb pozițiile tale."},"error:service_unreachable":{"en":"Can’t reach {param}. Check your internet connection and try again.","bg":"Няма връзка с {param}. Проверете интернет връзката си и опитайте отново.","de":"{param} ist nicht erreichbar. Prüfe deine Internetverbindung und versuche es erneut.","es":"No se puede conectar con {param}. Comprueba tu conexión a internet e inténtalo de nuevo.","fr":"Impossible de joindre {param}. Vérifiez votre connexion internet et réessayez.","it":"Impossibile raggiungere {param}. Controlla la connessione a internet e riprova.","pl":"Brak połączenia z {param}. Sprawdź połączenie z internetem i spróbuj ponownie.","ro":"Nu se poate realiza conexiunea cu {param}. Verifică conexiunea la internet și încearcă din nou."},"error:service_timeout":{"en":"{param} didn’t answer in time. Try again later.","bg":"{param} не отговори навреме. Опитайте отново по-късно.","de":"{param} hat nicht rechtzeitig geantwortet. Versuche es später erneut.","es":"{param} no respondió a tiempo. Inténtalo más tarde.","fr":"{param} n’a pas répondu à temps. Réessayez plus tard.","it":"{param} non ha risposto in tempo. Riprova più tardi.","pl":"{param} nie odpowiedział na czas. Spróbuj ponownie później.","ro":"{param} nu a răspuns la timp. Încearcă din nou mai târziu."},"error:service_bad_answer":{"en":"{param} sent an answer KontoMate can’t read. Try again later.","bg":"{param} изпрати отговор, който KontoMate не може да прочете. Опитайте отново по-късно.","de":"{param} hat eine Antwort geschickt, die KontoMate nicht lesen kann. Versuche es später erneut.","es":"{param} envió una respuesta que KontoMate no puede leer. Inténtalo más tarde.","fr":"{param} a envoyé une réponse que KontoMate ne peut pas lire. Réessayez plus tard.","it":"{param} ha inviato una risposta che KontoMate non riesce a leggere. Riprova più tardi.","pl":"{param} przysłał odpowiedź, której KontoMate nie potrafi odczytać. Spróbuj ponownie później.","ro":"{param} a trimis un răspuns pe care KontoMate nu îl poate citi. Încearcă din nou mai târziu."},"error:sync_incomplete":{"en":"{param}: not everything could be read this time. Nothing was removed, and the next sync tries again.","bg":"{param}: този път не всичко можа да бъде прочетено. Нищо не е премахнато, следващата синхронизация ще опита отново.","de":"{param}: Diesmal konnte nicht alles gelesen werden. Es wurde nichts entfernt, die nächste Synchronisierung versucht es erneut.","es":"{param}: esta vez no se pudo leer todo. No se ha eliminado nada y la próxima sincronización lo intentará de nuevo.","fr":"{param} : tout n’a pas pu être lu cette fois. Rien n’a été supprimé et la prochaine synchronisation réessaiera.","it":"{param}: questa volta non è stato possibile leggere tutto. Non è stato rimosso nulla e la prossima sincronizzazione riproverà.","pl":"{param}: tym razem nie udało się odczytać wszystkiego. Nic nie zostało usunięte, a następna synchronizacja spróbuje ponownie.","ro":"{param}: de data aceasta nu s-a putut citi totul. Nu s-a șters nimic, iar următoarea sincronizare va încerca din nou."},"error:coinbase_key_format":{"en":"The Coinbase private key could not be read. Use an ECDSA key and paste the whole PEM, including the BEGIN and END lines.","bg":"Частният ключ на Coinbase не може да се прочете. Използвайте ECDSA ключ и поставете целия PEM с редовете BEGIN и END.","de":"Der private Coinbase-Schlüssel ist nicht lesbar. Einen ECDSA-Schlüssel verwenden und das ganze PEM inkl. BEGIN- und END-Zeile einfügen.","es":"No se pudo leer la clave privada de Coinbase. Usa una clave ECDSA y pega el PEM completo con las líneas BEGIN y END.","fr":"La clé privée Coinbase est illisible. Utilisez une clé ECDSA et collez le PEM entier, lignes BEGIN et END comprises.","it":"Impossibile leggere la chiave privata Coinbase. Usa una chiave ECDSA e incolla l’intero PEM, righe BEGIN ed END comprese.","pl":"Nie można odczytać klucza prywatnego Coinbase. Użyj klucza ECDSA i wklej cały PEM z liniami BEGIN i END.","ro":"Cheia privată Coinbase nu poate fi citită. Folosește o cheie ECDSA și lipește tot PEM-ul, cu liniile BEGIN și END."},"error:binance_blocked":{"en":"Binance's firewall blocked the request ({param}). It usually lifts within about 5 minutes; sync Binance again later.","bg":"Защитната стена на Binance блокира заявката ({param}). Обикновено се вдига до около 5 минути; синхронизирайте Binance отново по-късно.","de":"Die Firewall von Binance hat die Anfrage blockiert ({param}). Meist ist das nach etwa 5 Minuten vorbei; Binance später erneut synchronisieren.","es":"El cortafuegos de Binance bloqueó la solicitud ({param}). Suele levantarse en unos 5 minutos; sincroniza Binance más tarde.","fr":"Le pare-feu de Binance a bloqué la requête ({param}). Cela se lève en général en 5 minutes environ ; synchronisez Binance plus tard.","it":"Il firewall di Binance ha bloccato la richiesta ({param}). Di solito si sblocca in circa 5 minuti; sincronizza Binance più tardi.","pl":"Zapora Binance zablokowała żądanie ({param}). Zwykle mija to po ok. 5 minutach; zsynchronizuj Binance później.","ro":"Firewall-ul Binance a blocat cererea ({param}). De obicei se ridică în circa 5 minute; sincronizează Binance mai târziu."},"error:binance_rate_limited":{"en":"Binance says there were too many requests. Wait a few minutes before syncing Binance again.","bg":"Binance съобщава за твърде много заявки. Изчакайте няколко минути, преди да синхронизирате Binance отново.","de":"Binance meldet zu viele Anfragen. Warten Sie einige Minuten, bevor Sie Binance erneut synchronisieren.","es":"Binance indica demasiadas solicitudes. Espera unos minutos antes de sincronizar Binance de nuevo.","fr":"Binance signale trop de requêtes. Attendez quelques minutes avant de resynchroniser Binance.","it":"Binance segnala troppe richieste. Attendi qualche minuto prima di sincronizzare di nuovo Binance.","pl":"Binance zgłasza zbyt wiele żądań. Odczekaj kilka minut przed ponowną synchronizacją Binance.","ro":"Binance raportează prea multe cereri. Așteaptă câteva minute înainte de a sincroniza din nou Binance."},"error:eb_close_failed":{"en":"Enable Banking couldn't close the bank access right now, so nothing was changed. Try again in a few minutes.","bg":"Enable Banking не успя да затвори достъпа до банката в момента, затова нищо не е променено. Опитайте отново след няколко минути.","de":"Enable Banking konnte den Bankzugang gerade nicht schließen, daher wurde nichts geändert. Versuche es in ein paar Minuten erneut.","es":"Enable Banking no pudo cerrar ahora el acceso al banco, así que no se ha cambiado nada. Inténtalo de nuevo en unos minutos.","fr":"Enable Banking n’a pas pu fermer l’accès à la banque pour le moment, donc rien n’a été modifié. Réessayez dans quelques minutes.","it":"Enable Banking non è riuscito a chiudere ora l’accesso alla banca, quindi non è stato modificato nulla. Riprova tra qualche minuto.","pl":"Enable Banking nie mógł teraz zamknąć dostępu do banku, więc nic nie zostało zmienione. Spróbuj ponownie za kilka minut.","ro":"Enable Banking nu a putut închide acum accesul la bancă, așa că nu s-a schimbat nimic. Încearcă din nou peste câteva minute."},"error:invalid_feedback_kind":{"en":"Choose what the feedback is about","bg":"Изберете за какво е обратната връзка","de":"Wähle, worum es im Feedback geht","es":"Elige de qué trata la opinión","fr":"Choisissez le sujet de l’avis","it":"Scegli di cosa tratta il feedback","pl":"Wybierz, czego dotyczy opinia","ro":"Alege despre ce este feedbackul"},"error:invalid_rating":{"en":"The rating must be 1 to 5 stars","bg":"Оценката трябва да е от 1 до 5 звезди","de":"Die Bewertung muss 1 bis 5 Sterne sein","es":"La valoración debe ser de 1 a 5 estrellas","fr":"La note doit être de 1 à 5 étoiles","it":"Il voto deve essere da 1 a 5 stelle","pl":"Ocena musi wynosić od 1 do 5 gwiazdek","ro":"Nota trebuie să fie între 1 și 5 stele"},"error:invalid_screenshot":{"en":"The screenshot can't be used: attach a smaller JPEG or PNG image","bg":"Снимката не може да се използва: прикачете по-малко JPEG или PNG изображение","de":"Der Screenshot kann nicht verwendet werden: Hänge ein kleineres JPEG- oder PNG-Bild an","es":"La captura no se puede usar: adjunta una imagen JPEG o PNG más pequeña","fr":"La capture ne peut pas être utilisée : joignez une image JPEG ou PNG plus petite","it":"Lo screenshot non può essere usato: allega un’immagine JPEG o PNG più piccola","pl":"Nie można użyć zrzutu: dołącz mniejszy obraz JPEG lub PNG","ro":"Captura nu poate fi folosită: atașează o imagine JPEG sau PNG mai mică"},"error:plan_quota_assistant":{"en":"You've used this month's assistant messages. They start again on the 1st; Pro gives more.","bg":"Използвахте съобщенията към асистента за този месец. Започват отначало на 1-во число; Pro дава повече.","de":"Du hast die Assistent-Nachrichten dieses Monats aufgebraucht. Sie beginnen am 1. neu; Pro bietet mehr.","es":"Has usado los mensajes al asistente de este mes. Vuelven a empezar el día 1; Pro da más.","fr":"Vous avez utilisé les messages à l’assistant de ce mois. Ils repartent le 1er ; Pro en offre davantage.","it":"Hai usato i messaggi all’assistente di questo mese. Ripartono il 1°; Pro ne offre di più.","pl":"Wykorzystano wiadomości do asystenta na ten miesiąc. Odnowią się 1. dnia miesiąca; Pro daje więcej.","ro":"Ai folosit mesajele către asistent din luna aceasta. Încep din nou pe 1; Pro oferă mai multe."},"error:plan_quota_import":{"en":"You've used this month's AI imports. They start again on the 1st; Pro gives more.","bg":"Използвахте импортите с AI за този месец. Започват отначало на 1-во число; Pro дава повече.","de":"Du hast die KI-Importe dieses Monats aufgebraucht. Sie beginnen am 1. neu; Pro bietet mehr.","es":"Has usado las importaciones con IA de este mes. Vuelven a empezar el día 1; Pro da más.","fr":"Vous avez utilisé les imports par IA de ce mois. Ils repartent le 1er ; Pro en offre davantage.","it":"Hai usato le importazioni con IA di questo mese. Ripartono il 1°; Pro ne offre di più.","pl":"Wykorzystano importy AI na ten miesiąc. Odnowią się 1. dnia miesiąca; Pro daje więcej.","ro":"Ai folosit importurile cu AI din luna aceasta. Încep din nou pe 1; Pro oferă mai multe."},"error:plan_limit_goals":{"en":"Your plan's goals are used up. Pro has no limit.","bg":"Целите във вашия план са изчерпани. Pro няма лимит.","de":"Die Ziele deines Tarifs sind ausgeschöpft. Pro hat keine Grenze.","es":"Has usado los objetivos de tu plan. Pro no tiene límite.","fr":"Les objectifs de votre formule sont épuisés. Pro n’a pas de limite.","it":"Hai esaurito gli obiettivi del tuo piano. Pro non ha limiti.","pl":"Limit celów w twoim planie został wyczerpany. Pro nie ma limitu.","ro":"Ai epuizat obiectivele planului tău. Pro nu are limită."},"error:plan_limit_watchlist":{"en":"Your plan's watchlist is full. Pro holds more.","bg":"Списъкът за наблюдение във вашия план е пълен. Pro побира повече.","de":"Die Beobachtungsliste deines Tarifs ist voll. Pro fasst mehr.","es":"La lista de seguimiento de tu plan está llena. Pro admite más.","fr":"La liste de suivi de votre formule est pleine. Pro en contient davantage.","it":"La lista di osservazione del tuo piano è piena. Pro ne contiene di più.","pl":"Lista obserwowanych w twoim planie jest pełna. Pro mieści więcej.","ro":"Lista de urmărire a planului tău este plină. Pro are loc pentru mai multe."},"error:plan_limit_bank_connections":{"en":"Your plan's bank connections are used up. Pro connects as many banks as you like.","bg":"Свързаните банки във вашия план са изчерпани. Pro свързва колкото банки искате.","de":"Die Bankverbindungen deines Tarifs sind ausgeschöpft. Mit Pro verbindest du beliebig viele Banken.","es":"Has usado las conexiones bancarias de tu plan. Pro conecta todos los bancos que quieras.","fr":"Les connexions bancaires de votre formule sont épuisées. Pro connecte autant de banques que vous voulez.","it":"Hai esaurito i collegamenti bancari del tuo piano. Pro collega tutte le banche che vuoi.","pl":"Limit połączeń z bankami w twoim planie został wyczerpany. Pro łączy dowolną liczbę banków.","ro":"Ai epuizat conexiunile bancare ale planului tău. Pro conectează câte bănci vrei."},"error:plan_limit_platforms":{"en":"Your plan's platforms are used up. Pro connects as many platforms as you like.","bg":"Платформите във вашия план са изчерпани. Pro свързва колкото платформи искате.","de":"Die Plattformen deines Tarifs sind ausgeschöpft. Mit Pro verbindest du beliebig viele Plattformen.","es":"Has usado las plataformas de tu plan. Pro conecta todas las plataformas que quieras.","fr":"Les plateformes de votre formule sont épuisées. Pro connecte autant de plateformes que vous voulez.","it":"Hai esaurito le piattaforme del tuo piano. Pro collega tutte le piattaforme che vuoi.","pl":"Limit platform w twoim planie został wyczerpany. Pro łączy dowolną liczbę platform.","ro":"Ai epuizat platformele planului tău. Pro conectează câte platforme vrei."},"error:plan_pro_only":{"en":"This is part of Pro.","bg":"Това е част от Pro.","de":"Das gehört zu Pro.","es":"Esto forma parte de Pro.","fr":"Cela fait partie de Pro.","it":"Questo fa parte di Pro.","pl":"To jest część Pro.","ro":"Aceasta face parte din Pro."},"error:connection_not_found":{"en":"The connection wasn't found","bg":"Връзката не е намерена","de":"Die Verbindung wurde nicht gefunden","es":"No se encontró la conexión","fr":"La connexion est introuvable","it":"Connessione non trovata","pl":"Nie znaleziono połączenia","ro":"Conexiunea nu a fost găsită"},"error:wrong_code":{"en":"Wrong code","bg":"Грешен код","de":"Falscher Code","es":"Código incorrecto","fr":"Code incorrect","it":"Codice errato","pl":"Nieprawidłowy kod","ro":"Cod greșit"},"error:bank_not_found":{"en":"The bank wasn't found","bg":"Банката не е намерена","de":"Die Bank wurde nicht gefunden","es":"No se encontró el banco","fr":"La banque est introuvable","it":"Banca non trovata","pl":"Nie znaleziono banku","ro":"Banca nu a fost găsită"},"error:choose_bank":{"en":"Choose a bank","bg":"Изберете банка","de":"Wähle eine Bank","es":"Elige un banco","fr":"Choisissez une banque","it":"Scegli una banca","pl":"Wybierz bank","ro":"Alege o bancă"},"error:missing_bank_code":{"en":"The code from the bank is missing","bg":"Липсва код от банката","de":"Der Code der Bank fehlt","es":"Falta el código del banco","fr":"Le code de la banque est manquant","it":"Manca il codice della banca","pl":"Brakuje kodu z banku","ro":"Lipsește codul de la bancă"},"error:invalid_provider":{"en":"Invalid provider","bg":"Невалиден доставчик","de":"Ungültiger Anbieter","es":"Proveedor no válido","fr":"Fournisseur non valide","it":"Fornitore non valido","pl":"Nieprawidłowy dostawca","ro":"Furnizor nevalid"},"error:invalid_connection":{"en":"Invalid connection","bg":"Невалидна връзка","de":"Ungültige Verbindung","es":"Conexión no válida","fr":"Connexion non valide","it":"Connessione non valida","pl":"Nieprawidłowe połączenie","ro":"Conexiune nevalidă"},"error:cannot_remove_connection":{"en":"This connection can't be removed","bg":"Тази връзка не може да се премахне","de":"Diese Verbindung kann nicht entfernt werden","es":"Esta conexión no se puede quitar","fr":"Cette connexion ne peut pas être supprimée","it":"Questa connessione non può essere rimossa","pl":"Tego połączenia nie można usunąć","ro":"Această conexiune nu poate fi eliminată"},"error:totp_required":{"en":"Enter the code from your authenticator app","bg":"Въведете кода от приложението за удостоверяване","de":"Gib den Code aus deiner Authenticator-App ein","es":"Introduce el código de tu app de autenticación","fr":"Saisissez le code de votre application d’authentification","it":"Inserisci il codice della tua app di autenticazione","pl":"Wpisz kod z aplikacji uwierzytelniającej","ro":"Introdu codul din aplicația de autentificare"},"error:totp_invalid":{"en":"Wrong authentication code","bg":"Грешен код за удостоверяване","de":"Falscher Authentifizierungscode","es":"Código de autenticación incorrecto","fr":"Code d’authentification incorrect","it":"Codice di autenticazione errato","pl":"Nieprawidłowy kod uwierzytelniający","ro":"Cod de autentificare greșit"},"error:link_invalid":{"en":"This link is invalid or has expired. Ask for a new one.","bg":"Линкът е невалиден или е изтекъл. Поискайте нов.","de":"Dieser Link ist ungültig oder abgelaufen. Fordere einen neuen an.","es":"Este enlace no es válido o ha caducado. Pide uno nuevo.","fr":"Ce lien n’est pas valide ou a expiré. Demandez-en un nouveau.","it":"Questo link non è valido o è scaduto. Richiedine uno nuovo.","pl":"Ten link jest nieprawidłowy lub wygasł. Poproś o nowy.","ro":"Linkul nu este valid sau a expirat. Cere unul nou."},"error:totp_locked":{"en":"Too many wrong codes. Wait 15 minutes and try again.","bg":"Твърде много грешни кодове. Изчакайте 15 минути и опитайте отново.","de":"Zu viele falsche Codes. Warte 15 Minuten und versuche es erneut.","es":"Demasiados códigos incorrectos. Espera 15 minutos y vuelve a intentarlo.","fr":"Trop de codes erronés. Attendez 15 minutes et réessayez.","it":"Troppi codici errati. Attendi 15 minuti e riprova.","pl":"Zbyt wiele błędnych kodów. Odczekaj 15 minut i spróbuj ponownie.","ro":"Prea multe coduri greșite. Așteaptă 15 minute și încearcă din nou."},"error:auth_rate_limited":{"en":"Too many sign-up or password-reset requests from your network. Try again in an hour.","bg":"Твърде много заявки за регистрация или нова парола от вашата мрежа. Опитайте отново след час.","de":"Zu viele Registrierungs- oder Passwort-Anfragen aus deinem Netzwerk. Versuche es in einer Stunde erneut.","es":"Demasiadas solicitudes de registro o de restablecimiento de contraseña desde tu red. Vuelve a intentarlo en una hora.","fr":"Trop de demandes d’inscription ou de réinitialisation du mot de passe depuis votre réseau. Réessayez dans une heure.","it":"Troppe richieste di registrazione o di reimpostazione della password dalla tua rete. Riprova tra un’ora.","pl":"Zbyt wiele próśb o rejestrację lub reset hasła z Twojej sieci. Spróbuj ponownie za godzinę.","ro":"Prea multe cereri de înregistrare sau de resetare a parolei din rețeaua ta. Încearcă din nou peste o oră."},"error:binance_key_rights":{"en":"The Binance key has {param} rights. Create a read-only key.","bg":"Binance ключът има права за {param}. Създайте ключ само за четене.","de":"Der Binance-Schlüssel hat {param}-Rechte. Erstelle einen Nur-Lese-Schlüssel.","es":"La clave de Binance tiene permisos de {param}. Crea una clave de solo lectura.","fr":"La clé Binance a des droits {param}. Créez une clé en lecture seule.","it":"La chiave Binance ha permessi {param}. Crea una chiave di sola lettura.","pl":"Klucz Binance ma uprawnienia {param}. Utwórz klucz tylko do odczytu.","ro":"Cheia Binance are drepturi {param}. Creează o cheie doar pentru citire."},"error:eb_not_configured":{"en":"Enable Banking isn't set up","bg":"Enable Banking не е настроен","de":"Enable Banking ist nicht eingerichtet","es":"Enable Banking no está configurado","fr":"Enable Banking n’est pas configuré","it":"Enable Banking non è configurato","pl":"Enable Banking nie jest skonfigurowany","ro":"Enable Banking nu este configurat"},"error:eb_accounts_not_shared":{"en":"The bank shares none of these accounts with KontoMate. Link them in the Enable Banking control panel, then reconnect the bank.","bg":"Банката не споделя нито една от тези сметки с KontoMate. Свържете ги в контролния панел на Enable Banking и свържете банката отново.","de":"Die Bank teilt keines dieser Konten mit KontoMate. Verknüpfen Sie sie im Enable-Banking-Kontrollzentrum und verbinden Sie die Bank neu.","es":"El banco no comparte ninguna de estas cuentas con KontoMate. Vincúlalas en el panel de Enable Banking y vuelve a conectar el banco.","fr":"La banque ne partage aucun de ces comptes avec KontoMate. Liez-les dans le panneau Enable Banking, puis reconnectez la banque.","it":"La banca non condivide nessuno di questi conti con KontoMate. Collegali nel pannello di Enable Banking, poi ricollega la banca.","pl":"Bank nie udostępnia KontoMate żadnego z tych kont. Połącz je w panelu Enable Banking, a potem połącz bank ponownie.","ro":"Banca nu partajează niciunul dintre aceste conturi cu KontoMate. Leagă-le în panoul Enable Banking, apoi reconectează banca."},"error:eb_bank_unavailable":{"en":"The bank didn't share the accounts this time (Postbank allows only a few reads a day). The last data stays; the next sync tries again.","bg":"Банката не сподели сметките този път (Postbank позволява само няколко четения на ден). Последните данни остават; следващата синхронизация ще опита отново.","de":"Die Bank hat die Konten diesmal nicht freigegeben (Postbank erlaubt nur wenige Abrufe pro Tag). Die letzten Daten bleiben; die nächste Synchronisierung versucht es erneut.","es":"El banco no compartió las cuentas esta vez (Postbank permite pocas lecturas al día). Los últimos datos se mantienen; la próxima sincronización lo intentará de nuevo.","fr":"La banque n’a pas partagé les comptes cette fois (Postbank n’autorise que quelques lectures par jour). Les dernières données restent ; la prochaine synchronisation réessaiera.","it":"La banca non ha condiviso i conti questa volta (Postbank consente poche letture al giorno). Gli ultimi dati restano; la prossima sincronizzazione riproverà.","pl":"Bank tym razem nie udostępnił kont (Postbank pozwala na kilka odczytów dziennie). Ostatnie dane zostają; następna synchronizacja spróbuje ponownie.","ro":"Banca nu a partajat conturile de data aceasta (Postbank permite doar câteva citiri pe zi). Ultimele date rămân; următoarea sincronizare va încerca din nou."},"error:eb_bank_rate_limited":{"en":"The bank's limit for automatic reads is used up for now. The next automatic sync tries again in 6 hours, or press “Sync everything” to read it now.","bg":"Лимитът на банката за автоматични четения е изчерпан засега. Следващата автоматична синхронизация ще опита след 6 часа, или натиснете „Синхронизирай всичко“, за да я прочетете сега.","de":"Das Limit der Bank für automatische Abrufe ist vorerst erreicht. Die nächste automatische Synchronisierung versucht es in 6 Stunden erneut, oder klicke auf „Alles synchronisieren“, um jetzt abzurufen.","es":"Se ha agotado por ahora el límite del banco para lecturas automáticas. La próxima sincronización automática lo intentará en 6 horas, o pulsa «Sincronizar todo» para leerlo ahora.","fr":"La limite de la banque pour les lectures automatiques est atteinte pour le moment. La prochaine synchronisation automatique réessaiera dans 6 heures, ou cliquez sur « Tout synchroniser » pour lire maintenant.","it":"Il limite della banca per le letture automatiche è esaurito per ora. La prossima sincronizzazione automatica riproverà tra 6 ore, oppure premi «Sincronizza tutto» per leggere subito.","pl":"Limit banku na automatyczne odczyty jest na razie wyczerpany. Następna automatyczna synchronizacja spróbuje za 6 godzin, albo kliknij „Synchronizuj wszystko”, aby odczytać teraz.","ro":"Limita băncii pentru citiri automate este epuizată deocamdată. Următoarea sincronizare automată va încerca peste 6 ore, sau apasă „Sincronizează tot” pentru a citi acum."},"error:eb_transactions_not_shared":{"en":"The bank shares the balance but not the transactions of: {param}. Reconnect the bank and switch on “Transactions” (Трансакции) for each account on its consent screen.","bg":"Банката споделя наличността, но не и транзакциите на: {param}. Свържете банката отново и включете „Трансакции“ за всяка сметка на екрана за съгласие.","de":"Die Bank teilt den Kontostand, aber nicht die Transaktionen von: {param}. Verbinden Sie die Bank neu und aktivieren Sie auf ihrer Zustimmungsseite „Transaktionen“ für jedes Konto.","es":"El banco comparte el saldo pero no las transacciones de: {param}. Vuelve a conectar el banco y activa «Transacciones» para cada cuenta en su pantalla de consentimiento.","fr":"La banque partage le solde mais pas les transactions de : {param}. Reconnectez la banque et activez « Transactions » pour chaque compte sur son écran de consentement.","it":"La banca condivide il saldo ma non le transazioni di: {param}. Ricollega la banca e attiva «Transazioni» per ogni conto nella sua schermata di consenso.","pl":"Bank udostępnia saldo, ale nie transakcje: {param}. Połącz bank ponownie i włącz „Transakcje” dla każdego konta na ekranie zgody.","ro":"Banca partajează soldul, dar nu și tranzacțiile pentru: {param}. Reconectează banca și activează „Tranzacții” pentru fiecare cont pe ecranul de consimțământ."},"error:eb_history_incomplete":{"en":"The bank didn't send the full list of transactions for: {param}. What it sent is here; the next sync reads the whole list again.","bg":"Банката не изпрати пълния списък с транзакции за: {param}. Изпратеното е тук; следващата синхронизация ще прочете целия списък отново.","de":"Die Bank hat nicht alle Transaktionen gesendet für: {param}. Was sie gesendet hat, ist hier; die nächste Synchronisierung liest die ganze Liste noch einmal.","es":"El banco no envió la lista completa de transacciones de: {param}. Lo que envió está aquí; la próxima sincronización leerá de nuevo toda la lista.","fr":"La banque n’a pas envoyé la liste complète des transactions de : {param}. Ce qu’elle a envoyé est ici ; la prochaine synchronisation relira toute la liste.","it":"La banca non ha inviato l’elenco completo delle transazioni di: {param}. Quello che ha inviato è qui; la prossima sincronizzazione rileggerà tutto l’elenco.","pl":"Bank nie przysłał pełnej listy transakcji dla: {param}. To, co przysłał, jest tutaj; następna synchronizacja odczyta całą listę ponownie.","ro":"Banca nu a trimis lista completă de tranzacții pentru: {param}. Ce a trimis este aici; următoarea sincronizare va citi din nou toată lista."},"error:eb_no_accounts":{"en":"No accounts to read: every account of this bank is hidden. Show them again here (Show), or reconnect the bank.","bg":"Няма сметки за четене: всички сметки на тази банка са скрити. Покажете ги отново тук (Покажи) или свържете банката отново.","de":"Keine Konten zum Abrufen: alle Konten dieser Bank sind ausgeblendet. Blenden Sie sie hier wieder ein (Einblenden) oder verbinden Sie die Bank neu.","es":"No hay cuentas que leer: todas las cuentas de este banco están ocultas. Muéstralas de nuevo aquí (Mostrar) o vuelve a conectar el banco.","fr":"Aucun compte à lire : tous les comptes de cette banque sont masqués. Affichez-les à nouveau ici (Afficher) ou reconnectez la banque.","it":"Nessun conto da leggere: tutti i conti di questa banca sono nascosti. Mostrali di nuovo qui (Mostra) o ricollega la banca.","pl":"Brak kont do odczytu: wszystkie konta tego banku są ukryte. Pokaż je ponownie tutaj (Pokaż) lub połącz bank ponownie.","ro":"Niciun cont de citit: toate conturile acestei bănci sunt ascunse. Afișează-le din nou aici (Afișează) sau reconectează banca."},"error:ibkr_refused":{"en":"IBKR Flex: the request was refused","bg":"IBKR Flex: заявката е отказана","de":"IBKR Flex: Die Anfrage wurde abgelehnt","es":"IBKR Flex: se rechazó la solicitud","fr":"IBKR Flex : la requête a été refusée","it":"IBKR Flex: la richiesta è stata rifiutata","pl":"IBKR Flex: żądanie zostało odrzucone","ro":"IBKR Flex: cererea a fost refuzată"},"error:ibkr_timeout":{"en":"IBKR Flex: the report wasn't ready in time, try again","bg":"IBKR Flex: отчетът не се генерира навреме, опитайте пак","de":"IBKR Flex: Der Bericht war nicht rechtzeitig fertig, versuch es noch einmal","es":"IBKR Flex: el informe no estuvo listo a tiempo, inténtalo de nuevo","fr":"IBKR Flex : le rapport n’était pas prêt à temps, réessayez","it":"IBKR Flex: il report non era pronto in tempo, riprova","pl":"IBKR Flex: raport nie był gotowy na czas, spróbuj ponownie","ro":"IBKR Flex: raportul nu a fost gata la timp, încearcă din nou"},"error:bank_access_expired":{"en":"Access to the bank has expired","bg":"Достъпът до банката е изтекъл","de":"Der Zugriff auf die Bank ist abgelaufen","es":"El acceso al banco ha caducado","fr":"L’accès à la banque a expiré","it":"L’accesso alla banca è scaduto","pl":"Dostęp do banku wygasł","ro":"Accesul la bancă a expirat"},"error:t212_rate_limited":{"en":"Trading 212: too many requests, try again in a minute","bg":"Trading 212: твърде много заявки, опитайте след минута","de":"Trading 212: zu viele Anfragen, versuch es in einer Minute erneut","es":"Trading 212: demasiadas solicitudes, inténtalo dentro de un minuto","fr":"Trading 212 : trop de requêtes, réessayez dans une minute","it":"Trading 212: troppe richieste, riprova tra un minuto","pl":"Trading 212: zbyt wiele żądań, spróbuj za minutę","ro":"Trading 212: prea multe cereri, încearcă peste un minut"},"error:invalid_session":{"en":"Invalid session","bg":"Невалидна сесия","de":"Ungültige Sitzung","es":"Sesión no válida","fr":"Session non valide","it":"Sessione non valida","pl":"Nieprawidłowa sesja","ro":"Sesiune nevalidă"},"error:bank_app_missing":{"en":"Set up your Enable Banking application first (Connections).","bg":"Първо настройте приложението си в Enable Banking (Връзки).","de":"Richte zuerst deine Enable-Banking-Anwendung ein (Verbindungen).","es":"Configura primero tu aplicación de Enable Banking (Conexiones).","fr":"Configurez d’abord votre application Enable Banking (Connexions).","it":"Configura prima la tua applicazione Enable Banking (Connessioni).","pl":"Najpierw skonfiguruj aplikację Enable Banking (Połączenia).","ro":"Configurează mai întâi aplicația Enable Banking (Conexiuni)."},"error:invalid_app_id":{"en":"That doesn’t look like an Enable Banking application ID.","bg":"Това не прилича на ID на приложение в Enable Banking.","de":"Das sieht nicht nach einer Enable-Banking-Anwendungs-ID aus.","es":"Eso no parece un ID de aplicación de Enable Banking.","fr":"Cela ne ressemble pas à un ID d’application Enable Banking.","it":"Non sembra un ID di applicazione Enable Banking.","pl":"To nie wygląda na ID aplikacji Enable Banking.","ro":"Nu pare un ID de aplicație Enable Banking."},"error:invalid_private_key":{"en":"The private key couldn’t be read. Choose the .pem file Enable Banking downloaded.","bg":"Частният ключ не можа да се прочете. Изберете .pem файла от Enable Banking.","de":"Der private Schlüssel ist nicht lesbar. Wähle die .pem-Datei von Enable Banking.","es":"No se pudo leer la clave privada. Elige el archivo .pem que descargó Enable Banking.","fr":"La clé privée est illisible. Choisissez le fichier .pem téléchargé depuis Enable Banking.","it":"Impossibile leggere la chiave privata. Scegli il file .pem scaricato da Enable Banking.","pl":"Nie udało się odczytać klucza prywatnego. Wybierz plik .pem z Enable Banking.","ro":"Cheia privată nu a putut fi citită. Alege fișierul .pem descărcat de la Enable Banking."},"error:bank_connect_failed":{"en":"The bank couldn’t be connected. Try again.","bg":"Банката не можа да се свърже. Опитайте отново.","de":"Die Bank konnte nicht verbunden werden. Versuche es erneut.","es":"No se pudo conectar el banco. Inténtalo de nuevo.","fr":"La banque n’a pas pu être connectée. Réessayez.","it":"Impossibile collegare la banca. Riprova.","pl":"Nie udało się połączyć banku. Spróbuj ponownie.","ro":"Banca nu a putut fi conectată. Încearcă din nou."},"error:bank_consent_refused":{"en":"The access wasn’t approved in the bank.","bg":"Достъпът не беше одобрен в банката.","de":"Der Zugriff wurde in der Bank nicht erlaubt.","es":"El acceso no se aprobó en el banco.","fr":"L’accès n’a pas été autorisé dans la banque.","it":"L’accesso non è stato approvato nella banca.","pl":"Dostęp nie został zatwierdzony w banku.","ro":"Accesul nu a fost aprobat în bancă."},"error:sync_running":{"en":"A sync is already running. Wait for it to finish.","bg":"Вече тече синхронизиране. Изчакайте да приключи.","de":"Es läuft schon eine Synchronisierung. Warte, bis sie fertig ist.","es":"Ya hay una sincronización en curso. Espera a que termine.","fr":"Une synchronisation est déjà en cours. Attendez qu’elle se termine.","it":"È già in corso una sincronizzazione. Attendi che finisca.","pl":"Synchronizacja już trwa. Poczekaj, aż się skończy.","ro":"O sincronizare rulează deja. Așteaptă să se termine."},"error:bank_url_invalid":{"en":"That isn't the address the bank sent you to. Copy the whole address, starting with https://127.0.0.1.","bg":"Това не е адресът, към който ви изпрати банката. Копирайте целия адрес, започващ с https://127.0.0.1.","de":"Das ist nicht die Adresse, an die dich die Bank geschickt hat. Kopiere die ganze Adresse, beginnend mit https://127.0.0.1.","es":"Esa no es la dirección a la que te envió el banco. Copia la dirección completa, que empieza por https://127.0.0.1.","fr":"Ce n’est pas l’adresse où la banque vous a envoyé. Copiez l’adresse complète, qui commence par https://127.0.0.1.","it":"Non è l’indirizzo a cui ti ha mandato la banca. Copia l’indirizzo completo, che inizia con https://127.0.0.1.","pl":"To nie jest adres, na który skierował cię bank. Skopiuj cały adres zaczynający się od https://127.0.0.1.","ro":"Nu este adresa la care te-a trimis banca. Copiază adresa completă, care începe cu https://127.0.0.1."},"error:unknown_tool":{"en":"Unknown tool","bg":"Непознат инструмент","de":"Unbekanntes Werkzeug","es":"Herramienta desconocida","fr":"Outil inconnu","it":"Strumento sconosciuto","pl":"Nieznane narzędzie","ro":"Instrument necunoscut"},"error:mcp_writes_off":{"en":"Changes from AI apps are off (Settings → Connect to AI apps).","bg":"Промените от AI приложения са изключени (Настройки → Свързване с AI приложения).","de":"Änderungen durch KI-Apps sind aus (Einstellungen → Mit KI-Apps verbinden).","es":"Los cambios de apps de IA están desactivados (Ajustes → Conectar con apps de IA).","fr":"Les modifications par les apps d’IA sont désactivées (Réglages → Connecter des apps d’IA).","it":"Le modifiche dalle app di IA sono disattivate (Impostazioni → Collega app di IA).","pl":"Zmiany z aplikacji AI są wyłączone (Ustawienia → Połącz z aplikacjami AI).","ro":"Modificările din aplicații AI sunt oprite (Setări → Conectează aplicații AI)."},"error:restore_invalid_file":{"en":"That file isn't a KontoMate backup (.tar.gz).","bg":"Този файл не е копие на KontoMate (.tar.gz).","de":"Diese Datei ist keine KontoMate-Sicherung (.tar.gz).","es":"Ese archivo no es una copia de KontoMate (.tar.gz).","fr":"Ce fichier n’est pas une sauvegarde KontoMate (.tar.gz).","it":"Quel file non è un backup di KontoMate (.tar.gz).","pl":"Ten plik nie jest kopią KontoMate (.tar.gz).","ro":"Fișierul nu este o copie KontoMate (.tar.gz)."},"error:restore_file_missing":{"en":"The backup file is no longer there.","bg":"Файлът с копието вече го няма.","de":"Die Sicherungsdatei ist nicht mehr da.","es":"El archivo de copia ya no está.","fr":"Le fichier de sauvegarde n’est plus là.","it":"Il file di backup non c’è più.","pl":"Pliku kopii już nie ma.","ro":"Fișierul copiei nu mai există."},"error:restore_failed":{"en":"The backup couldn't be opened, so nothing changed: your data is as it was.","bg":"Копието не можа да се отвори, затова нищо не е променено: данните ви са както преди.","de":"Die Sicherung ließ sich nicht öffnen, also hat sich nichts geändert: Deine Daten sind wie vorher.","es":"No se pudo abrir la copia, así que nada cambió: tus datos siguen igual.","fr":"La sauvegarde n’a pas pu être ouverte, rien n’a changé : vos données sont comme avant.","it":"Il backup non si è potuto aprire, quindi nulla è cambiato: i dati sono come prima.","pl":"Nie udało się otworzyć kopii, więc nic się nie zmieniło: dane są jak wcześniej.","ro":"Copia nu a putut fi deschisă, deci nimic nu s-a schimbat: datele sunt ca înainte."},"error:move_same":{"en":"That's where your data already is.","bg":"Данните ви вече са там.","de":"Dort liegen deine Daten schon.","es":"Tus datos ya están ahí.","fr":"Vos données sont déjà là.","it":"I tuoi dati sono già lì.","pl":"Twoje dane już tam są.","ro":"Datele tale sunt deja acolo."},"error:move_inside":{"en":"Choose a folder outside the current data folder.","bg":"Изберете папка извън сегашната папка с данни.","de":"Wähle einen Ordner außerhalb des jetzigen Datenordners.","es":"Elige una carpeta fuera de la carpeta de datos actual.","fr":"Choisissez un dossier hors du dossier de données actuel.","it":"Scegli una cartella fuori dalla cartella dati attuale.","pl":"Wybierz folder poza obecnym folderem danych.","ro":"Alege un folder în afara folderului de date actual."},"error:move_not_empty":{"en":"There's already a KontoMate folder with files there. Choose another place.","bg":"Там вече има папка KontoMate с файлове. Изберете друго място.","de":"Dort gibt es schon einen KontoMate-Ordner mit Dateien. Wähle einen anderen Ort.","es":"Ya hay una carpeta KontoMate con archivos ahí. Elige otro sitio.","fr":"Il y a déjà un dossier KontoMate avec des fichiers. Choisissez un autre emplacement.","it":"C’è già una cartella KontoMate con dei file. Scegli un altro posto.","pl":"Jest tam już folder KontoMate z plikami. Wybierz inne miejsce.","ro":"Există deja acolo un folder KontoMate cu fișiere. Alege alt loc."},"error:move_copy_failed":{"en":"The data couldn't be copied to the new folder (full disk or no permission?), so it stayed where it was.","bg":"Данните не можаха да се копират в новата папка (пълен диск или няма права?), затова останаха на мястото си.","de":"Die Daten ließen sich nicht in den neuen Ordner kopieren (Datenträger voll oder keine Berechtigung?), sie blieben also, wo sie waren.","es":"No se pudieron copiar los datos a la carpeta nueva (¿disco lleno o sin permiso?), así que se quedaron donde estaban.","fr":"Les données n’ont pas pu être copiées dans le nouveau dossier (disque plein ou pas d’autorisation ?), elles sont restées en place.","it":"Non è stato possibile copiare i dati nella nuova cartella (disco pieno o permessi mancanti?), quindi sono rimasti dov’erano.","pl":"Nie udało się skopiować danych do nowego folderu (pełny dysk lub brak uprawnień?), więc zostały na miejscu.","ro":"Datele nu au putut fi copiate în noul folder (disc plin sau fără permisiune?), așa că au rămas pe loc."},"error:move_expired":{"en":"The folder you chose is no longer waiting. Choose it again with Move…","bg":"Избраната папка вече не чака. Изберете я отново с Премести…","de":"Der gewählte Ordner wartet nicht mehr. Wähle ihn mit Verschieben… erneut.","es":"La carpeta elegida ya no está en espera. Elígela de nuevo con Mover…","fr":"Le dossier choisi n’est plus en attente. Choisissez-le à nouveau avec Déplacer…","it":"La cartella scelta non è più in attesa. Sceglila di nuovo con Sposta…","pl":"Wybrany folder już nie czeka. Wybierz go ponownie przez Przenieś…","ro":"Dosarul ales nu mai așteaptă. Alege-l din nou cu Mută…"},"seed:Злато (грам)":{"en":"Gold (gram)","bg":"Злато (грам)","de":"Gold (Gramm)","es":"Oro (gramo)","fr":"Or (gramme)","it":"Oro (grammo)","pl":"Złoto (gram)","ro":"Aur (gram)"},"seed:Сребро (грам)":{"en":"Silver (gram)","bg":"Сребро (грам)","de":"Silber (Gramm)","es":"Plata (gramo)","fr":"Argent (gramme)","it":"Argento (grammo)","pl":"Srebro (gram)","ro":"Argint (gram)"},"error:not_found":{"en":"The entry wasn't found","bg":"Записът не е намерен","de":"Der Eintrag wurde nicht gefunden","es":"No se encontró la entrada","fr":"L’entrée est introuvable","it":"Voce non trovata","pl":"Nie znaleziono wpisu","ro":"Înregistrarea nu a fost găsită"},"error:invalid_amount":{"en":"Enter a valid amount (at most 1 trillion).","bg":"Въведете валидна сума (най-много 1 трилион).","de":"Gib einen gültigen Betrag ein (höchstens 1 Billion).","es":"Introduce un importe válido (como máximo un billón).","fr":"Saisissez un montant valide (au plus 1 000 milliards).","it":"Inserisci un importo valido (al massimo mille miliardi).","pl":"Podaj prawidłową kwotę (najwyżej 1 bilion).","ro":"Introdu o sumă validă (cel mult 1.000 de miliarde)."},"error:negative_amount":{"en":"The amount can't be negative.","bg":"Сумата не може да е отрицателна.","de":"Der Betrag darf nicht negativ sein.","es":"El importe no puede ser negativo.","fr":"Le montant ne peut pas être négatif.","it":"L'importo non può essere negativo.","pl":"Kwota nie może być ujemna.","ro":"Suma nu poate fi negativă."},"error:invalid_quantity":{"en":"Enter a quantity greater than zero (at most 1 trillion).","bg":"Въведете количество над нула (най-много 1 трилион).","de":"Gib eine Menge über null ein (höchstens 1 Billion).","es":"Introduce una cantidad mayor que cero (como máximo un billón).","fr":"Saisissez une quantité supérieure à zéro (au plus 1 000 milliards).","it":"Inserisci una quantità maggiore di zero (al massimo mille miliardi).","pl":"Podaj ilość większą od zera (najwyżej 1 bilion).","ro":"Introdu o cantitate mai mare decât zero (cel mult 1.000 de miliarde)."},"error:invalid_percent":{"en":"Enter a percentage greater than 0 and at most {param}.","bg":"Въведете процент над 0 и най-много {param}.","de":"Gib einen Prozentsatz über 0 und höchstens {param} ein.","es":"Introduce un porcentaje mayor que 0 y como máximo {param}.","fr":"Saisissez un pourcentage supérieur à 0 et au plus égal à {param}.","it":"Inserisci una percentuale maggiore di 0 e al massimo {param}.","pl":"Podaj procent większy od 0 i najwyżej {param}.","ro":"Introdu un procent mai mare decât 0 și cel mult {param}."},"error:invalid_day":{"en":"Enter a day between 1 and 31.","bg":"Въведете ден между 1 и 31.","de":"Gib einen Tag zwischen 1 und 31 ein.","es":"Introduce un día entre 1 y 31.","fr":"Saisissez un jour entre 1 et 31.","it":"Inserisci un giorno tra 1 e 31.","pl":"Podaj dzień od 1 do 31.","ro":"Introdu o zi între 1 și 31."},"error:invalid_odometer":{"en":"Enter the odometer in whole km, below 10 million.","bg":"Въведете километража в цели км, под 10 милиона.","de":"Gib den Kilometerstand in ganzen km ein, unter 10 Millionen.","es":"Introduce el kilometraje en km enteros, menos de 10 millones.","fr":"Saisissez le kilométrage en km entiers, moins de 10 millions.","it":"Inserisci il chilometraggio in km interi, meno di 10 milioni.","pl":"Podaj przebieg w pełnych km, poniżej 10 milionów.","ro":"Introdu kilometrajul în km întregi, sub 10 milioane."},"error:row_invalid":{"en":"Row {param} can't be saved.","bg":"Ред {param} не може да бъде запазен.","de":"Zeile {param} kann nicht gespeichert werden.","es":"La fila {param} no se puede guardar.","fr":"La ligne {param} ne peut pas être enregistrée.","it":"La riga {param} non può essere salvata.","pl":"Nie można zapisać wiersza {param}.","ro":"Rândul {param} nu poate fi salvat."},"error:asset_not_found":{"en":"The asset wasn't found","bg":"Активът не е намерен","de":"Die Anlage wurde nicht gefunden","es":"No se encontró el activo","fr":"L’actif est introuvable","it":"Asset non trovato","pl":"Nie znaleziono aktywa","ro":"Activul nu a fost găsit"},"error:asset_shared":{"en":"This is a shared market asset, so it can't be changed. Add your own asset instead.","bg":"Това е общ пазарен актив и не може да се променя. Добавете свой актив.","de":"Das ist eine gemeinsame Marktanlage und kann nicht geändert werden. Fügen Sie stattdessen eine eigene Anlage hinzu.","es":"Es un activo de mercado compartido y no se puede cambiar. Añade tu propio activo.","fr":"C’est un actif de marché partagé : il ne peut pas être modifié. Ajoutez plutôt votre propre actif.","it":"È un asset di mercato condiviso e non si può modificare. Aggiungi invece un tuo asset.","pl":"To wspólne aktywo rynkowe i nie można go zmienić. Dodaj zamiast tego własne aktywo.","ro":"Este un activ de piață comun și nu poate fi modificat. Adaugă în schimb propriul activ."},"error:no_user":{"en":"Your session isn't linked to a KontoMate account. Sign in again.","bg":"Сесията ви не е свързана с акаунт в KontoMate. Влезте отново.","de":"Ihre Sitzung ist mit keinem KontoMate-Konto verbunden. Melden Sie sich erneut an.","es":"Tu sesión no está vinculada a ninguna cuenta de KontoMate. Vuelve a iniciar sesión.","fr":"Votre session n’est liée à aucun compte KontoMate. Reconnectez-vous.","it":"La sessione non è collegata a un account KontoMate. Accedi di nuovo.","pl":"Twoja sesja nie jest powiązana z kontem KontoMate. Zaloguj się ponownie.","ro":"Sesiunea ta nu este legată de un cont KontoMate. Conectează-te din nou."},"error:db_role_not_isolated":{"en":"The server's database connection is set up wrongly. Contact support.","bg":"Връзката на сървъра с базата данни е настроена грешно. Свържете се с поддръжката.","de":"Die Datenbankverbindung des Servers ist falsch eingerichtet. Wenden Sie sich an den Support.","es":"La conexión del servidor con la base de datos está mal configurada. Contacta con el soporte.","fr":"La connexion du serveur à la base de données est mal configurée. Contactez le support.","it":"La connessione del server al database è configurata in modo errato. Contatta l’assistenza.","pl":"Połączenie serwera z bazą danych jest źle skonfigurowane. Skontaktuj się z pomocą techniczną.","ro":"Conexiunea serverului la baza de date este configurată greșit. Contactează asistența."},"error:field_too_long":{"en":"Field too long: {param}","bg":"Твърде дълго поле: {param}","de":"Feld zu lang: {param}","es":"Campo demasiado largo: {param}","fr":"Champ trop long : {param}","it":"Campo troppo lungo: {param}","pl":"Zbyt długie pole: {param}","ro":"Câmp prea lung: {param}"},"error:account_not_found":{"en":"The account wasn't found","bg":"Сметката не е намерена","de":"Das Konto wurde nicht gefunden","es":"No se encontró la cuenta","fr":"Le compte est introuvable","it":"Conto non trovato","pl":"Nie znaleziono konta","ro":"Contul nu a fost găsit"},"error:no_rows":{"en":"No rows to import","bg":"Няма редове за импорт","de":"Keine Zeilen zum Importieren","es":"No hay filas para importar","fr":"Aucune ligne à importer","it":"Nessuna riga da importare","pl":"Brak wierszy do importu","ro":"Niciun rând de importat"},"error:exchange_rate_limited":{"en":"The platform says there were too many requests. Try again in a few minutes.","bg":"Платформата съобщава за твърде много заявки. Опитайте отново след няколко минути.","de":"Die Plattform meldet zu viele Anfragen. In einigen Minuten erneut versuchen.","es":"La plataforma indica demasiadas solicitudes. Inténtalo en unos minutos.","fr":"La plateforme signale trop de requêtes. Réessayez dans quelques minutes.","it":"La piattaforma segnala troppe richieste. Riprova tra qualche minuto.","pl":"Platforma zgłasza zbyt wiele żądań. Spróbuj ponownie za kilka minut.","ro":"Platforma raportează prea multe cereri. Încearcă din nou peste câteva minute."},"error:choose_category":{"en":"Choose a category first","bg":"Първо изберете категория","de":"Wählen Sie zuerst eine Kategorie","es":"Elige primero una categoría","fr":"Choisissez d’abord une catégorie","it":"Scegli prima una categoria","pl":"Najpierw wybierz kategorię","ro":"Alege mai întâi o categorie"},"error:category_archived":{"en":"This category is archived. Turn it on again under Budget → Manage.","bg":"Тази категория е архивирана. Включете я отново от Бюджет → Управление.","de":"Diese Kategorie ist archiviert. Unter Budget → Verwalten wieder einschalten.","es":"Esta categoría está archivada. Reactívala en Presupuesto → Gestionar.","fr":"Cette catégorie est archivée. Réactivez-la dans Budget → Gérer.","it":"Questa categoria è archiviata. Riattivala da Budget → Gestisci.","pl":"Ta kategoria jest zarchiwizowana. Włącz ją w Budżet → Zarządzaj.","ro":"Categoria este arhivată. Reactiveaz-o din Buget → Gestionează."},"error:invalid_property_cost_kind":{"en":"Unknown property cost kind","bg":"Непознат вид разход за имот","de":"Unbekannte Kostenart für die Immobilie","es":"Tipo de gasto del inmueble desconocido","fr":"Type de dépense inconnu","it":"Tipo di spesa sconosciuto","pl":"Nieznany rodzaj kosztu","ro":"Tip de cheltuială necunoscut"},"error:invalid_property_usage":{"en":"Unknown property use","bg":"Непознато предназначение на имота","de":"Unbekannte Nutzung","es":"Uso del inmueble desconocido","fr":"Usage inconnu","it":"Uso sconosciuto","pl":"Nieznane przeznaczenie","ro":"Utilizare necunoscută"},"error:invalid_car_cost_kind":{"en":"Unknown car cost kind","bg":"Непознат вид разход за автомобил","de":"Unbekannte Kostenart fürs Auto","es":"Tipo de gasto del coche desconocido","fr":"Type de dépense inconnu","it":"Tipo di spesa sconosciuto","pl":"Nieznany rodzaj kosztu","ro":"Tip de cheltuială necunoscut"},"error:invalid_date":{"en":"Invalid date","bg":"Невалидна дата","de":"Ungültiges Datum","es":"Fecha no válida","fr":"Date invalide","it":"Data non valida","pl":"Nieprawidłowa data","ro":"Dată invalidă"},"error:file_already_imported":{"en":"Already imported: {param}","bg":"Вече е импортиран: {param}","de":"Bereits importiert: {param}","es":"Ya importado: {param}","fr":"Déjà importé : {param}","it":"Già importato: {param}","pl":"Już zaimportowany: {param}","ro":"Deja importat: {param}"},"error:invalid_file_hash":{"en":"Invalid file fingerprint","bg":"Невалиден отпечатък на файла","de":"Ungültiger Datei-Fingerabdruck","es":"Huella del archivo no válida","fr":"Empreinte de fichier invalide","it":"Impronta del file non valida","pl":"Nieprawidłowy odcisk pliku","ro":"Amprentă de fișier invalidă"},"error:amount_or_quantity":{"en":"Enter an amount or a quantity","bg":"Въведете сума или количество","de":"Geben Sie einen Betrag oder eine Menge ein","es":"Introduce un importe o una cantidad","fr":"Saisissez un montant ou une quantité","it":"Inserisci un importo o una quantità","pl":"Podaj kwotę lub ilość","ro":"Introdu o sumă sau o cantitate"},"error:quantity_needs_asset":{"en":"A fixed quantity needs an asset","bg":"Фиксираното количество изисква актив","de":"Eine feste Menge braucht eine Anlage","es":"Una cantidad fija necesita un activo","fr":"Une quantité fixe nécessite un actif","it":"Una quantità fissa richiede un asset","pl":"Stała ilość wymaga aktywa","ro":"O cantitate fixă necesită un activ"},"error:positive_number":{"en":"The value must be greater than zero","bg":"Стойността трябва да е по-голяма от нула","de":"Der Wert muss größer als null sein","es":"El valor debe ser mayor que cero","fr":"La valeur doit être supérieure à zéro","it":"Il valore deve essere maggiore di zero","pl":"Wartość musi być większa od zera","ro":"Valoarea trebuie să fie mai mare decât zero"},"error:amount_unknown":{"en":"Enter the amount paid: there is no price for this asset yet","bg":"Въведете платената сума: още няма цена за този актив","de":"Geben Sie den bezahlten Betrag ein: für diese Anlage gibt es noch keinen Preis","es":"Introduce el importe pagado: aún no hay precio para este activo","fr":"Saisissez le montant payé : cet actif n’a pas encore de prix","it":"Inserisci l’importo pagato: questo asset non ha ancora un prezzo","pl":"Podaj zapłaconą kwotę: brak jeszcze ceny tego aktywa","ro":"Introdu suma plătită: activul nu are încă un preț"},"error:purchase_row_invalid":{"en":"Row {param}: check the date, symbol, quantity and total","bg":"Ред {param}: проверете датата, символа, количеството и сумата","de":"Zeile {param}: Datum, Symbol, Menge und Betrag prüfen","es":"Fila {param}: revisa la fecha, el símbolo, la cantidad y el total","fr":"Ligne {param} : vérifiez la date, le symbole, la quantité et le total","it":"Riga {param}: controlla data, simbolo, quantità e totale","pl":"Wiersz {param}: sprawdź datę, symbol, ilość i kwotę","ro":"Rândul {param}: verifică data, simbolul, cantitatea și totalul"},"error:manual_account_missing":{"en":"The manual assets account is missing","bg":"Липсва ръчната сметка за активи","de":"Das manuelle Anlagekonto fehlt","es":"Falta la cuenta manual de activos","fr":"Le compte d’actifs manuel est manquant","it":"Manca il conto manuale degli asset","pl":"Brak ręcznego konta aktywów","ro":"Lipsește contul manual de active"},"error:unknown_method":{"en":"Unknown method: {param}","bg":"Непознат метод: {param}","de":"Unbekannte Methode: {param}","es":"Método desconocido: {param}","fr":"Méthode inconnue : {param}","it":"Metodo sconosciuto: {param}","pl":"Nieznana metoda: {param}","ro":"Metodă necunoscută: {param}"},"error:invalid_method":{"en":"Invalid method","bg":"Невалиден метод","de":"Ungültige Methode","es":"Método no válido","fr":"Méthode non valide","it":"Metodo non valido","pl":"Nieprawidłowa metoda","ro":"Metodă nevalidă"},"error:missing_field":{"en":"Missing field: {param}","bg":"Липсва поле: {param}","de":"Fehlendes Feld: {param}","es":"Falta un campo: {param}","fr":"Champ manquant : {param}","it":"Campo mancante: {param}","pl":"Brakuje pola: {param}","ro":"Lipsește câmpul: {param}"},"error:pattern_too_short":{"en":"The pattern must be at least 3 characters","bg":"Шаблонът трябва да е поне 3 символа","de":"Das Muster muss mindestens 3 Zeichen haben","es":"El patrón debe tener al menos 3 caracteres","fr":"Le motif doit comporter au moins 3 caractères","it":"Il modello deve avere almeno 3 caratteri","pl":"Wzorzec musi mieć co najmniej 3 znaki","ro":"Modelul trebuie să aibă cel puțin 3 caractere"},"error:goal_not_found":{"en":"The goal wasn't found","bg":"Целта не е намерена","de":"Das Ziel wurde nicht gefunden","es":"No se encontró el objetivo","fr":"L’objectif est introuvable","it":"Obiettivo non trovato","pl":"Nie znaleziono celu","ro":"Obiectivul nu a fost găsit"},"error:transaction_not_found":{"en":"The transaction wasn't found","bg":"Транзакцията не е намерена","de":"Der Umsatz wurde nicht gefunden","es":"No se encontró el movimiento","fr":"L’opération est introuvable","it":"Movimento non trovato","pl":"Nie znaleziono transakcji","ro":"Tranzacția nu a fost găsită"},"error:manual_accounts_only":{"en":"Only manual accounts can be edited","bg":"Само ръчни сметки могат да се редактират","de":"Nur manuelle Konten können bearbeitet werden","es":"Solo se pueden editar cuentas manuales","fr":"Seuls les comptes manuels peuvent être modifiés","it":"Si possono modificare solo i conti manuali","pl":"Można edytować tylko konta ręczne","ro":"Doar conturile manuale pot fi editate"},"error:manual_tx_manual_accounts":{"en":"Manual transactions only go into manual accounts","bg":"Ръчни транзакции само в ръчни сметки","de":"Manuelle Umsätze gehören nur in manuelle Konten","es":"Los movimientos manuales solo van en cuentas manuales","fr":"Les opérations manuelles vont uniquement dans des comptes manuels","it":"I movimenti manuali vanno solo nei conti manuali","pl":"Transakcje ręczne trafiają tylko na konta ręczne","ro":"Tranzacțiile manuale merg doar în conturi manuale"},"error:confirm_delete":{"en":"Confirm with the confirmation word","bg":"Потвърдете с думата ИЗТРИЙ","de":"Bestätige mit dem Bestätigungswort","es":"Confirma con la palabra de confirmación","fr":"Confirmez avec le mot de confirmation","it":"Conferma con la parola di conferma","pl":"Potwierdź słowem potwierdzającym","ro":"Confirmă cu cuvântul de confirmare"},"error:report_not_found":{"en":"The report wasn't found","bg":"Отчетът не е намерен","de":"Der Bericht wurde nicht gefunden","es":"No se encontró el informe","fr":"Le rapport est introuvable","it":"Report non trovato","pl":"Nie znaleziono raportu","ro":"Raportul nu a fost găsit"},"error:unknown_setting":{"en":"Unknown setting","bg":"Непозната настройка","de":"Unbekannte Einstellung","es":"Ajuste desconocido","fr":"Paramètre inconnu","it":"Impostazione sconosciuta","pl":"Nieznane ustawienie","ro":"Setare necunoscută"},"error:invalid_setting":{"en":"This value isn't allowed for {param}","bg":"Тази стойност не е позволена за {param}","de":"Dieser Wert ist für {param} nicht erlaubt","es":"Este valor no está permitido para {param}","fr":"Cette valeur n’est pas autorisée pour {param}","it":"Questo valore non è consentito per {param}","pl":"Ta wartość jest niedozwolona dla {param}","ro":"Această valoare nu este permisă pentru {param}"},"error:invalid_cooldown":{"en":"The time between two alerts must be 1 to 720 hours","bg":"Времето между две аларми трябва да е от 1 до 720 часа","de":"Die Zeit zwischen zwei Alarmen muss 1 bis 720 Stunden betragen","es":"El tiempo entre dos alertas debe ser de 1 a 720 horas","fr":"Le délai entre deux alertes doit être de 1 à 720 heures","it":"Il tempo tra due avvisi deve essere da 1 a 720 ore","pl":"Czas między dwoma alertami musi wynosić od 1 do 720 godzin","ro":"Timpul dintre două alerte trebuie să fie între 1 și 720 de ore"},"error:invalid_input":{"en":"Some of the entered values aren't valid. Check them and try again.","bg":"Някои от въведените стойности не са валидни. Проверете ги и опитайте отново.","de":"Einige eingegebene Werte sind ungültig. Prüfe sie und versuche es erneut.","es":"Algunos de los valores introducidos no son válidos. Revísalos e inténtalo de nuevo.","fr":"Certaines valeurs saisies ne sont pas valides. Vérifiez-les et réessayez.","it":"Alcuni dei valori inseriti non sono validi. Controllali e riprova.","pl":"Niektóre wprowadzone wartości są nieprawidłowe. Sprawdź je i spróbuj ponownie.","ro":"Unele dintre valorile introduse nu sunt valide. Verifică-le și încearcă din nou."},"error:quota_reached":{"en":"You've reached the limit for this for now. Try again later: limits reset every hour or day.","bg":"Достигнахте лимита за това засега. Опитайте по-късно – лимитите се нулират всеки час или ден.","de":"Du hast das Limit dafür vorerst erreicht. Versuche es später erneut: Die Limits werden stündlich oder täglich zurückgesetzt.","es":"Has alcanzado el límite por ahora. Inténtalo más tarde: los límites se reinician cada hora o cada día.","fr":"Vous avez atteint la limite pour le moment. Réessayez plus tard : les limites sont remises à zéro chaque heure ou chaque jour.","it":"Hai raggiunto il limite per ora. Riprova più tardi: i limiti si azzerano ogni ora o ogni giorno.","pl":"Osiągnięto na razie limit. Spróbuj później: limity resetują się co godzinę lub co dzień.","ro":"Ai atins limita deocamdată. Încearcă mai târziu: limitele se resetează în fiecare oră sau zi."},"error:demo_loaded":{"en":"The demo data is already loaded.","bg":"Демо данните вече са заредени.","de":"Die Demodaten sind bereits geladen.","es":"Los datos de demostración ya están cargados.","fr":"Les données de démo sont déjà chargées.","it":"I dati demo sono già caricati.","pl":"Dane demo są już wczytane.","ro":"Datele demo sunt deja încărcate."},"error:demo_not_empty":{"en":"Demo data can only be added to an empty account.","bg":"Демо данни може да се добавят само в празен акаунт.","de":"Demodaten lassen sich nur in ein leeres Konto laden.","es":"Los datos de demostración solo se pueden añadir a una cuenta vacía.","fr":"Les données de démo ne peuvent être ajoutées qu'à un compte vide.","it":"I dati demo si possono aggiungere solo a un account vuoto.","pl":"Dane demo można dodać tylko do pustego konta.","ro":"Datele demo pot fi adăugate doar într-un cont gol."},"error:demo_not_loaded":{"en":"There is no demo data to remove.","bg":"Няма демо данни за премахване.","de":"Es gibt keine Demodaten zum Entfernen.","es":"No hay datos de demostración que eliminar.","fr":"Il n'y a pas de données de démo à supprimer.","it":"Non ci sono dati demo da rimuovere.","pl":"Nie ma danych demo do usunięcia.","ro":"Nu există date demo de șters."},"error:invalid_year":{"en":"Enter a valid year between 1900 and next year.","bg":"Въведете валидна година между 1900 и следващата година.","de":"Gib ein gültiges Jahr zwischen 1900 und dem nächsten Jahr ein.","es":"Introduce un año válido entre 1900 y el año que viene.","fr":"Saisissez une année valide entre 1900 et l'année prochaine.","it":"Inserisci un anno valido tra il 1900 e l'anno prossimo.","pl":"Podaj prawidłowy rok od 1900 do przyszłego roku.","ro":"Introdu un an valid între 1900 și anul viitor."},"error:too_many_rules":{"en":"You have the maximum of 300 category rules. Delete some you don't need first.","bg":"Имате максималните 300 правила за категории. Първо изтрийте някои, които не ви трябват.","de":"Du hast das Maximum von 300 Kategorieregeln. Lösche zuerst einige, die du nicht brauchst.","es":"Tienes el máximo de 300 reglas de categoría. Borra primero algunas que no necesites.","fr":"Vous avez le maximum de 300 règles de catégorie. Supprimez d’abord celles dont vous n’avez pas besoin.","it":"Hai il massimo di 300 regole di categoria. Elimina prima quelle che non ti servono.","pl":"Masz maksymalnie 300 reguł kategorii. Najpierw usuń te, których nie potrzebujesz.","ro":"Ai numărul maxim de 300 de reguli de categorii. Șterge mai întâi câteva de care nu ai nevoie."},"error:too_many_pending":{"en":"There are already 20 changes waiting for your OK in the assistant. Confirm or dismiss some first.","bg":"В асистента вече има 20 промени, които чакат потвърждение. Първо потвърдете или откажете някои.","de":"Im Assistenten warten schon 20 Änderungen auf dein OK. Bestätige oder verwirf zuerst einige.","es":"Ya hay 20 cambios esperando tu confirmación en el asistente. Confirma o descarta algunos primero.","fr":"20 modifications attendent déjà votre accord dans l’assistant. Confirmez-en ou ignorez-en d’abord quelques-unes.","it":"Nell’assistente ci sono già 20 modifiche in attesa di conferma. Confermane o ignorane prima alcune.","pl":"W asystencie już 20 zmian czeka na potwierdzenie. Najpierw potwierdź lub odrzuć kilka.","ro":"În asistent așteaptă deja 20 de modificări confirmarea ta. Confirmă sau renunță mai întâi la câteva."},"error:too_many_facts":{"en":"The assistant already remembers 50 facts. Delete some under Settings first.","bg":"Асистентът вече помни 50 факта. Първо изтрийте някои в Настройки.","de":"Der Assistent merkt sich schon 50 Fakten. Lösche zuerst einige in den Einstellungen.","es":"El asistente ya recuerda 50 datos. Borra algunos en Ajustes primero.","fr":"L’assistant retient déjà 50 faits. Supprimez-en d’abord quelques-uns dans les Paramètres.","it":"L’assistente ricorda già 50 fatti. Eliminane prima alcuni nelle Impostazioni.","pl":"Asystent pamięta już 50 faktów. Najpierw usuń kilka w Ustawieniach.","ro":"Asistentul reține deja 50 de fapte. Șterge mai întâi câteva în Setări."},"error:invalid_price_id":{"en":"This price ID doesn't look right. Use the ID from the price source (for CoinGecko, e.g. bitcoin).","bg":"Този ценови идентификатор не изглежда правилен. Използвайте идентификатора от източника на цени (за CoinGecko, напр. bitcoin).","de":"Diese Preis-ID sieht nicht richtig aus. Verwende die ID der Preisquelle (bei CoinGecko z. B. bitcoin).","es":"Este ID de precio no parece correcto. Usa el ID de la fuente de precios (en CoinGecko, p. ej. bitcoin).","fr":"Cet identifiant de prix ne semble pas correct. Utilisez l’identifiant de la source de prix (pour CoinGecko, p. ex. bitcoin).","it":"Questo ID prezzo non sembra corretto. Usa l’ID della fonte dei prezzi (per CoinGecko, ad es. bitcoin).","pl":"Ten identyfikator ceny wygląda na niepoprawny. Użyj identyfikatora ze źródła cen (w CoinGecko np. bitcoin).","ro":"Acest ID de preț nu pare corect. Folosește ID-ul din sursa de prețuri (pentru CoinGecko, de ex. bitcoin)."},"error:invalid_number":{"en":"Invalid number: {param}","bg":"Невалидно число: {param}","de":"Ungültige Zahl: {param}","es":"Número no válido: {param}","fr":"Nombre non valide : {param}","it":"Numero non valido: {param}","pl":"Nieprawidłowa liczba: {param}","ro":"Număr nevalid: {param}"},"error:invalid_frequency":{"en":"Invalid frequency","bg":"Невалидна честота","de":"Ungültige Häufigkeit","es":"Frecuencia no válida","fr":"Fréquence non valide","it":"Frequenza non valida","pl":"Nieprawidłowa częstotliwość","ro":"Frecvență nevalidă"},"error:invalid_currency":{"en":"Invalid currency: {param}","bg":"Невалидна валута: {param}","de":"Ungültige Währung: {param}","es":"Divisa no válida: {param}","fr":"Devise non valide : {param}","it":"Valuta non valida: {param}","pl":"Nieprawidłowa waluta: {param}","ro":"Monedă nevalidă: {param}"},"error:invalid_status":{"en":"Invalid status","bg":"Невалиден статус","de":"Ungültiger Status","es":"Estado no válido","fr":"Statut non valide","it":"Stato non valido","pl":"Nieprawidłowy status","ro":"Stare nevalidă"},"error:invalid_metric":{"en":"Invalid measure","bg":"Невалиден показател","de":"Ungültige Kennzahl","es":"Indicador no válido","fr":"Indicateur non valide","it":"Indicatore non valido","pl":"Nieprawidłowy wskaźnik","ro":"Indicator nevalid"},"error:invalid_month":{"en":"Invalid month (YYYY-MM)","bg":"Невалиден месец (YYYY-MM)","de":"Ungültiger Monat (JJJJ-MM)","es":"Mes no válido (AAAA-MM)","fr":"Mois non valide (AAAA-MM)","it":"Mese non valido (AAAA-MM)","pl":"Nieprawidłowy miesiąc (RRRR-MM)","ro":"Lună nevalidă (AAAA-LL)"},"error:invalid_asset_class":{"en":"Invalid asset class","bg":"Невалиден клас актив","de":"Ungültige Anlageklasse","es":"Clase de activo no válida","fr":"Classe d’actif non valide","it":"Classe di asset non valida","pl":"Nieprawidłowa klasa aktywa","ro":"Clasă de activ nevalidă"},"error:invalid_email":{"en":"Invalid email","bg":"Невалиден имейл","de":"Ungültige E-Mail","es":"Correo no válido","fr":"E-mail non valide","it":"E-mail non valida","pl":"Nieprawidłowy e-mail","ro":"E-mail nevalid"},"error:invalid_price_source":{"en":"Invalid price source","bg":"Невалиден източник на цена","de":"Ungültige Kursquelle","es":"Fuente de precio no válida","fr":"Source de cours non valide","it":"Fonte del prezzo non valida","pl":"Nieprawidłowe źródło ceny","ro":"Sursă de preț nevalidă"},"error:invalid_category_kind":{"en":"Invalid category type","bg":"Невалиден вид категория","de":"Ungültige Kategorieart","es":"Tipo de categoría no válido","fr":"Type de catégorie non valide","it":"Tipo di categoria non valido","pl":"Nieprawidłowy rodzaj kategorii","ro":"Tip de categorie nevalid"},"error:invalid_alert_kind":{"en":"Invalid alert type","bg":"Невалиден вид известие","de":"Ungültige Hinweisart","es":"Tipo de aviso no válido","fr":"Type d’alerte non valide","it":"Tipo di avviso non valido","pl":"Nieprawidłowy rodzaj powiadomienia","ro":"Tip de notificare nevalid"},"error:too_many_rows":{"en":"At most 2000 rows at a time","bg":"Най-много 2000 реда наведнъж","de":"Höchstens 2000 Zeilen auf einmal","es":"Como máximo 2000 filas a la vez","fr":"2000 lignes au maximum à la fois","it":"Al massimo 2000 righe alla volta","pl":"Najwyżej 2000 wierszy naraz","ro":"Cel mult 2000 de rânduri odată"},"error:delete_manual_tx_only":{"en":"Only manual or imported transactions can be deleted","bg":"Може да се трият само ръчни или импортирани транзакции","de":"Nur manuelle oder importierte Umsätze können gelöscht werden","es":"Solo se pueden eliminar movimientos manuales o importados","fr":"Seules les opérations manuelles ou importées peuvent être supprimées","it":"Si possono eliminare solo movimenti manuali o importati","pl":"Można usuwać tylko transakcje ręczne lub zaimportowane","ro":"Se pot șterge doar tranzacțiile manuale sau importate"},"error:delete_manual_assets_only":{"en":"Only manual or imported assets can be deleted","bg":"Може да се трият само ръчни или импортирани активи","de":"Nur manuelle oder importierte Anlagen können gelöscht werden","es":"Solo se pueden eliminar activos manuales o importados","fr":"Seuls les actifs manuels ou importés peuvent être supprimés","it":"Si possono eliminare solo asset manuali o importati","pl":"Można usuwać tylko aktywa ręczne lub zaimportowane","ro":"Se pot șterge doar activele manuale sau importate"},"error:missing_platform":{"en":"The platform name is missing","bg":"Липсва име на платформата","de":"Der Plattformname fehlt","es":"Falta el nombre de la plataforma","fr":"Le nom de la plateforme est manquant","it":"Manca il nome della piattaforma","pl":"Brakuje nazwy platformy","ro":"Lipsește numele platformei"},"error:category_not_found":{"en":"The category wasn't found","bg":"Категорията не е намерена","de":"Die Kategorie wurde nicht gefunden","es":"No se encontró la categoría","fr":"La catégorie est introuvable","it":"Categoria non trovata","pl":"Nie znaleziono kategorii","ro":"Categoria nu a fost găsită"},"error:notification_not_found":{"en":"The notification wasn't found","bg":"Известието не е намерено","de":"Die Benachrichtigung wurde nicht gefunden","es":"No se encontró la notificación","fr":"La notification est introuvable","it":"Notifica non trovata","pl":"Nie znaleziono powiadomienia","ro":"Notificarea nu a fost găsită"},"error:choose_account":{"en":"Choose an account","bg":"Изберете сметка","de":"Wähle ein Konto","es":"Elige una cuenta","fr":"Choisissez un compte","it":"Scegli un conto","pl":"Wybierz konto","ro":"Alege un cont"},"error:day_range":{"en":"The day must be between 1 and 28","bg":"Денят трябва да е между 1 и 28","de":"Der Tag muss zwischen 1 und 28 liegen","es":"El día debe estar entre 1 y 28","fr":"Le jour doit être compris entre 1 et 28","it":"Il giorno deve essere tra 1 e 28","pl":"Dzień musi być między 1 a 28","ro":"Ziua trebuie să fie între 1 și 28"},"error:category_exists":{"en":"A category with this name already exists","bg":"Вече има категория с това име","de":"Es gibt bereits eine Kategorie mit diesem Namen","es":"Ya existe una categoría con este nombre","fr":"Une catégorie porte déjà ce nom","it":"Esiste già una categoria con questo nome","pl":"Kategoria o tej nazwie już istnieje","ro":"Există deja o categorie cu acest nume"},"error:invalid_language":{"en":"Unsupported language","bg":"Неподдържан език","de":"Nicht unterstützte Sprache","es":"Idioma no admitido","fr":"Langue non prise en charge","it":"Lingua non supportata","pl":"Nieobsługiwany język","ro":"Limbă neacceptată"},"error:invalid_action":{"en":"Invalid action","bg":"Невалидно действие","de":"Ungültige Aktion","es":"Acción no válida","fr":"Action non valide","it":"Azione non valida","pl":"Nieprawidłowe działanie","ro":"Acțiune nevalidă"},"error:invalid_country":{"en":"Choose a country.","bg":"Изберете държава.","de":"Wähle ein Land.","es":"Elige un país.","fr":"Choisissez un pays.","it":"Scegli un paese.","pl":"Wybierz kraj.","ro":"Alege o țară."},"error:invalid_state":{"en":"This bank approval is too old or was already used. Start again from KontoMate.","bg":"Това одобрение от банката е старо или вече е използвано. Започнете отново от KontoMate.","de":"Diese Bankfreigabe ist zu alt oder wurde schon benutzt. Starte erneut in KontoMate.","es":"Esta aprobación del banco es antigua o ya se usó. Empieza de nuevo desde KontoMate.","fr":"Cette autorisation bancaire est trop ancienne ou déjà utilisée. Recommencez depuis KontoMate.","it":"Questa approvazione della banca è vecchia o già usata. Ricomincia da KontoMate.","pl":"To zatwierdzenie banku jest za stare lub już użyte. Zacznij od nowa w KontoMate.","ro":"Această aprobare a băncii e prea veche sau a fost deja folosită. Reîncepe din KontoMate."},"error:internal":{"en":"Internal error","bg":"Вътрешна грешка","de":"Interner Fehler","es":"Error interno","fr":"Erreur interne","it":"Errore interno","pl":"Błąd wewnętrzny","ro":"Eroare internă"},"error:invalid_import_kind":{"en":"Invalid import type","bg":"Невалиден вид импорт","de":"Ungültige Importart","es":"Tipo de importación no válido","fr":"Type d’import non valide","it":"Tipo di importazione non valido","pl":"Nieprawidłowy rodzaj importu","ro":"Tip de import nevalid"},"error:import_too_long":{"en":"This statement is too long for one import (at most 10 PDF pages or 300 CSV rows). Download it month by month.","bg":"Извлечението е твърде дълго за един импорт (най-много 10 страници PDF или 300 реда CSV). Изтеглете го месец по месец.","de":"Dieser Auszug ist für einen Import zu lang (höchstens 10 PDF-Seiten oder 300 CSV-Zeilen). Lade ihn Monat für Monat herunter.","es":"Este extracto es demasiado largo para una importación (máximo 10 páginas PDF o 300 filas CSV). Descárgalo mes a mes.","fr":"Ce relevé est trop long pour un import (au plus 10 pages PDF ou 300 lignes CSV). Téléchargez-le mois par mois.","it":"Questo estratto è troppo lungo per un’importazione (al massimo 10 pagine PDF o 300 righe CSV). Scaricalo mese per mese.","pl":"Ten wyciąg jest za długi na jeden import (najwyżej 10 stron PDF lub 300 wierszy CSV). Pobieraj go miesiąc po miesiącu.","ro":"Acest extras este prea lung pentru un import (cel mult 10 pagini PDF sau 300 de rânduri CSV). Descarcă-l lună de lună."},"error:import_file_types":{"en":"PDF, CSV, Excel, XML or a photo only","bg":"Само PDF, CSV, Excel, XML или снимка","de":"Nur PDF, CSV, Excel, XML oder ein Foto","es":"Solo PDF, CSV, Excel, XML o una foto","fr":"PDF, CSV, Excel, XML ou une photo uniquement","it":"Solo PDF, CSV, Excel, XML o una foto","pl":"Tylko PDF, CSV, Excel, XML lub zdjęcie","ro":"Doar PDF, CSV, Excel, XML sau o fotografie"},"error:images_only":{"en":"Photos only (JPEG, PNG, WebP, GIF)","bg":"Позволени са само снимки (JPEG, PNG, WebP, GIF)","de":"Nur Fotos (JPEG, PNG, WebP, GIF)","es":"Solo fotos (JPEG, PNG, WebP, GIF)","fr":"Photos uniquement (JPEG, PNG, WebP, GIF)","it":"Solo foto (JPEG, PNG, WebP, GIF)","pl":"Tylko zdjęcia (JPEG, PNG, WebP, GIF)","ro":"Doar fotografii (JPEG, PNG, WebP, GIF)"},"error:empty_message":{"en":"Empty message","bg":"Празно съобщение","de":"Leere Nachricht","es":"Mensaje vacío","fr":"Message vide","it":"Messaggio vuoto","pl":"Pusta wiadomość","ro":"Mesaj gol"},"error:message_too_long":{"en":"The message is too long","bg":"Съобщението е твърде дълго","de":"Die Nachricht ist zu lang","es":"El mensaje es demasiado largo","fr":"Le message est trop long","it":"Il messaggio è troppo lungo","pl":"Wiadomość jest za długa","ro":"Mesajul este prea lung"},"error:too_many_images":{"en":"At most {param} photos","bg":"Най-много {param} снимки","de":"Höchstens {param} Fotos","es":"Como máximo {param} fotos","fr":"{param} photos au maximum","it":"Al massimo {param} foto","pl":"Najwyżej {param} zdjęcia","ro":"Cel mult {param} fotografii"},"error:assistant_failed":{"en":"The assistant couldn’t answer. Try again in a moment.","bg":"Асистентът не успя да отговори. Опитайте отново след малко.","de":"Der Assistent konnte nicht antworten. Versuch es gleich noch einmal.","es":"El asistente no pudo responder. Inténtalo de nuevo en un momento.","fr":"L’assistant n’a pas pu répondre. Réessayez dans un instant.","it":"L’assistente non è riuscito a rispondere. Riprova tra poco.","pl":"Asystent nie mógł odpowiedzieć. Spróbuj za chwilę.","ro":"Asistentul nu a putut răspunde. Încearcă din nou peste puțin timp."},"error:voice_unrecognized":{"en":"The voice wasn’t recognized. Try again.","bg":"Гласът не беше разпознат. Опитайте отново.","de":"Die Sprache wurde nicht erkannt. Versuch es noch einmal.","es":"No se reconoció la voz. Inténtalo de nuevo.","fr":"La voix n’a pas été reconnue. Réessayez.","it":"La voce non è stata riconosciuta. Riprova.","pl":"Nie rozpoznano głosu. Spróbuj ponownie.","ro":"Vocea nu a fost recunoscută. Încearcă din nou."},"error:import_unreadable":{"en":"The file couldn’t be read. Try a clearer photo, a PDF with text (not scanned) or a CSV.","bg":"Файлът не беше прочетен. Опитайте с по-ясна снимка, PDF с текст (не сканиран) или CSV.","de":"Die Datei konnte nicht gelesen werden. Versuch es mit einem schärferen Foto, einem PDF mit Text (nicht gescannt) oder einer CSV.","es":"No se pudo leer el archivo. Prueba con una foto más nítida, un PDF con texto (no escaneado) o un CSV.","fr":"Le fichier n’a pas pu être lu. Essayez une photo plus nette, un PDF avec du texte (non scanné) ou un CSV.","it":"Impossibile leggere il file. Prova con una foto più nitida, un PDF con testo (non scansionato) o un CSV.","pl":"Nie udało się odczytać pliku. Spróbuj wyraźniejszego zdjęcia, PDF z tekstem (nie skanu) albo CSV.","ro":"Fișierul nu a putut fi citit. Încearcă o fotografie mai clară, un PDF cu text (nu scanat) sau un CSV."},"error:demo_download":{"en":"Not in the online demo. Download KontoMate (free) to use this.","bg":"Не е в онлайн демото. Изтеглете KontoMate (безплатно), за да го ползвате.","de":"Nicht in der Online-Demo. Lade KontoMate (kostenlos), um das zu nutzen.","es":"No está en la demo en línea. Descarga KontoMate (gratis) para usarlo.","fr":"Pas dans la démo en ligne. Téléchargez KontoMate (gratuit) pour l’utiliser.","it":"Non nella demo online. Scarica KontoMate (gratis) per usarlo.","pl":"Niedostępne w demo online. Pobierz KontoMate (za darmo), by z tego korzystać.","ro":"Nu e în demo-ul online. Descarcă KontoMate (gratuit) ca să folosești asta."},"error:import_account_only":{"en":"Choose one of your imported bank or credit card accounts","bg":"Изберете една от вашите импортирани банкови сметки или кредитни карти","de":"Wähle eines deiner importierten Bank- oder Kreditkartenkonten","es":"Elige una de tus cuentas bancarias o tarjetas importadas","fr":"Choisissez l’un de vos comptes bancaires ou cartes importés","it":"Scegli uno dei tuoi conti bancari o carte importati","pl":"Wybierz jedno ze swoich zaimportowanych kont bankowych lub kart","ro":"Alege unul dintre conturile bancare sau cardurile importate"},"error:merge_same_account":{"en":"Choose a different account to merge into","bg":"Изберете друга сметка за обединяване","de":"Wähle ein anderes Konto zum Zusammenführen","es":"Elige otra cuenta con la que unir","fr":"Choisissez un autre compte pour fusionner","it":"Scegli un altro conto a cui unire","pl":"Wybierz inne konto do połączenia","ro":"Alege alt cont cu care să unești"},"error:merge_currency_mismatch":{"en":"Only accounts in the same currency can be merged","bg":"Само сметки в една и съща валута могат да се обединят","de":"Nur Konten in derselben Währung lassen sich zusammenführen","es":"Solo se pueden unir cuentas en la misma moneda","fr":"Seuls les comptes dans la même devise peuvent être fusionnés","it":"Si possono unire solo conti nella stessa valuta","pl":"Połączyć można tylko konta w tej samej walucie","ro":"Doar conturile în aceeași monedă pot fi unite"},"error:invalid_iban":{"en":"Not a valid IBAN","bg":"Невалиден IBAN","de":"Keine gültige IBAN","es":"IBAN no válido","fr":"IBAN non valide","it":"IBAN non valido","pl":"Nieprawidłowy IBAN","ro":"IBAN nevalid"},"error:invalid_account_kind":{"en":"Not a valid account type","bg":"Невалиден вид сметка","de":"Ungültige Kontoart","es":"Tipo de cuenta no válido","fr":"Type de compte non valide","it":"Tipo di conto non valido","pl":"Nieprawidłowy rodzaj konta","ro":"Tip de cont nevalid"},"error:invalid_period":{"en":"Not a valid period","bg":"Невалиден период","de":"Ungültiger Zeitraum","es":"Periodo no válido","fr":"Période non valide","it":"Periodo non valido","pl":"Nieprawidłowy okres","ro":"Perioadă nevalidă"},"error:not_a_transfer":{"en":"These two can't be a transfer: they need opposite, matching amounts in two different accounts, at most 30 days apart","bg":"Тези две не могат да са превод: нужни са противоположни еднакви суми в две различни сметки, най-много 30 дни една от друга","de":"Diese beiden können keine Überweisung sein: Es braucht gleiche, gegenläufige Beträge auf zwei verschiedenen Konten, höchstens 30 Tage auseinander","es":"Estos dos no pueden ser una transferencia: hacen falta importes iguales y opuestos en dos cuentas distintas, con 30 días de diferencia como máximo","fr":"Ces deux opérations ne peuvent pas être un virement : il faut des montants égaux et opposés sur deux comptes différents, à 30 jours d’écart au plus","it":"Questi due non possono essere un trasferimento: servono importi uguali e opposti su due conti diversi, a non più di 30 giorni di distanza","pl":"Te dwie operacje nie mogą być przelewem: potrzebne są przeciwne, równe kwoty na dwóch różnych kontach, najwyżej 30 dni od siebie","ro":"Acestea două nu pot fi un transfer: e nevoie de sume egale și opuse în două conturi diferite, la cel mult 30 de zile distanță"},"error:transfer_already_linked":{"en":"One of them is already linked to another transfer","bg":"Едното вече е свързано с друг превод","de":"Eine davon ist schon mit einer anderen Überweisung verknüpft","es":"Una de ellas ya está vinculada a otra transferencia","fr":"L’une d’elles est déjà reliée à un autre virement","it":"Uno dei due è già collegato a un altro trasferimento","pl":"Jedna z nich jest już połączona z innym przelewem","ro":"Una dintre ele e deja legată de alt transfer"},"error:transfer_not_linked":{"en":"This transaction isn't linked as a transfer","bg":"Тази транзакция не е свързана като превод","de":"Diese Buchung ist nicht als Überweisung verknüpft","es":"Este movimiento no está vinculado como transferencia","fr":"Cette opération n’est pas reliée comme virement","it":"Questo movimento non è collegato come trasferimento","pl":"Ta transakcja nie jest połączona jako przelew","ro":"Această tranzacție nu e legată ca transfer"},"error:no_transfer_category":{"en":"There is no transfer category to use","bg":"Няма категория за преводи","de":"Es gibt keine Kategorie für Überweisungen","es":"No hay ninguna categoría de transferencias","fr":"Aucune catégorie de virements","it":"Non c’è nessuna categoria per i trasferimenti","pl":"Brak kategorii przelewów","ro":"Nu există o categorie pentru transferuri"},"error:ai_not_configured":{"en":"Add an AI key in Settings → AI to use this.","bg":"Добавете AI ключ в Настройки → AI, за да ползвате това.","de":"Füge unter Einstellungen → KI einen Schlüssel hinzu, um das zu nutzen.","es":"Añade una clave en Ajustes → IA para usar esto.","fr":"Ajoutez une clé dans Réglages → IA pour utiliser ceci.","it":"Aggiungi una chiave in Impostazioni → IA per usarlo.","pl":"Dodaj klucz w Ustawienia → AI, aby z tego korzystać.","ro":"Adaugă o cheie în Setări → AI pentru a folosi asta."},"error:ai_key_invalid":{"en":"The AI service refused the key. Check it in Settings → AI.","bg":"AI услугата отказа ключа. Проверете го в Настройки → AI.","de":"Der KI-Dienst hat den Schlüssel abgelehnt. Prüfe ihn unter Einstellungen → KI.","es":"El servicio de IA rechazó la clave. Revísala en Ajustes → IA.","fr":"Le service d’IA a refusé la clé. Vérifiez-la dans Réglages → IA.","it":"Il servizio di IA ha rifiutato la chiave. Controllala in Impostazioni → IA.","pl":"Usługa AI odrzuciła klucz. Sprawdź go w Ustawienia → AI.","ro":"Serviciul AI a refuzat cheia. Verific-o în Setări → AI."},"error:ai_no_credit":{"en":"Your AI account is out of credit. Top it up with the AI service.","bg":"Кредитът в AI акаунта ви свърши. Заредете го при AI услугата.","de":"Dein KI-Konto hat kein Guthaben mehr. Lade es beim KI-Dienst auf.","es":"Tu cuenta de IA no tiene saldo. Recárgala en el servicio de IA.","fr":"Votre compte d’IA n’a plus de crédit. Rechargez-le auprès du service.","it":"Il tuo account IA ha finito il credito. Ricaricalo presso il servizio.","pl":"Na koncie AI skończyły się środki. Doładuj je w usłudze AI.","ro":"Contul AI a rămas fără credit. Reîncarcă-l la serviciul AI."},"error:ai_rate_limited":{"en":"The AI service is busy. Try again in a minute.","bg":"AI услугата е натоварена. Опитайте след минута.","de":"Der KI-Dienst ist ausgelastet. Versuche es in einer Minute erneut.","es":"El servicio de IA está ocupado. Inténtalo en un minuto.","fr":"Le service d’IA est saturé. Réessayez dans une minute.","it":"Il servizio di IA è occupato. Riprova tra un minuto.","pl":"Usługa AI jest zajęta. Spróbuj za minutę.","ro":"Serviciul AI e ocupat. Încearcă peste un minut."},"error:ai_model_unknown":{"en":"The AI service doesn’t know this model. Check the model name in Settings → AI.","bg":"AI услугата не познава този модел. Проверете името в Настройки → AI.","de":"Der KI-Dienst kennt dieses Modell nicht. Prüfe den Namen unter Einstellungen → KI.","es":"El servicio de IA no conoce este modelo. Revisa el nombre en Ajustes → IA.","fr":"Le service d’IA ne connaît pas ce modèle. Vérifiez le nom dans Réglages → IA.","it":"Il servizio di IA non conosce questo modello. Controlla il nome in Impostazioni → IA.","pl":"Usługa AI nie zna tego modelu. Sprawdź nazwę w Ustawienia → AI.","ro":"Serviciul AI nu cunoaște acest model. Verifică numele în Setări → AI."},"error:ai_unreachable":{"en":"Can’t reach the AI service. Check your internet connection or the server address.","bg":"Няма връзка с AI услугата. Проверете интернета или адреса на сървъра.","de":"Der KI-Dienst ist nicht erreichbar. Prüfe die Internetverbindung oder die Serveradresse.","es":"No se puede conectar con el servicio de IA. Revisa la conexión o la dirección del servidor.","fr":"Impossible de joindre le service d’IA. Vérifiez la connexion ou l’adresse du serveur.","it":"Impossibile raggiungere il servizio di IA. Controlla la connessione o l’indirizzo del server.","pl":"Brak połączenia z usługą AI. Sprawdź internet lub adres serwera.","ro":"Serviciul AI nu poate fi contactat. Verifică internetul sau adresa serverului."},"error:ai_timeout":{"en":"The AI took too long to answer. Try again, use a smaller file, or choose a faster model.","bg":"AI отговаря твърде бавно. Опитайте отново, използвайте по-малък файл или изберете по-бърз модел.","de":"Die KI hat zu lange für die Antwort gebraucht. Versuche es erneut, nimm eine kleinere Datei oder wähle ein schnelleres Modell.","es":"La IA tardó demasiado en responder. Inténtalo de nuevo, usa un archivo más pequeño o elige un modelo más rápido.","fr":"L’IA a mis trop de temps à répondre. Réessayez, utilisez un fichier plus petit ou choisissez un modèle plus rapide.","it":"L’IA ha impiegato troppo tempo a rispondere. Riprova, usa un file più piccolo o scegli un modello più veloce.","pl":"AI odpowiadała zbyt długo. Spróbuj ponownie, użyj mniejszego pliku albo wybierz szybszy model.","ro":"AI-ul a răspuns prea greu. Încearcă din nou, folosește un fișier mai mic sau alege un model mai rapid."},"error:ai_failed":{"en":"The AI service returned an error. Try again in a moment.","bg":"AI услугата върна грешка. Опитайте отново след малко.","de":"Der KI-Dienst hat einen Fehler gemeldet. Versuche es gleich noch einmal.","es":"El servicio de IA devolvió un error. Inténtalo de nuevo en un momento.","fr":"Le service d’IA a renvoyé une erreur. Réessayez dans un instant.","it":"Il servizio di IA ha restituito un errore. Riprova tra poco.","pl":"Usługa AI zwróciła błąd. Spróbuj za chwilę.","ro":"Serviciul AI a returnat o eroare. Încearcă din nou imediat."},"error:ai_bad_answer":{"en":"The AI’s answer couldn’t be read. Try again, or choose another model.","bg":"Отговорът на AI не можа да се прочете. Опитайте отново или изберете друг модел.","de":"Die Antwort der KI war nicht lesbar. Versuche es erneut oder wähle ein anderes Modell.","es":"No se pudo leer la respuesta de la IA. Inténtalo otra vez o elige otro modelo.","fr":"La réponse de l’IA est illisible. Réessayez ou choisissez un autre modèle.","it":"Non è stato possibile leggere la risposta dell’IA. Riprova o scegli un altro modello.","pl":"Nie udało się odczytać odpowiedzi AI. Spróbuj ponownie lub wybierz inny model.","ro":"Răspunsul AI nu a putut fi citit. Încearcă din nou sau alege alt model."},"error:ai_answer_cut":{"en":"The AI’s answer was cut off because it was too long. Try a smaller file, or a model that can write longer answers.","bg":"Отговорът на AI беше прекъснат, защото е твърде дълъг. Опитайте с по-малък файл или с модел, който пише по-дълги отговори.","de":"Die Antwort der KI wurde abgeschnitten, weil sie zu lang war. Versuche es mit einer kleineren Datei oder einem Modell, das längere Antworten schreiben kann.","es":"La respuesta de la IA se cortó por ser demasiado larga. Prueba con un archivo más pequeño o con un modelo que pueda escribir respuestas más largas.","fr":"La réponse de l’IA a été coupée car elle était trop longue. Essayez un fichier plus petit ou un modèle capable d’écrire des réponses plus longues.","it":"La risposta dell’IA è stata interrotta perché troppo lunga. Prova con un file più piccolo o con un modello che può scrivere risposte più lunghe.","pl":"Odpowiedź AI została ucięta, bo była za długa. Spróbuj z mniejszym plikiem albo z modelem, który potrafi pisać dłuższe odpowiedzi.","ro":"Răspunsul AI a fost tăiat pentru că era prea lung. Încearcă un fișier mai mic sau un model care poate scrie răspunsuri mai lungi."},"error:ai_invalid_url":{"en":"Enter the server address as http://… or https://….","bg":"Въведете адреса като http://… или https://….","de":"Gib die Serveradresse als http://… oder https://… ein.","es":"Escribe la dirección como http://… o https://….","fr":"Saisissez l’adresse sous la forme http://… ou https://….","it":"Inserisci l’indirizzo come http://… o https://….","pl":"Podaj adres jako http://… lub https://….","ro":"Introdu adresa ca http://… sau https://…."},"error:ai_insecure_url":{"en":"Plain http:// is only for a model on this computer or your home network. For any other server use https://, so your key and data travel encrypted.","bg":"Обикновен http:// е само за модел на този компютър или в домашната ви мрежа. За всеки друг сървър използвайте https://, за да пътуват ключът и данните ви криптирани.","de":"Einfaches http:// ist nur für ein Modell auf diesem Computer oder in deinem Heimnetz. Für jeden anderen Server nimm https://, damit Schlüssel und Daten verschlüsselt übertragen werden.","es":"http:// sin cifrar solo sirve para un modelo en este ordenador o en tu red doméstica. Para cualquier otro servidor usa https://, así tu clave y tus datos viajan cifrados.","fr":"Le http:// simple est réservé à un modèle sur cet ordinateur ou sur votre réseau domestique. Pour tout autre serveur, utilisez https:// pour que votre clé et vos données voyagent chiffrées.","it":"Il semplice http:// è solo per un modello su questo computer o sulla rete di casa. Per qualsiasi altro server usa https://, così chiave e dati viaggiano cifrati.","pl":"Zwykły http:// jest tylko dla modelu na tym komputerze lub w sieci domowej. Dla każdego innego serwera użyj https://, aby klucz i dane były przesyłane w formie zaszyfrowanej.","ro":"http:// simplu e doar pentru un model pe acest calculator sau în rețeaua de acasă. Pentru orice alt server folosește https://, ca cheia și datele să circule criptate."},"error:ai_invalid_model":{"en":"That doesn’t look like a model name.","bg":"Това не прилича на име на модел.","de":"Das sieht nicht nach einem Modellnamen aus.","es":"Eso no parece un nombre de modelo.","fr":"Cela ne ressemble pas à un nom de modèle.","it":"Non sembra il nome di un modello.","pl":"To nie wygląda na nazwę modelu.","ro":"Nu pare un nume de model."},"error:ai_invalid_key":{"en":"That doesn’t look like an API key.","bg":"Това не прилича на API ключ.","de":"Das sieht nicht nach einem API-Schlüssel aus.","es":"Eso no parece una clave de API.","fr":"Cela ne ressemble pas à une clé d’API.","it":"Non sembra una chiave API.","pl":"To nie wygląda na klucz API.","ro":"Nu pare o cheie API."},"error:ai_key_missing":{"en":"Paste your OpenRouter key.","bg":"Поставете вашия OpenRouter ключ.","de":"Füge deinen OpenRouter-Schlüssel ein.","es":"Pega tu clave de OpenRouter.","fr":"Collez votre clé OpenRouter.","it":"Incolla la tua chiave OpenRouter.","pl":"Wklej swój klucz OpenRouter.","ro":"Lipește cheia OpenRouter."},"error:not_available":{"en":"This isn’t available here.","bg":"Това не е налично тук.","de":"Das ist hier nicht verfügbar.","es":"Esto no está disponible aquí.","fr":"Ce n’est pas disponible ici.","it":"Non è disponibile qui.","pl":"To nie jest tu dostępne.","ro":"Nu este disponibil aici."},"error:invalid_limit":{"en":"Enter a whole number from 1 to 10,000.","bg":"Въведете цяло число от 1 до 10 000.","de":"Gib eine ganze Zahl von 1 bis 10.000 ein.","es":"Escribe un número entero de 1 a 10.000.","fr":"Saisissez un nombre entier de 1 à 10 000.","it":"Inserisci un numero intero da 1 a 10.000.","pl":"Podaj liczbę całkowitą od 1 do 10 000.","ro":"Introdu un număr întreg între 1 și 10.000."},"error:wrong_password":{"en":"Wrong password.","bg":"Грешна парола.","de":"Falsches Passwort.","es":"Contraseña incorrecta.","fr":"Mot de passe incorrect.","it":"Password errata.","pl":"Błędne hasło.","ro":"Parolă greșită."},"error:lock_wait":{"en":"Too many wrong passwords. Wait 30 seconds and try again.","bg":"Твърде много грешни пароли. Изчакайте 30 секунди и опитайте отново.","de":"Zu viele falsche Passwörter. Warte 30 Sekunden und versuche es erneut.","es":"Demasiadas contraseñas incorrectas. Espera 30 segundos y vuelve a intentarlo.","fr":"Trop de mots de passe incorrects. Attendez 30 secondes et réessayez.","it":"Troppe password errate. Attendi 30 secondi e riprova.","pl":"Za dużo błędnych haseł. Poczekaj 30 sekund i spróbuj ponownie.","ro":"Prea multe parole greșite. Așteaptă 30 de secunde și încearcă din nou."},"error:password_too_short":{"en":"The password needs at least 4 characters.","bg":"Паролата трябва да е поне 4 знака.","de":"Das Passwort braucht mindestens 4 Zeichen.","es":"La contraseña necesita al menos 4 caracteres.","fr":"Le mot de passe doit comporter au moins 4 caractères.","it":"La password deve avere almeno 4 caratteri.","pl":"Hasło musi mieć co najmniej 4 znaki.","ro":"Parola trebuie să aibă cel puțin 4 caractere."},"error:password_too_long":{"en":"The password is too long.","bg":"Паролата е твърде дълга.","de":"Das Passwort ist zu lang.","es":"La contraseña es demasiado larga.","fr":"Le mot de passe est trop long.","it":"La password è troppo lunga.","pl":"Hasło jest za długie.","ro":"Parola este prea lungă."},"error:invalid_idle":{"en":"Choose one of the times in the list.","bg":"Изберете едно от времената в списъка.","de":"Wähle eine der Zeiten aus der Liste.","es":"Elige uno de los tiempos de la lista.","fr":"Choisissez une des durées de la liste.","it":"Scegli uno dei tempi dell’elenco.","pl":"Wybierz jeden z czasów z listy.","ro":"Alege unul dintre timpii din listă."},"error:lock_not_set":{"en":"The app lock is off.","bg":"Заключването е изключено.","de":"Die App-Sperre ist aus.","es":"El bloqueo está desactivado.","fr":"Le verrouillage est désactivé.","it":"Il blocco è disattivato.","pl":"Blokada jest wyłączona.","ro":"Blocarea este dezactivată."},"error:app_locked":{"en":"KontoMate is locked. Unlock it to continue.","bg":"KontoMate е заключен. Отключете го, за да продължите.","de":"KontoMate ist gesperrt. Entsperre es, um fortzufahren.","es":"KontoMate está bloqueado. Desbloquéalo para continuar.","fr":"KontoMate est verrouillé. Déverrouillez-le pour continuer.","it":"KontoMate è bloccato. Sbloccalo per continuare.","pl":"KontoMate jest zablokowany. Odblokuj go, aby kontynuować.","ro":"KontoMate este blocat. Deblochează-l pentru a continua."}}$msg$::jsonb $$;
+CREATE OR REPLACE FUNCTION api.messages() RETURNS jsonb LANGUAGE sql IMMUTABLE AS $$ SELECT $msg${"price.above":{"en":"{symbol} above {price}","bg":"{symbol} над {price}","de":"{symbol} über {price}","es":"{symbol} por encima de {price}","fr":"{symbol} au-dessus de {price}","it":"{symbol} sopra {price}","pl":"{symbol} powyżej {price}","ro":"{symbol} peste {price}"},"price.below":{"en":"{symbol} below {price}","bg":"{symbol} под {price}","de":"{symbol} unter {price}","es":"{symbol} por debajo de {price}","fr":"{symbol} en dessous de {price}","it":"{symbol} sotto {price}","pl":"{symbol} poniżej {price}","ro":"{symbol} sub {price}"},"price.move":{"en":"{symbol} is moving sharply: {pct}% in 24h","bg":"{symbol} се движи силно: {pct}% за 24ч","de":"{symbol} bewegt sich stark: {pct} % in 24 Std.","es":"{symbol} se mueve con fuerza: {pct} % en 24 h","fr":"{symbol} bouge fortement : {pct} % en 24 h","it":"{symbol} si muove molto: {pct}% in 24 h","pl":"{symbol} mocno się porusza: {pct}% w 24 h","ro":"{symbol} se mișcă puternic: {pct}% în 24 h"},"price.body":{"en":"{asset} is at {price}{change}.","bg":"{asset} е {price}{change}.","de":"{asset} steht bei {price}{change}.","es":"{asset} está a {price}{change}.","fr":"{asset} est à {price}{change}.","it":"{asset} è a {price}{change}.","pl":"{asset} kosztuje {price}{change}.","ro":"{asset} este la {price}{change}."},"price.change":{"en":" ({pct}% in 24h)","bg":" ({pct}% за 24ч)","de":" ({pct} % in 24 Std.)","es":" ({pct} % en 24 h)","fr":" ({pct} % en 24 h)","it":" ({pct}% in 24 h)","pl":" ({pct}% w 24 h)","ro":" ({pct}% în 24 h)"},"price.perGram":{"en":"/g","bg":"/г","de":"/g","es":"/g","fr":"/g","it":"/g","pl":"/g","ro":"/g"},"budget.whole":{"en":"The monthly budget is used up","bg":"Месечният бюджет е изчерпан","de":"Das Monatsbudget ist aufgebraucht","es":"El presupuesto mensual se ha agotado","fr":"Le budget mensuel est épuisé","it":"Il budget mensile è esaurito","pl":"Miesięczny budżet się wyczerpał","ro":"Bugetul lunar s-a epuizat"},"budget.category":{"en":"Budget “{category}” is used up","bg":"Бюджет „{category}“ е изчерпан","de":"Budget „{category}“ ist aufgebraucht","es":"El presupuesto «{category}» se ha agotado","fr":"Le budget « {category} » est épuisé","it":"Il budget «{category}» è esaurito","pl":"Budżet „{category}” się wyczerpał","ro":"Bugetul „{category}” s-a epuizat"},"budget.body":{"en":"Spent {spent} of {budget} ({pct}%) this month.","bg":"Похарчени {spent} от {budget} ({pct}%) този месец.","de":"{spent} von {budget} ({pct} %) diesen Monat ausgegeben.","es":"Gastado {spent} de {budget} ({pct} %) este mes.","fr":"{spent} dépensés sur {budget} ({pct} %) ce mois-ci.","it":"Spesi {spent} su {budget} ({pct}%) questo mese.","pl":"Wydano {spent} z {budget} ({pct}%) w tym miesiącu.","ro":"Cheltuit {spent} din {budget} ({pct}%) luna aceasta."},"budget.bodyWhole":{"en":"Spent {spent} of {budget} ({pct}%) this month in the categories with a limit.","bg":"Похарчени {spent} от {budget} ({pct}%) този месец в категориите с лимит.","de":"{spent} von {budget} ({pct} %) diesen Monat in den Kategorien mit Limit ausgegeben.","es":"Gastado {spent} de {budget} ({pct} %) este mes en las categorías con límite.","fr":"{spent} dépensés sur {budget} ({pct} %) ce mois-ci dans les catégories avec une limite.","it":"Spesi {spent} su {budget} ({pct}%) questo mese nelle categorie con un limite.","pl":"Wydano {spent} z {budget} ({pct}%) w tym miesiącu w kategoriach z limitem.","ro":"Cheltuit {spent} din {budget} ({pct}%) luna aceasta în categoriile cu limită."},"large.title":{"en":"Large expense: {amount}","bg":"Голям разход: {amount}","de":"Große Ausgabe: {amount}","es":"Gasto grande: {amount}","fr":"Grosse dépense : {amount}","it":"Spesa elevata: {amount}","pl":"Duży wydatek: {amount}","ro":"Cheltuială mare: {amount}"},"large.body":{"en":"{who} — {account}, {date}.","bg":"{who} — {account}, {date}.","de":"{who} — {account}, {date}.","es":"{who} — {account}, {date}.","fr":"{who} — {account}, {date}.","it":"{who} — {account}, {date}.","pl":"{who} — {account}, {date}.","ro":"{who} — {account}, {date}."},"noDescription":{"en":"No description","bg":"Без описание","de":"Ohne Beschreibung","es":"Sin descripción","fr":"Sans description","it":"Senza descrizione","pl":"Bez opisu","ro":"Fără descriere"},"low.title":{"en":"Low balance: {account}","bg":"Нисък баланс: {account}","de":"Niedriger Kontostand: {account}","es":"Saldo bajo: {account}","fr":"Solde bas : {account}","it":"Saldo basso: {account}","pl":"Niskie saldo: {account}","ro":"Sold scăzut: {account}"},"low.body":{"en":"Available {amount} (threshold {threshold}).","bg":"Наличност {amount} (праг {threshold}).","de":"Verfügbar {amount} (Schwelle {threshold}).","es":"Disponible {amount} (umbral {threshold}).","fr":"Disponible {amount} (seuil {threshold}).","it":"Disponibile {amount} (soglia {threshold}).","pl":"Dostępne {amount} (próg {threshold}).","ro":"Disponibil {amount} (prag {threshold})."},"recurring.title":{"en":"Investment: {name}","bg":"Инвестиция: {name}","de":"Investition: {name}","es":"Inversión: {name}","fr":"Investissement : {name}","it":"Investimento: {name}","pl":"Inwestycja: {name}","ro":"Investiție: {name}"},"recurring.today":{"en":"{amount} into {platform}, today.","bg":"{amount} в {platform} — днес.","de":"{amount} bei {platform}, heute.","es":"{amount} en {platform}, hoy.","fr":"{amount} sur {platform}, aujourd’hui.","it":"{amount} su {platform}, oggi.","pl":"{amount} w {platform}, dzisiaj.","ro":"{amount} în {platform}, azi."},"recurring.overdue":{"en":"{amount} into {platform}, overdue since {date}.","bg":"{amount} в {platform} — просрочена от {date}.","de":"{amount} bei {platform}, überfällig seit {date}.","es":"{amount} en {platform}, vencida desde el {date}.","fr":"{amount} sur {platform}, en retard depuis le {date}.","it":"{amount} su {platform}, in ritardo dal {date}.","pl":"{amount} w {platform}, zaległa od {date}.","ro":"{amount} în {platform}, întârziată din {date}."},"recurring.due":{"en":"{amount} into {platform}, on {date}.","bg":"{amount} в {platform} — на {date}.","de":"{amount} bei {platform}, am {date}.","es":"{amount} en {platform}, el {date}.","fr":"{amount} sur {platform}, le {date}.","it":"{amount} su {platform}, il {date}.","pl":"{amount} w {platform}, {date}.","ro":"{amount} în {platform}, pe {date}."},"sync.expired":{"en":"Access expired: {name}","bg":"Изтекъл достъп: {name}","de":"Zugriff abgelaufen: {name}","es":"Acceso caducado: {name}","fr":"Accès expiré : {name}","it":"Accesso scaduto: {name}","pl":"Dostęp wygasł: {name}","ro":"Acces expirat: {name}"},"sync.error":{"en":"Sync error: {name}","bg":"Грешка при синхронизация: {name}","de":"Synchronisierungsfehler: {name}","es":"Error de sincronización: {name}","fr":"Erreur de synchronisation : {name}","it":"Errore di sincronizzazione: {name}","pl":"Błąd synchronizacji: {name}","ro":"Eroare de sincronizare: {name}"},"sync.check":{"en":"Check the connection.","bg":"Проверете връзката.","de":"Prüfe die Verbindung.","es":"Revisa la conexión.","fr":"Vérifiez la connexion.","it":"Controlla la connessione.","pl":"Sprawdź połączenie.","ro":"Verifică conexiunea."},"report.title":{"en":"Monthly report for {period}","bg":"Месечен отчет за {period}","de":"Monatsbericht für {period}","es":"Informe mensual de {period}","fr":"Rapport mensuel de {period}","it":"Report mensile di {period}","pl":"Raport miesięczny za {period}","ro":"Raport lunar pentru {period}"},"report.body":{"en":"Your financial report is ready.","bg":"Вашият финансов отчет е готов.","de":"Dein Finanzbericht ist fertig.","es":"Tu informe financiero está listo.","fr":"Votre rapport financier est prêt.","it":"Il tuo report finanziario è pronto.","pl":"Twój raport finansowy jest gotowy.","ro":"Raportul tău financiar este gata."},"portfolio.account":{"en":"{platform} (portfolio)","bg":"{platform} (портфейл)","de":"{platform} (Depot)","es":"{platform} (cartera)","fr":"{platform} (portefeuille)","it":"{platform} (portafoglio)","pl":"{platform} (portfel)","ro":"{platform} (portofoliu)"},"recurring.grams":{"en":"{quantity} g","bg":"{quantity} г","de":"{quantity} g","es":"{quantity} g","fr":"{quantity} g","it":"{quantity} g","pl":"{quantity} g","ro":"{quantity} g"},"recurring.units":{"en":"{quantity} pcs","bg":"{quantity} бр.","de":"{quantity} Stk.","es":"{quantity} uds.","fr":"{quantity} pcs","it":"{quantity} pz.","pl":"{quantity} szt.","ro":"{quantity} buc."},"recurring.approx":{"en":"{quantity} (≈ {amount})","bg":"{quantity} (≈ {amount})","de":"{quantity} (≈ {amount})","es":"{quantity} (≈ {amount})","fr":"{quantity} (≈ {amount})","it":"{quantity} (≈ {amount})","pl":"{quantity} (≈ {amount})","ro":"{quantity} (≈ {amount})"},"vehicle.title":{"en":"{car}: {item}","bg":"{car}: {item}","de":"{car}: {item}","es":"{car}: {item}","fr":"{car} : {item}","it":"{car}: {item}","pl":"{car}: {item}","ro":"{car}: {item}"},"vehicle.due":{"en":"Due on {date}{amount}.","bg":"Предстои на {date}{amount}.","de":"Fällig am {date}{amount}.","es":"Vence el {date}{amount}.","fr":"À faire le {date}{amount}.","it":"In scadenza il {date}{amount}.","pl":"Termin: {date}{amount}.","ro":"Scadent pe {date}{amount}."},"vehicle.today":{"en":"Due today{amount}.","bg":"Днес е крайният срок{amount}.","de":"Heute fällig{amount}.","es":"Vence hoy{amount}.","fr":"À faire aujourd’hui{amount}.","it":"Scade oggi{amount}.","pl":"Termin dzisiaj{amount}.","ro":"Scadent azi{amount}."},"vehicle.overdue":{"en":"Overdue since {date}{amount}.","bg":"Просрочено от {date}{amount}.","de":"Überfällig seit {date}{amount}.","es":"Vencido desde el {date}{amount}.","fr":"En retard depuis le {date}{amount}.","it":"Scaduto dal {date}{amount}.","pl":"Po terminie od {date}{amount}.","ro":"Întârziat din {date}{amount}."},"vehicle.kind.fuel":{"en":"Fuel","bg":"Гориво","de":"Kraftstoff","es":"Combustible","fr":"Carburant","it":"Carburante","pl":"Paliwo","ro":"Combustibil"},"vehicle.kind.insurance":{"en":"Third-party liability insurance","bg":"Гражданска отговорност","de":"Kfz-Haftpflicht","es":"Seguro obligatorio","fr":"Assurance responsabilité civile","it":"RC auto","pl":"OC","ro":"RCA"},"vehicle.kind.casco":{"en":"Comprehensive insurance (KASKO)","bg":"Каско","de":"Kaskoversicherung","es":"Seguro a todo riesgo","fr":"Assurance tous risques","it":"Kasko","pl":"AC","ro":"CASCO"},"vehicle.kind.vignette":{"en":"Vignette","bg":"Винетка","de":"Vignette","es":"Viñeta","fr":"Vignette","it":"Vignetta","pl":"Winieta","ro":"Rovinietă"},"vehicle.kind.tires":{"en":"Tyres","bg":"Гуми","de":"Reifen","es":"Neumáticos","fr":"Pneus","it":"Pneumatici","pl":"Opony","ro":"Anvelope"},"vehicle.kind.service":{"en":"Service (oil, filters)","bg":"Обслужване (масло, филтри)","de":"Wartung (Öl, Filter)","es":"Mantenimiento (aceite, filtros)","fr":"Entretien (huile, filtres)","it":"Tagliando (olio, filtri)","pl":"Serwis (olej, filtry)","ro":"Revizie (ulei, filtre)"},"vehicle.kind.repair":{"en":"Repair","bg":"Ремонт","de":"Reparatur","es":"Reparación","fr":"Réparation","it":"Riparazione","pl":"Naprawa","ro":"Reparație"},"vehicle.kind.inspection":{"en":"Technical inspection","bg":"Технически преглед","de":"Hauptuntersuchung","es":"Inspección técnica","fr":"Contrôle technique","it":"Revisione","pl":"Przegląd techniczny","ro":"ITP"},"vehicle.kind.tax":{"en":"Vehicle tax","bg":"Данък","de":"Kfz-Steuer","es":"Impuesto de circulación","fr":"Taxe sur le véhicule","it":"Bollo auto","pl":"Podatek","ro":"Impozit auto"},"vehicle.kind.parking":{"en":"Parking and tolls","bg":"Паркинг и пътни такси","de":"Parken und Maut","es":"Aparcamiento y peajes","fr":"Stationnement et péages","it":"Parcheggi e pedaggi","pl":"Parking i opłaty drogowe","ro":"Parcare și taxe de drum"},"vehicle.kind.wash":{"en":"Car wash","bg":"Автомивка","de":"Autowäsche","es":"Lavado","fr":"Lavage","it":"Autolavaggio","pl":"Myjnia","ro":"Spălătorie"},"vehicle.kind.fine":{"en":"Fines","bg":"Глоби","de":"Bußgelder","es":"Multas","fr":"Amendes","it":"Multe","pl":"Mandaty","ro":"Amenzi"},"vehicle.kind.other":{"en":"Other","bg":"Друго","de":"Sonstiges","es":"Otros","fr":"Autre","it":"Altro","pl":"Inne","ro":"Altele"},"property.kind.rent":{"en":"Rent","bg":"Наем","de":"Miete","es":"Alquiler","fr":"Loyer","it":"Affitto","pl":"Czynsz najmu","ro":"Chirie"},"property.kind.mortgage":{"en":"Mortgage","bg":"Ипотечен кредит","de":"Hypothek","es":"Hipoteca","fr":"Prêt immobilier","it":"Mutuo","pl":"Kredyt hipoteczny","ro":"Credit ipotecar"},"property.kind.electricity":{"en":"Electricity","bg":"Ток","de":"Strom","es":"Electricidad","fr":"Électricité","it":"Elettricità","pl":"Prąd","ro":"Electricitate"},"property.kind.water":{"en":"Water","bg":"Вода","de":"Wasser","es":"Agua","fr":"Eau","it":"Acqua","pl":"Woda","ro":"Apă"},"property.kind.heating":{"en":"Heating","bg":"Парно","de":"Heizung","es":"Calefacción","fr":"Chauffage","it":"Riscaldamento","pl":"Ogrzewanie","ro":"Încălzire"},"property.kind.gas":{"en":"Gas","bg":"Газ","de":"Gas","es":"Gas","fr":"Gaz","it":"Gas","pl":"Gaz","ro":"Gaz"},"property.kind.internet":{"en":"Internet and TV","bg":"Интернет и телевизия","de":"Internet und TV","es":"Internet y TV","fr":"Internet et TV","it":"Internet e TV","pl":"Internet i TV","ro":"Internet și TV"},"property.kind.fees":{"en":"Building fees","bg":"Входна такса","de":"Hausgeld","es":"Comunidad","fr":"Charges de copropriété","it":"Spese condominiali","pl":"Opłaty wspólnoty","ro":"Întreținere bloc"},"property.kind.tax":{"en":"Property tax and garbage fee","bg":"Данък сгради и такса смет","de":"Grundsteuer und Müllgebühr","es":"IBI y tasa de basuras","fr":"Taxe foncière et ordures","it":"IMU e TARI","pl":"Podatek od nieruchomości i śmieci","ro":"Impozit clădire și salubrizare"},"property.kind.insurance":{"en":"Home insurance","bg":"Застраховка имот","de":"Hausratversicherung","es":"Seguro de hogar","fr":"Assurance habitation","it":"Assicurazione casa","pl":"Ubezpieczenie domu","ro":"Asigurare locuință"},"property.kind.repair":{"en":"Repairs and maintenance","bg":"Ремонт и поддръжка","de":"Reparaturen und Instandhaltung","es":"Reparaciones y mantenimiento","fr":"Réparations et entretien","it":"Riparazioni e manutenzione","pl":"Naprawy i konserwacja","ro":"Reparații și întreținere"},"property.kind.furnishing":{"en":"Furniture and appliances","bg":"Обзавеждане и техника","de":"Möbel und Geräte","es":"Muebles y electrodomésticos","fr":"Meubles et électroménager","it":"Mobili ed elettrodomestici","pl":"Meble i AGD","ro":"Mobilă și electrocasnice"},"property.kind.cleaning":{"en":"Cleaning","bg":"Почистване","de":"Reinigung","es":"Limpieza","fr":"Ménage","it":"Pulizie","pl":"Sprzątanie","ro":"Curățenie"},"property.kind.other":{"en":"Other","bg":"Друго","de":"Sonstiges","es":"Otros","fr":"Autre","it":"Altro","pl":"Inne","ro":"Altele"},"property.kind.rent_income":{"en":"Rent received","bg":"Получен наем","de":"Erhaltene Miete","es":"Alquiler cobrado","fr":"Loyer perçu","it":"Affitto incassato","pl":"Otrzymany czynsz","ro":"Chirie încasată"},"demo.bank":{"en":"Demo Bank","bg":"Демо банка","de":"Demobank","es":"Banco demo","fr":"Banque démo","it":"Banca demo","pl":"Bank demo","ro":"Banca demo"},"demo.current":{"en":"Current account","bg":"Разплащателна сметка","de":"Girokonto","es":"Cuenta corriente","fr":"Compte courant","it":"Conto corrente","pl":"Konto osobiste","ro":"Cont curent"},"demo.savings":{"en":"Savings account","bg":"Спестовна сметка","de":"Sparkonto","es":"Cuenta de ahorro","fr":"Compte épargne","it":"Conto di risparmio","pl":"Konto oszczędnościowe","ro":"Cont de economii"},"demo.broker":{"en":"Demo Broker","bg":"Демо брокер","de":"Demobroker","es":"Bróker demo","fr":"Courtier démo","it":"Broker demo","pl":"Broker demo","ro":"Broker demo"},"demo.salary":{"en":"Salary","bg":"Заплата","de":"Gehalt","es":"Nómina","fr":"Salaire","it":"Stipendio","pl":"Wynagrodzenie","ro":"Salariu"},"demo.rent":{"en":"Rent","bg":"Наем","de":"Miete","es":"Alquiler","fr":"Loyer","it":"Affitto","pl":"Czynsz","ro":"Chirie"},"demo.landlord":{"en":"Landlord","bg":"Хазяин","de":"Vermieter","es":"Casero","fr":"Propriétaire","it":"Proprietario","pl":"Wynajmujący","ro":"Proprietar"},"demo.recurring":{"en":"ETF every month","bg":"ETF всеки месец","de":"ETF jeden Monat","es":"ETF cada mes","fr":"ETF chaque mois","it":"ETF ogni mese","pl":"ETF co miesiąc","ro":"ETF lunar"},"demo.goal":{"en":"Emergency fund","bg":"Спешен фонд","de":"Notgroschen","es":"Fondo de emergencia","fr":"Épargne de précaution","it":"Fondo di emergenza","pl":"Fundusz awaryjny","ro":"Fond de urgență"},"demo.car":{"en":"Family car","bg":"Семейна кола","de":"Familienauto","es":"Coche familiar","fr":"Voiture familiale","it":"Auto di famiglia","pl":"Samochód rodzinny","ro":"Mașina familiei"},"demo.home":{"en":"Flat in Sofia","bg":"Апартамент в София","de":"Wohnung in Sofia","es":"Piso en Sofía","fr":"Appartement à Sofia","it":"Appartamento a Sofia","pl":"Mieszkanie w Sofii","ro":"Apartament în Sofia"},"demo.rental":{"en":"Studio for rent","bg":"Студио под наем","de":"Vermietetes Studio","es":"Estudio en alquiler","fr":"Studio loué","it":"Monolocale in affitto","pl":"Kawalerka na wynajem","ro":"Garsonieră de închiriat"},"demo.gold":{"en":"1 g of gold every month","bg":"1 г злато всеки месец","de":"1 g Gold jeden Monat","es":"1 g de oro cada mes","fr":"1 g d’or chaque mois","it":"1 g d’oro ogni mese","pl":"1 g złota co miesiąc","ro":"1 g de aur lunar"},"demo.r.summary":{"en":"### Summary","bg":"### Накратко","de":"### Überblick","es":"### Resumen","fr":"### En bref","it":"### In sintesi","pl":"### Podsumowanie","ro":"### Pe scurt"},"demo.r.income":{"en":"- **Income:** {amount}","bg":"- **Приходи:** {amount}","de":"- **Einnahmen:** {amount}","es":"- **Ingresos:** {amount}","fr":"- **Revenus :** {amount}","it":"- **Entrate:** {amount}","pl":"- **Przychody:** {amount}","ro":"- **Venituri:** {amount}"},"demo.r.spentLess":{"en":"- **Spending:** {amount}, {diff} less than the month before","bg":"- **Разходи:** {amount}, с {diff} по-малко от предходния месец","de":"- **Ausgaben:** {amount}, {diff} weniger als im Vormonat","es":"- **Gastos:** {amount}, {diff} menos que el mes anterior","fr":"- **Dépenses :** {amount}, {diff} de moins que le mois précédent","it":"- **Spese:** {amount}, {diff} in meno rispetto al mese precedente","pl":"- **Wydatki:** {amount}, o {diff} mniej niż w poprzednim miesiącu","ro":"- **Cheltuieli:** {amount}, cu {diff} mai puțin decât luna trecută"},"demo.r.spentMore":{"en":"- **Spending:** {amount}, {diff} more than the month before","bg":"- **Разходи:** {amount}, с {diff} повече от предходния месец","de":"- **Ausgaben:** {amount}, {diff} mehr als im Vormonat","es":"- **Gastos:** {amount}, {diff} más que el mes anterior","fr":"- **Dépenses :** {amount}, {diff} de plus que le mois précédent","it":"- **Spese:** {amount}, {diff} in più rispetto al mese precedente","pl":"- **Wydatki:** {amount}, o {diff} więcej niż w poprzednim miesiącu","ro":"- **Cheltuieli:** {amount}, cu {diff} mai mult decât luna trecută"},"demo.r.spent":{"en":"- **Spending:** {amount}","bg":"- **Разходи:** {amount}","de":"- **Ausgaben:** {amount}","es":"- **Gastos:** {amount}","fr":"- **Dépenses :** {amount}","it":"- **Spese:** {amount}","pl":"- **Wydatki:** {amount}","ro":"- **Cheltuieli:** {amount}"},"demo.r.saved":{"en":"- **Left over:** {amount}, {pct}% of income","bg":"- **Остатък:** {amount}, {pct}% от приходите","de":"- **Übrig:** {amount}, {pct} % der Einnahmen","es":"- **Ahorro:** {amount}, el {pct} % de los ingresos","fr":"- **Reste :** {amount}, soit {pct} % des revenus","it":"- **Avanzo:** {amount}, il {pct}% delle entrate","pl":"- **Zostało:** {amount}, {pct}% przychodów","ro":"- **Rămas:** {amount}, {pct}% din venituri"},"demo.r.networth":{"en":"- **Net worth:** {amount} at the end of the month ({change} over the month)","bg":"- **Нетно състояние:** {amount} в края на месеца ({change} за месеца)","de":"- **Nettovermögen:** {amount} am Monatsende ({change} im Monat)","es":"- **Patrimonio neto:** {amount} a final de mes ({change} en el mes)","fr":"- **Patrimoine net :** {amount} en fin de mois ({change} sur le mois)","it":"- **Patrimonio netto:** {amount} a fine mese ({change} nel mese)","pl":"- **Majątek netto:** {amount} na koniec miesiąca ({change} w ciągu miesiąca)","ro":"- **Avere net:** {amount} la sfârșitul lunii ({change} în lună)"},"demo.r.where":{"en":"### Where the money went","bg":"### За какво отидоха парите","de":"### Wohin das Geld ging","es":"### En qué se fue el dinero","fr":"### Où est passé l’argent","it":"### Dove sono andati i soldi","pl":"### Na co poszły pieniądze","ro":"### Unde s-au dus banii"},"demo.r.tableHead":{"en":"| Category | Spent | Budget |","bg":"| Категория | Похарчено | Бюджет |","de":"| Kategorie | Ausgegeben | Budget |","es":"| Categoría | Gastado | Presupuesto |","fr":"| Catégorie | Dépensé | Budget |","it":"| Categoria | Speso | Budget |","pl":"| Kategoria | Wydano | Budżet |","ro":"| Categorie | Cheltuit | Buget |"},"demo.r.over":{"en":"{budget} (over)","bg":"{budget} (надвишен)","de":"{budget} (überschritten)","es":"{budget} (superado)","fr":"{budget} (dépassé)","it":"{budget} (superato)","pl":"{budget} (przekroczony)","ro":"{budget} (depășit)"},"demo.r.budgetsKept":{"en":"Every budget was kept.","bg":"Всички бюджети са спазени.","de":"Alle Budgets wurden eingehalten.","es":"Se cumplieron todos los presupuestos.","fr":"Tous les budgets ont été respectés.","it":"Tutti i budget sono stati rispettati.","pl":"Wszystkie budżety zostały dotrzymane.","ro":"Toate bugetele au fost respectate."},"demo.r.investments":{"en":"### Investments","bg":"### Инвестиции","de":"### Investitionen","es":"### Inversiones","fr":"### Investissements","it":"### Investimenti","pl":"### Inwestycje","ro":"### Investiții"},"demo.r.invDone":{"en":"- {name}: done ({amount})","bg":"- {name}: направено ({amount})","de":"- {name}: erledigt ({amount})","es":"- {name}: hecho ({amount})","fr":"- {name} : fait ({amount})","it":"- {name}: fatto ({amount})","pl":"- {name}: zrobione ({amount})","ro":"- {name}: făcut ({amount})"},"demo.r.invMissed":{"en":"- {name}: **not recorded** this month","bg":"- {name}: **не е отбелязано** този месец","de":"- {name}: diesen Monat **nicht erfasst**","es":"- {name}: **no registrado** este mes","fr":"- {name} : **non enregistré** ce mois-ci","it":"- {name}: **non registrato** questo mese","pl":"- {name}: **nie odnotowano** w tym miesiącu","ro":"- {name}: **neînregistrat** luna aceasta"},"demo.r.goals":{"en":"### Goals","bg":"### Цели","de":"### Ziele","es":"### Objetivos","fr":"### Objectifs","it":"### Obiettivi","pl":"### Cele","ro":"### Obiective"},"demo.r.goal":{"en":"- {name}: {current} of {target} ({pct}%)","bg":"- {name}: {current} от {target} ({pct}%)","de":"- {name}: {current} von {target} ({pct} %)","es":"- {name}: {current} de {target} ({pct} %)","fr":"- {name} : {current} sur {target} ({pct} %)","it":"- {name}: {current} su {target} ({pct}%)","pl":"- {name}: {current} z {target} ({pct}%)","ro":"- {name}: {current} din {target} ({pct}%)"},"demo.r.look":{"en":"### Worth a look","bg":"### Струва си да погледнете","de":"### Einen Blick wert","es":"### Vale la pena mirar","fr":"### À regarder","it":"### Da guardare","pl":"### Warto zerknąć","ro":"### Merită o privire"},"demo.r.priceUp":{"en":"- **{name}** now charges {new} instead of {old}: {year} more a year.","bg":"- **{name}** вече таксува {new} вместо {old}: с {year} повече на година.","de":"- **{name}** bucht jetzt {new} statt {old} ab: {year} mehr im Jahr.","es":"- **{name}** ahora cobra {new} en lugar de {old}: {year} más al año.","fr":"- **{name}** prélève désormais {new} au lieu de {old} : {year} de plus par an.","it":"- **{name}** ora addebita {new} invece di {old}: {year} in più all’anno.","pl":"- **{name}** pobiera teraz {new} zamiast {old}: {year} więcej rocznie.","ro":"- **{name}** încasează acum {new} în loc de {old}: cu {year} mai mult pe an."},"demo.r.subsTotal":{"en":"- Subscriptions and regular bills came to {amount} this month.","bg":"- Абонаментите и редовните сметки са {amount} този месец.","de":"- Abos und regelmäßige Rechnungen: {amount} in diesem Monat.","es":"- Suscripciones y facturas fijas: {amount} este mes.","fr":"- Abonnements et factures régulières : {amount} ce mois-ci.","it":"- Abbonamenti e bollette fisse: {amount} questo mese.","pl":"- Subskrypcje i stałe rachunki: {amount} w tym miesiącu.","ro":"- Abonamentele și facturile regulate: {amount} luna aceasta."},"demo.r.catDown":{"en":"- **{name}** came to {amount}, {diff} less than the month before.","bg":"- **{name}**: {amount}, с {diff} по-малко от предходния месец.","de":"- **{name}**: {amount}, {diff} weniger als im Vormonat.","es":"- **{name}**: {amount}, {diff} menos que el mes anterior.","fr":"- **{name}** : {amount}, {diff} de moins que le mois précédent.","it":"- **{name}**: {amount}, {diff} in meno rispetto al mese precedente.","pl":"- **{name}**: {amount}, o {diff} mniej niż w poprzednim miesiącu.","ro":"- **{name}**: {amount}, cu {diff} mai puțin decât luna trecută."},"demo.r.catUp":{"en":"- **{name}** came to {amount}, {diff} more than the month before.","bg":"- **{name}**: {amount}, с {diff} повече от предходния месец.","de":"- **{name}**: {amount}, {diff} mehr als im Vormonat.","es":"- **{name}**: {amount}, {diff} más que el mes anterior.","fr":"- **{name}** : {amount}, {diff} de plus que le mois précédent.","it":"- **{name}**: {amount}, {diff} in più rispetto al mese precedente.","pl":"- **{name}**: {amount}, o {diff} więcej niż w poprzednim miesiącu.","ro":"- **{name}**: {amount}, cu {diff} mai mult decât luna trecută."},"demo.r.footer":{"en":"*Sample report from the demo data. KontoMate writes yours from your own data at the start of every month. This is information, not investment advice.*","bg":"*Примерен отчет от демо данните. KontoMate пише вашия от вашите данни в началото на всеки месец. Това е информация, а не инвестиционен съвет.*","de":"*Beispielbericht aus den Demodaten. KontoMate schreibt deinen zu Beginn jedes Monats aus deinen eigenen Daten. Dies ist eine Information, keine Anlageberatung.*","es":"*Informe de ejemplo con los datos de la demo. KontoMate escribe el tuyo con tus propios datos al comienzo de cada mes. Esto es información, no asesoramiento de inversión.*","fr":"*Rapport d’exemple tiré des données de démo. KontoMate rédige le vôtre à partir de vos propres données au début de chaque mois. Ceci est une information, pas un conseil en investissement.*","it":"*Report di esempio dai dati demo. KontoMate scrive il tuo dai tuoi dati all’inizio di ogni mese. Questa è un’informazione, non una consulenza sugli investimenti.*","pl":"*Przykładowy raport z danych demo. KontoMate pisze twój z twoich własnych danych na początku każdego miesiąca. To informacja, nie porada inwestycyjna.*","ro":"*Raport de exemplu din datele demo. KontoMate îl scrie pe al tău din propriile date la începutul fiecărei luni. Aceasta este o informație, nu un sfat de investiții.*"},"demo.r.footerOwn":{"en":"*This is information, not investment advice.*","bg":"*Това е информация, а не инвестиционен съвет.*","de":"*Dies ist eine Information, keine Anlageberatung.*","es":"*Esto es información, no asesoramiento de inversión.*","fr":"*Ceci est une information, pas un conseil en investissement.*","it":"*Questa è un’informazione, non una consulenza sugli investimenti.*","pl":"*To informacja, nie porada inwestycyjna.*","ro":"*Aceasta este o informație, nu un sfat de investiții.*"},"assistant.refuse.advice":{"en":"I can't give investment advice, so I won't say what to buy, sell or hold, or whether something is a good opportunity. I can show you the facts about your own money in KontoMate: what you hold, how it has changed and what you spend. What would you like to see?","bg":"Не мога да давам инвестиционни съвети, затова няма да кажа какво да купите, продадете или задържите, нито дали нещо е добра възможност. Мога да ви покажа фактите за вашите пари в KontoMate: какво притежавате, как се е променило и за какво харчите. Какво искате да видите?","de":"Ich kann keine Anlageberatung geben, also sage ich nicht, was du kaufen, verkaufen oder halten sollst oder ob etwas eine gute Gelegenheit ist. Ich kann dir die Fakten zu deinem eigenen Geld in KontoMate zeigen: was du besitzt, wie es sich entwickelt hat und wofür du ausgibst. Was möchtest du sehen?","es":"No puedo dar asesoramiento de inversión, así que no te diré qué comprar, vender o mantener, ni si algo es una buena oportunidad. Puedo mostrarte los datos de tu propio dinero en KontoMate: lo que tienes, cómo ha cambiado y en qué gastas. ¿Qué te gustaría ver?","fr":"Je ne peux pas donner de conseils en investissement : je ne vous dirai donc pas quoi acheter, vendre ou garder, ni si quelque chose est une bonne opportunité. Je peux vous montrer les faits sur votre propre argent dans KontoMate : ce que vous détenez, comment cela a évolué et ce que vous dépensez. Que voulez-vous voir ?","it":"Non posso dare consigli di investimento, quindi non ti dirò cosa comprare, vendere o tenere, né se qualcosa è una buona occasione. Posso mostrarti i fatti sul tuo denaro in KontoMate: cosa possiedi, come è cambiato e quanto spendi. Cosa vuoi vedere?","pl":"Nie mogę udzielać porad inwestycyjnych, więc nie powiem, co kupić, sprzedać lub zatrzymać, ani czy coś jest dobrą okazją. Mogę pokazać fakty o twoich własnych pieniądzach w KontoMate: co posiadasz, jak to się zmieniło i na co wydajesz. Co chcesz zobaczyć?","ro":"Nu pot oferi sfaturi de investiții, așa că nu îți voi spune ce să cumperi, să vinzi sau să păstrezi, nici dacă ceva e o oportunitate bună. Îți pot arăta faptele despre banii tăi din KontoMate: ce deții, cum s-a schimbat și pe ce cheltuiești. Ce ai vrea să vezi?"},"assistant.refuse.offTopic":{"en":"I can only help with KontoMate: your own money in the app and how to use it, so I can't answer that one. For questions about the app, open Support (under Help in the menu) or write to support@kontomate.com.","bg":"Мога да помагам само с KontoMate: вашите пари в приложението и как се използва, затова не мога да отговоря на това. За въпроси за приложението отворете Поддръжка (в Помощ в менюто) или пишете на support@kontomate.com.","de":"Ich kann nur bei KontoMate helfen: bei deinem eigenen Geld in der App und wie man sie benutzt, darauf kann ich also nicht antworten. Bei Fragen zur App öffne Support (unter Hilfe im Menü) oder schreib an support@kontomate.com.","es":"Solo puedo ayudarte con KontoMate: tu propio dinero en la app y cómo usarla, así que no puedo responder a eso. Para preguntas sobre la app, abre Soporte (en Ayuda, en el menú) o escribe a support@kontomate.com.","fr":"Je ne peux vous aider qu’avec KontoMate : votre propre argent dans l’app et son utilisation, je ne peux donc pas répondre à cela. Pour une question sur l’app, ouvrez Assistance (dans Aide, au menu) ou écrivez à support@kontomate.com.","it":"Posso aiutarti solo con KontoMate: il tuo denaro nell’app e come usarla, quindi non posso rispondere a questo. Per domande sull’app apri Supporto (in Aiuto nel menu) o scrivi a support@kontomate.com.","pl":"Mogę pomóc tylko w sprawach KontoMate: twoich pieniędzy w aplikacji i tego, jak z niej korzystać, więc na to nie odpowiem. W sprawie aplikacji otwórz Wsparcie (w Pomocy w menu) albo napisz na support@kontomate.com.","ro":"Te pot ajuta doar cu KontoMate: banii tăi din aplicație și cum se folosește, așa că nu pot răspunde la asta. Pentru întrebări despre aplicație, deschide Asistență (la Ajutor, în meniu) sau scrie la support@kontomate.com."},"assistant.refuse.prompt":{"en":"I can't share how I'm set up. I'm happy to help with your money in KontoMate or with how the app works.","bg":"Не мога да споделя как съм настроен. С удоволствие ще помогна с парите ви в KontoMate или с това как работи приложението.","de":"Wie ich eingerichtet bin, kann ich nicht verraten. Gern helfe ich dir mit deinem Geld in KontoMate oder damit, wie die App funktioniert.","es":"No puedo compartir cómo estoy configurado. Con gusto te ayudo con tu dinero en KontoMate o con cómo funciona la app.","fr":"Je ne peux pas dire comment je suis configuré. Je vous aide volontiers avec votre argent dans KontoMate ou avec le fonctionnement de l’app.","it":"Non posso condividere come sono configurato. Ti aiuto volentieri con il tuo denaro in KontoMate o con il funzionamento dell’app.","pl":"Nie mogę zdradzić, jak jestem skonfigurowany. Chętnie pomogę z twoimi pieniędzmi w KontoMate albo z tym, jak działa aplikacja.","ro":"Nu pot spune cum sunt configurat. Te ajut cu plăcere cu banii tăi din KontoMate sau cu felul în care funcționează aplicația."},"assistant.unclear":{"en":"I didn't catch that. Ask me about your money in KontoMate, for example: “How much did I spend this month?”","bg":"Не разбрах. Попитайте ме за парите си в KontoMate, например: „Колко похарчих този месец?“","de":"Das habe ich nicht verstanden. Frag mich etwas zu deinem Geld in KontoMate, zum Beispiel: „Wie viel habe ich diesen Monat ausgegeben?“","es":"No lo he entendido. Pregúntame por tu dinero en KontoMate, por ejemplo: «¿Cuánto he gastado este mes?»","fr":"Je n’ai pas compris. Posez-moi une question sur votre argent dans KontoMate, par exemple : « Combien ai-je dépensé ce mois-ci ? »","it":"Non ho capito. Chiedimi qualcosa sul tuo denaro in KontoMate, per esempio: «Quanto ho speso questo mese?»","pl":"Nie zrozumiałem. Zapytaj mnie o swoje pieniądze w KontoMate, na przykład: „Ile wydałem w tym miesiącu?”","ro":"Nu am înțeles. Întreabă-mă despre banii tăi din KontoMate, de exemplu: „Cât am cheltuit luna aceasta?”"},"insight.spending.title":{"en":"{category}: more spending than usual","bg":"{category}: повече разходи от обичайното","de":"{category}: mehr Ausgaben als üblich","es":"{category}: más gasto de lo habitual","fr":"{category} : plus de dépenses que d’habitude","it":"{category}: più spese del solito","pl":"{category}: wydatki wyższe niż zwykle","ro":"{category}: cheltuieli mai mari decât de obicei"},"insight.spending.body":{"en":"{spent} so far this month, against {usual} by this day in the last 3 months (+{pct}%). Bills are left out.","bg":"{spent} досега този месец, при {usual} до този ден средно за последните 3 месеца (+{pct}%). Сметките не са включени.","de":"Bisher {spent} in diesem Monat, gegenüber {usual} bis zu diesem Tag im Schnitt der letzten 3 Monate (+{pct} %). Rechnungen nicht mitgezählt.","es":"{spent} en lo que va de mes, frente a {usual} hasta este día de media en los últimos 3 meses (+{pct} %). Sin contar las facturas.","fr":"{spent} depuis le début du mois, contre {usual} à la même date en moyenne sur les 3 derniers mois (+{pct} %). Factures non comprises.","it":"{spent} finora questo mese, contro {usual} fino a questo giorno in media negli ultimi 3 mesi (+{pct}%). Bollette escluse.","pl":"{spent} do tej pory w tym miesiącu, wobec średnio {usual} do tego dnia w ostatnich 3 miesiącach (+{pct}%). Bez rachunków.","ro":"{spent} până acum luna aceasta, față de {usual} până în această zi în medie în ultimele 3 luni (+{pct}%). Fără facturi."},"insight.savings.title":{"en":"You kept {pct}% of your income in {month}","bg":"Спестихте {pct}% от дохода си през {month}","de":"Du hast im {month} {pct} % deines Einkommens behalten","es":"Ahorraste el {pct} % de tus ingresos en {month}","fr":"Vous avez gardé {pct} % de vos revenus en {month}","it":"Hai tenuto il {pct}% delle tue entrate a {month}","pl":"W {month} zostało Ci {pct}% dochodu","ro":"Ai păstrat {pct}% din venituri în {month}"},"insight.savings.titleNegative":{"en":"You spent more than you earned in {month}","bg":"През {month} разходите надминаха дохода","de":"Im {month} hast du mehr ausgegeben als eingenommen","es":"En {month} gastaste más de lo que ingresaste","fr":"En {month}, vous avez dépensé plus que vous n’avez gagné","it":"A {month} hai speso più di quanto hai guadagnato","pl":"W {month} wydatki przekroczyły dochód","ro":"În {month} ai cheltuit mai mult decât ai câștigat"},"insight.savings.up":{"en":"That's {diff} points more than your average of {avg}% in the 3 months before.","bg":"Това е с {diff} пункта повече от средното {avg}% за предишните 3 месеца.","de":"Das sind {diff} Punkte mehr als dein Schnitt von {avg} % in den 3 Monaten davor.","es":"Son {diff} puntos más que tu media del {avg} % en los 3 meses anteriores.","fr":"C’est {diff} points de plus que votre moyenne de {avg} % sur les 3 mois précédents.","it":"Sono {diff} punti in più della tua media del {avg}% nei 3 mesi precedenti.","pl":"To o {diff} pkt proc. więcej niż średnia {avg}% z 3 poprzednich miesięcy.","ro":"Sunt cu {diff} puncte mai mult decât media de {avg}% din cele 3 luni dinainte."},"insight.savings.down":{"en":"That's {diff} points less than your average of {avg}% in the 3 months before.","bg":"Това е с {diff} пункта по-малко от средното {avg}% за предишните 3 месеца.","de":"Das sind {diff} Punkte weniger als dein Schnitt von {avg} % in den 3 Monaten davor.","es":"Son {diff} puntos menos que tu media del {avg} % en los 3 meses anteriores.","fr":"C’est {diff} points de moins que votre moyenne de {avg} % sur les 3 mois précédents.","it":"Sono {diff} punti in meno della tua media del {avg}% nei 3 mesi precedenti.","pl":"To o {diff} pkt proc. mniej niż średnia {avg}% z 3 poprzednich miesięcy.","ro":"Sunt cu {diff} puncte mai puțin decât media de {avg}% din cele 3 luni dinainte."},"insight.networth.title":{"en":"Your net worth passed {amount}","bg":"Нетната ви стойност надмина {amount}","de":"Dein Nettovermögen hat {amount} überschritten","es":"Tu patrimonio neto superó {amount}","fr":"Votre patrimoine net a dépassé {amount}","it":"Il tuo patrimonio netto ha superato {amount}","pl":"Twoja wartość netto przekroczyła {amount}","ro":"Averea ta netă a depășit {amount}"},"insight.networth.body":{"en":"It is now {amount}.","bg":"Сега е {amount}.","de":"Es beträgt jetzt {amount}.","es":"Ahora es de {amount}.","fr":"Il est maintenant de {amount}.","it":"Ora è {amount}.","pl":"Wynosi teraz {amount}.","ro":"Acum este {amount}."},"insight.fees.title":{"en":"Bank fees and commissions in {month}: {amount}","bg":"Банкови такси и комисионни през {month}: {amount}","de":"Bankgebühren und Provisionen im {month}: {amount}","es":"Comisiones bancarias en {month}: {amount}","fr":"Frais bancaires et commissions en {month} : {amount}","it":"Commissioni bancarie a {month}: {amount}","pl":"Opłaty i prowizje bankowe w {month}: {amount}","ro":"Comisioane bancare în {month}: {amount}"},"insight.fees.body":{"en":"{year} in the last 12 months.","bg":"{year} за последните 12 месеца.","de":"{year} in den letzten 12 Monaten.","es":"{year} en los últimos 12 meses.","fr":"{year} sur les 12 derniers mois.","it":"{year} negli ultimi 12 mesi.","pl":"{year} w ostatnich 12 miesiącach.","ro":"{year} în ultimele 12 luni."},"bill.price.title":{"en":"{name}: price changed from {old} to {new}","bg":"{name}: цената се промени от {old} на {new}","de":"{name}: Preis von {old} auf {new} geändert","es":"{name}: el precio cambió de {old} a {new}","fr":"{name} : prix passé de {old} à {new}","it":"{name}: il prezzo è passato da {old} a {new}","pl":"{name}: cena zmieniła się z {old} na {new}","ro":"{name}: prețul s-a schimbat de la {old} la {new}"},"bill.price.more":{"en":"The last two charges were at the new price. That's {amount} more a year.","bg":"Последните две плащания са на новата цена. Това са {amount} повече на година.","de":"Die letzten zwei Abbuchungen hatten den neuen Preis. Das sind {amount} mehr im Jahr.","es":"Los dos últimos cargos fueron al nuevo precio. Son {amount} más al año.","fr":"Les deux derniers prélèvements étaient au nouveau prix. Cela fait {amount} de plus par an.","it":"Gli ultimi due addebiti erano al nuovo prezzo. Sono {amount} in più all’anno.","pl":"Dwa ostatnie obciążenia były po nowej cenie. To {amount} więcej rocznie.","ro":"Ultimele două plăți au fost la noul preț. Înseamnă {amount} în plus pe an."},"bill.price.less":{"en":"The last two charges were at the new price. That's {amount} less a year.","bg":"Последните две плащания са на новата цена. Това са {amount} по-малко на година.","de":"Die letzten zwei Abbuchungen hatten den neuen Preis. Das sind {amount} weniger im Jahr.","es":"Los dos últimos cargos fueron al nuevo precio. Son {amount} menos al año.","fr":"Les deux derniers prélèvements étaient au nouveau prix. Cela fait {amount} de moins par an.","it":"Gli ultimi due addebiti erano al nuovo prezzo. Sono {amount} in meno all’anno.","pl":"Dwa ostatnie obciążenia były po nowej cenie. To {amount} mniej rocznie.","ro":"Ultimele două plăți au fost la noul preț. Înseamnă {amount} mai puțin pe an."},"bill.missed.title":{"en":"No charge from {name} this time","bg":"Няма плащане към {name} този път","de":"Diesmal keine Abbuchung von {name}","es":"Esta vez no hay cargo de {name}","fr":"Pas de prélèvement de {name} cette fois","it":"Nessun addebito da {name} questa volta","pl":"Tym razem brak obciążenia od {name}","ro":"De data aceasta nu există plată către {name}"},"bill.missed.body":{"en":"It usually comes around {date} ({amount}). If you cancelled it, hide it under Subscriptions.","bg":"Обикновено идва около {date} ({amount}). Ако сте го спрели, скрийте го в Абонаменти.","de":"Sie kommt meist um den {date} ({amount}). Falls du gekündigt hast, blende sie unter Abos aus.","es":"Suele llegar hacia el {date} ({amount}). Si lo cancelaste, ocúltalo en Suscripciones.","fr":"Il arrive d’habitude vers le {date} ({amount}). Si vous l’avez résilié, masquez-le dans Abonnements.","it":"Di solito arriva intorno al {date} ({amount}). Se l’hai disdetto, nascondilo in Abbonamenti.","pl":"Zwykle przychodzi około {date} ({amount}). Jeśli z niego zrezygnowano, ukryj go w Subskrypcjach.","ro":"De obicei vine în jurul datei de {date} ({amount}). Dacă l-ai anulat, ascunde-l în Abonamente."},"transfer.title":{"en":"Possible transfers between your accounts: {count}","bg":"Възможни преводи между вашите сметки: {count}","de":"Mögliche Überweisungen zwischen deinen Konten: {count}","es":"Posibles transferencias entre tus cuentas: {count}","fr":"Virements possibles entre vos comptes : {count}","it":"Possibili trasferimenti tra i tuoi conti: {count}","pl":"Możliwe przelewy między Twoimi kontami: {count}","ro":"Posibile transferuri între conturile tale: {count}"},"transfer.body":{"en":"Money left one account and the same amount reached another. Link them so they don't count as spending and income.","bg":"Пари излязоха от една сметка и същата сума влезе в друга. Свържете ги, за да не се броят за разход и приход.","de":"Geld ging von einem Konto ab und derselbe Betrag kam auf einem anderen an. Verknüpfe beides, damit es nicht als Ausgabe und Einnahme zählt.","es":"Salió dinero de una cuenta y el mismo importe llegó a otra. Vincúlalos para que no cuenten como gasto e ingreso.","fr":"De l’argent a quitté un compte et le même montant est arrivé sur un autre. Reliez-les pour qu’ils ne comptent ni comme dépense ni comme revenu.","it":"Del denaro è uscito da un conto e lo stesso importo è entrato in un altro. Collegali perché non contino come spesa ed entrata.","pl":"Pieniądze wyszły z jednego konta, a ta sama kwota wpłynęła na inne. Połącz je, aby nie liczyły się jako wydatek i dochód.","ro":"Bani au ieșit dintr-un cont și aceeași sumă a intrat în altul. Leagă-le ca să nu conteze drept cheltuială și venit."},"coverage.title":{"en":"No {month} statement yet for {account}","bg":"Още няма извлечение за {month} за {account}","de":"Noch kein Auszug für {month} von {account}","es":"Aún no hay extracto de {month} de {account}","fr":"Pas encore de relevé de {month} pour {account}","it":"Ancora nessun estratto conto di {month} per {account}","pl":"Brak jeszcze wyciągu za {month} dla {account}","ro":"Încă nu există extras pentru {month} la {account}"},"coverage.body":{"en":"Import it so your budget and reports for {month} are complete.","bg":"Импортирайте го, за да са пълни бюджетът и отчетите за {month}.","de":"Importiere ihn, damit Budget und Berichte für {month} vollständig sind.","es":"Impórtalo para que el presupuesto y los informes de {month} estén completos.","fr":"Importez-le pour que le budget et les rapports de {month} soient complets.","it":"Importalo perché budget e report di {month} siano completi.","pl":"Zaimportuj go, aby budżet i raporty za {month} były pełne.","ro":"Importă-l ca bugetul și rapoartele pentru {month} să fie complete."},"demo.toSavings":{"en":"Transfer to savings","bg":"Превод към спестовна сметка","de":"Übertrag aufs Sparkonto","es":"Traspaso a la cuenta de ahorro","fr":"Virement vers l’épargne","it":"Trasferimento al risparmio","pl":"Przelew na oszczędności","ro":"Transfer în contul de economii"},"account.card":{"en":"card","bg":"карта","de":"Karte","es":"tarjeta","fr":"carte","it":"carta","pl":"karta","ro":"card"},"demo.card":{"en":"Credit card","bg":"Кредитна карта","de":"Kreditkarte","es":"Tarjeta de crédito","fr":"Carte de crédit","it":"Carta di credito","pl":"Karta kredytowa","ro":"Card de credit"},"demo.cardTopUp":{"en":"Credit card top-up","bg":"Погасяване на кредитна карта","de":"Kreditkarte ausgleichen","es":"Pago de la tarjeta de crédito","fr":"Remboursement de la carte de crédit","it":"Ricarica della carta di credito","pl":"Spłata karty kredytowej","ro":"Plata cardului de credit"},"demo.r.transfer":{"en":"- {amount} moved between your own accounts counts as spending until you confirm it as a transfer (Accounts page).","bg":"- {amount}, преместени между ваши сметки, се броят за разход, докато не ги потвърдите като превод (страница „Сметки“).","de":"- {amount} zwischen deinen eigenen Konten zählen als Ausgabe, bis du sie als Umbuchung bestätigst (Seite „Konten“).","es":"- {amount} movidos entre tus propias cuentas cuentan como gasto hasta que los confirmes como transferencia (página Cuentas).","fr":"- {amount} déplacés entre vos propres comptes comptent comme dépense tant que vous ne les confirmez pas comme virement (page Comptes).","it":"- {amount} spostati tra i tuoi conti contano come spesa finché non li confermi come trasferimento (pagina Conti).","pl":"- {amount} przeniesione między twoimi kontami liczą się jako wydatek, dopóki nie potwierdzisz ich jako przelewu (strona Konta).","ro":"- {amount} mutați între conturile tale contează drept cheltuială până îi confirmi ca transfer (pagina Conturi)."},"error:too_many_transactions":{"en":"You can keep at most {param} transactions. Delete old ones first.","bg":"Можете да пазите най-много {param} транзакции. Първо изтрийте стари.","de":"Du kannst höchstens {param} Transaktionen speichern. Lösche zuerst alte.","es":"Puedes guardar como máximo {param} movimientos. Borra primero algunos antiguos.","fr":"Vous pouvez conserver au plus {param} transactions. Supprimez d’abord les anciennes.","it":"Puoi conservare al massimo {param} transazioni. Elimina prima quelle vecchie.","pl":"Możesz przechowywać najwyżej {param} transakcji. Najpierw usuń stare.","ro":"Poți păstra cel mult {param} tranzacții. Șterge mai întâi pe cele vechi."},"seed:Храна и супермаркет":{"en":"Groceries","bg":"Храна и супермаркет","de":"Lebensmittel","es":"Supermercado","fr":"Courses","it":"Spesa alimentare","pl":"Zakupy spożywcze","ro":"Alimente și supermarket"},"seed:Ресторанти и кафе":{"en":"Restaurants & cafés","bg":"Ресторанти и кафе","de":"Restaurants & Cafés","es":"Restaurantes y cafeterías","fr":"Restaurants et cafés","it":"Ristoranti e bar","pl":"Restauracje i kawiarnie","ro":"Restaurante și cafenele"},"seed:Транспорт и гориво":{"en":"Transport & fuel","bg":"Транспорт и гориво","de":"Verkehr & Tanken","es":"Transporte y combustible","fr":"Transport et carburant","it":"Trasporti e carburante","pl":"Transport i paliwo","ro":"Transport și combustibil"},"seed:Жилище и наем":{"en":"Housing & rent","bg":"Жилище и наем","de":"Wohnen & Miete","es":"Vivienda y alquiler","fr":"Logement et loyer","it":"Casa e affitto","pl":"Mieszkanie i czynsz","ro":"Locuință și chirie"},"seed:Сметки и комунални":{"en":"Bills & utilities","bg":"Сметки и комунални","de":"Rechnungen & Nebenkosten","es":"Facturas y suministros","fr":"Factures et charges","it":"Bollette e utenze","pl":"Rachunki i media","ro":"Facturi și utilități"},"seed:Телефон и интернет":{"en":"Phone & internet","bg":"Телефон и интернет","de":"Telefon & Internet","es":"Teléfono e internet","fr":"Téléphone et Internet","it":"Telefono e internet","pl":"Telefon i internet","ro":"Telefon și internet"},"seed:Абонаменти":{"en":"Subscriptions","bg":"Абонаменти","de":"Abos","es":"Suscripciones","fr":"Abonnements","it":"Abbonamenti","pl":"Subskrypcje","ro":"Abonamente"},"seed:Здраве":{"en":"Health","bg":"Здраве","de":"Gesundheit","es":"Salud","fr":"Santé","it":"Salute","pl":"Zdrowie","ro":"Sănătate"},"seed:Пазаруване":{"en":"Shopping","bg":"Пазаруване","de":"Einkäufe","es":"Compras","fr":"Achats","it":"Acquisti","pl":"Zakupy","ro":"Cumpărături"},"seed:Развлечения":{"en":"Entertainment","bg":"Развлечения","de":"Freizeit","es":"Ocio","fr":"Loisirs","it":"Svago","pl":"Rozrywka","ro":"Divertisment"},"seed:Пътувания":{"en":"Travel","bg":"Пътувания","de":"Reisen","es":"Viajes","fr":"Voyages","it":"Viaggi","pl":"Podróże","ro":"Călătorii"},"seed:Образование":{"en":"Education","bg":"Образование","de":"Bildung","es":"Educación","fr":"Éducation","it":"Istruzione","pl":"Edukacja","ro":"Educație"},"seed:Подаръци":{"en":"Gifts","bg":"Подаръци","de":"Geschenke","es":"Regalos","fr":"Cadeaux","it":"Regali","pl":"Prezenty","ro":"Cadouri"},"seed:Такси и комисионни":{"en":"Fees & commissions","bg":"Такси и комисионни","de":"Gebühren & Provisionen","es":"Comisiones","fr":"Frais et commissions","it":"Commissioni","pl":"Opłaty i prowizje","ro":"Taxe și comisioane"},"seed:Други разходи":{"en":"Other expenses","bg":"Други разходи","de":"Sonstige Ausgaben","es":"Otros gastos","fr":"Autres dépenses","it":"Altre uscite","pl":"Inne wydatki","ro":"Alte cheltuieli"},"seed:Заплата":{"en":"Salary","bg":"Заплата","de":"Gehalt","es":"Salario","fr":"Salaire","it":"Stipendio","pl":"Wynagrodzenie","ro":"Salariu"},"seed:Допълнителен доход":{"en":"Extra income","bg":"Допълнителен доход","de":"Nebeneinkommen","es":"Ingresos extra","fr":"Revenus complémentaires","it":"Entrate extra","pl":"Dodatkowy dochód","ro":"Venit suplimentar"},"seed:Лихви и дивиденти":{"en":"Interest & dividends","bg":"Лихви и дивиденти","de":"Zinsen & Dividenden","es":"Intereses y dividendos","fr":"Intérêts et dividendes","it":"Interessi e dividendi","pl":"Odsetki i dywidendy","ro":"Dobânzi și dividende"},"seed:Други приходи":{"en":"Other income","bg":"Други приходи","de":"Sonstige Einnahmen","es":"Otros ingresos","fr":"Autres revenus","it":"Altre entrate","pl":"Inne przychody","ro":"Alte venituri"},"seed:Вътрешен превод":{"en":"Internal transfer","bg":"Вътрешен превод","de":"Interne Umbuchung","es":"Transferencia interna","fr":"Virement interne","it":"Trasferimento interno","pl":"Przelew wewnętrzny","ro":"Transfer intern"},"seed:Приятели и близки":{"en":"Friends and family","bg":"Приятели и близки","de":"Freunde und Familie","es":"Amigos y familia","fr":"Amis et famille","it":"Amici e famiglia","pl":"Przyjaciele i rodzina","ro":"Prieteni și familie"},"seed:Инвестиции":{"en":"Investments","bg":"Инвестиции","de":"Investitionen","es":"Inversiones","fr":"Investissements","it":"Investimenti","pl":"Inwestycje","ro":"Investiții"},"seed:Ръчни активи":{"en":"Manual assets","bg":"Ръчни активи","de":"Manuelle Anlagen","es":"Activos manuales","fr":"Actifs manuels","it":"Asset manuali","pl":"Aktywa ręczne","ro":"Active manuale"},"seed:Пари в брой":{"en":"Cash","bg":"Пари в брой","de":"Bargeld","es":"Efectivo","fr":"Espèces","it":"Contanti","pl":"Gotówka","ro":"Numerar"},"seed:Ръчно въведени":{"en":"Entered by hand","bg":"Ръчно въведени","de":"Manuell erfasst","es":"Introducidos a mano","fr":"Saisis à la main","it":"Inseriti a mano","pl":"Wpisane ręcznie","ro":"Introduse manual"},"seed:По подразбиране":{"en":"Default","bg":"По подразбиране","de":"Standard","es":"Predeterminado","fr":"Par défaut","it":"Predefinito","pl":"Domyślne","ro":"Implicit"},"seed:Целият месечен бюджет":{"en":"Whole monthly budget","bg":"Целият месечен бюджет","de":"Gesamtes Monatsbudget","es":"Todo el presupuesto mensual","fr":"Tout le budget mensuel","it":"Intero budget mensile","pl":"Cały budżet miesięczny","ro":"Tot bugetul lunar"},"error:missing_key_fields":{"en":"Fill in every field of the key.","bg":"Попълнете всички полета на ключа.","de":"Fülle alle Felder des Schlüssels aus.","es":"Rellena todos los campos de la clave.","fr":"Remplissez tous les champs de la clé.","it":"Compila tutti i campi della chiave.","pl":"Wypełnij wszystkie pola klucza.","ro":"Completează toate câmpurile cheii."},"error:exchange_key_rights":{"en":"{param}: this key can do more than read (trade, transfer or withdraw). Create a read-only key.","bg":"{param}: този ключ може повече от четене (търговия, превод или теглене). Създайте ключ само за четене.","de":"{param}: Dieser Schlüssel kann mehr als lesen (handeln, überweisen oder abheben). Erstellen Sie einen Nur-Lese-Schlüssel.","es":"{param}: esta clave puede hacer más que leer (operar, transferir o retirar). Crea una clave de solo lectura.","fr":"{param} : cette clé peut faire plus que lire (trader, transférer ou retirer). Créez une clé en lecture seule.","it":"{param}: questa chiave può fare più che leggere (trading, trasferimenti o prelievi). Crea una chiave di sola lettura.","pl":"{param}: ten klucz może więcej niż czytać (handel, przelewy lub wypłaty). Utwórz klucz tylko do odczytu.","ro":"{param}: această cheie poate mai mult decât citire (tranzacții, transferuri sau retrageri). Creează o cheie doar pentru citire."},"error:exchange_rights_unknown":{"en":"{param} didn’t say what this key may do, so KontoMate doesn’t use it. Create a new read-only key.","bg":"{param} не съобщи какво позволява този ключ, затова KontoMate не го използва. Създайте нов ключ само за четене.","de":"{param} hat nicht mitgeteilt, was dieser Schlüssel darf, deshalb verwendet KontoMate ihn nicht. Erstelle einen neuen Schlüssel nur mit Leserechten.","es":"{param} no indicó qué permite esta clave, por eso KontoMate no la usa. Crea una clave nueva de solo lectura.","fr":"{param} n’a pas indiqué ce que cette clé autorise, KontoMate ne l’utilise donc pas. Créez une nouvelle clé en lecture seule.","it":"{param} non ha indicato cosa permette questa chiave, quindi KontoMate non la usa. Crea una nuova chiave di sola lettura.","pl":"{param} nie podał, na co pozwala ten klucz, dlatego KontoMate go nie używa. Utwórz nowy klucz tylko do odczytu.","ro":"{param} nu a precizat ce permite această cheie, așa că KontoMate nu o folosește. Creează o cheie nouă doar pentru citire."},"error:bybit_key_unknown":{"en":"Bybit doesn’t know this key. Check that you copied all of it. Keys from Bybit’s European site (bybit.eu) may not work, because Bybit keeps them for its partner apps; import your positions instead.","bg":"Bybit не познава този ключ. Проверете дали сте го копирали целия. Ключове от европейския сайт на Bybit (bybit.eu) може да не работят, защото Bybit ги пази за партньорските си приложения; вместо това импортирайте позициите си.","de":"Bybit kennt diesen Schlüssel nicht. Prüfe, ob du ihn vollständig kopiert hast. Schlüssel der europäischen Bybit-Seite (bybit.eu) funktionieren möglicherweise nicht, weil Bybit sie Partner-Apps vorbehält; importiere stattdessen deine Positionen.","es":"Bybit no reconoce esta clave. Comprueba que la has copiado entera. Las claves del sitio europeo de Bybit (bybit.eu) pueden no funcionar, porque Bybit las reserva para sus aplicaciones asociadas; en su lugar, importa tus posiciones.","fr":"Bybit ne connaît pas cette clé. Vérifiez que vous l’avez copiée en entier. Les clés du site européen de Bybit (bybit.eu) peuvent ne pas fonctionner, car Bybit les réserve à ses applications partenaires ; importez plutôt vos positions.","it":"Bybit non riconosce questa chiave. Controlla di averla copiata tutta. Le chiavi del sito europeo di Bybit (bybit.eu) potrebbero non funzionare, perché Bybit le riserva alle app partner; importa invece le tue posizioni.","pl":"Bybit nie zna tego klucza. Sprawdź, czy został skopiowany w całości. Klucze z europejskiej strony Bybit (bybit.eu) mogą nie działać, bo Bybit rezerwuje je dla aplikacji partnerskich; zamiast tego zaimportuj swoje pozycje.","ro":"Bybit nu recunoaște această cheie. Verifică dacă ai copiat-o în întregime. Cheile de pe site-ul european Bybit (bybit.eu) pot să nu funcționeze, pentru că Bybit le rezervă aplicațiilor partenere; importă în schimb pozițiile tale."},"error:service_unreachable":{"en":"Can’t reach {param}. Check your internet connection and try again.","bg":"Няма връзка с {param}. Проверете интернет връзката си и опитайте отново.","de":"{param} ist nicht erreichbar. Prüfe deine Internetverbindung und versuche es erneut.","es":"No se puede conectar con {param}. Comprueba tu conexión a internet e inténtalo de nuevo.","fr":"Impossible de joindre {param}. Vérifiez votre connexion internet et réessayez.","it":"Impossibile raggiungere {param}. Controlla la connessione a internet e riprova.","pl":"Brak połączenia z {param}. Sprawdź połączenie z internetem i spróbuj ponownie.","ro":"Nu se poate realiza conexiunea cu {param}. Verifică conexiunea la internet și încearcă din nou."},"error:service_timeout":{"en":"{param} didn’t answer in time. Try again later.","bg":"{param} не отговори навреме. Опитайте отново по-късно.","de":"{param} hat nicht rechtzeitig geantwortet. Versuche es später erneut.","es":"{param} no respondió a tiempo. Inténtalo más tarde.","fr":"{param} n’a pas répondu à temps. Réessayez plus tard.","it":"{param} non ha risposto in tempo. Riprova più tardi.","pl":"{param} nie odpowiedział na czas. Spróbuj ponownie później.","ro":"{param} nu a răspuns la timp. Încearcă din nou mai târziu."},"error:service_bad_answer":{"en":"{param} sent an answer KontoMate can’t read. Try again later.","bg":"{param} изпрати отговор, който KontoMate не може да прочете. Опитайте отново по-късно.","de":"{param} hat eine Antwort geschickt, die KontoMate nicht lesen kann. Versuche es später erneut.","es":"{param} envió una respuesta que KontoMate no puede leer. Inténtalo más tarde.","fr":"{param} a envoyé une réponse que KontoMate ne peut pas lire. Réessayez plus tard.","it":"{param} ha inviato una risposta che KontoMate non riesce a leggere. Riprova più tardi.","pl":"{param} przysłał odpowiedź, której KontoMate nie potrafi odczytać. Spróbuj ponownie później.","ro":"{param} a trimis un răspuns pe care KontoMate nu îl poate citi. Încearcă din nou mai târziu."},"error:sync_incomplete":{"en":"{param}: not everything could be read this time. Nothing was removed, and the next sync tries again.","bg":"{param}: този път не всичко можа да бъде прочетено. Нищо не е премахнато, следващата синхронизация ще опита отново.","de":"{param}: Diesmal konnte nicht alles gelesen werden. Es wurde nichts entfernt, die nächste Synchronisierung versucht es erneut.","es":"{param}: esta vez no se pudo leer todo. No se ha eliminado nada y la próxima sincronización lo intentará de nuevo.","fr":"{param} : tout n’a pas pu être lu cette fois. Rien n’a été supprimé et la prochaine synchronisation réessaiera.","it":"{param}: questa volta non è stato possibile leggere tutto. Non è stato rimosso nulla e la prossima sincronizzazione riproverà.","pl":"{param}: tym razem nie udało się odczytać wszystkiego. Nic nie zostało usunięte, a następna synchronizacja spróbuje ponownie.","ro":"{param}: de data aceasta nu s-a putut citi totul. Nu s-a șters nimic, iar următoarea sincronizare va încerca din nou."},"error:coinbase_key_format":{"en":"The Coinbase private key could not be read. Use an ECDSA key and paste the whole PEM, including the BEGIN and END lines.","bg":"Частният ключ на Coinbase не може да се прочете. Използвайте ECDSA ключ и поставете целия PEM с редовете BEGIN и END.","de":"Der private Coinbase-Schlüssel ist nicht lesbar. Einen ECDSA-Schlüssel verwenden und das ganze PEM inkl. BEGIN- und END-Zeile einfügen.","es":"No se pudo leer la clave privada de Coinbase. Usa una clave ECDSA y pega el PEM completo con las líneas BEGIN y END.","fr":"La clé privée Coinbase est illisible. Utilisez une clé ECDSA et collez le PEM entier, lignes BEGIN et END comprises.","it":"Impossibile leggere la chiave privata Coinbase. Usa una chiave ECDSA e incolla l’intero PEM, righe BEGIN ed END comprese.","pl":"Nie można odczytać klucza prywatnego Coinbase. Użyj klucza ECDSA i wklej cały PEM z liniami BEGIN i END.","ro":"Cheia privată Coinbase nu poate fi citită. Folosește o cheie ECDSA și lipește tot PEM-ul, cu liniile BEGIN și END."},"error:binance_blocked":{"en":"Binance's firewall blocked the request ({param}). It usually lifts within about 5 minutes; sync Binance again later.","bg":"Защитната стена на Binance блокира заявката ({param}). Обикновено се вдига до около 5 минути; синхронизирайте Binance отново по-късно.","de":"Die Firewall von Binance hat die Anfrage blockiert ({param}). Meist ist das nach etwa 5 Minuten vorbei; Binance später erneut synchronisieren.","es":"El cortafuegos de Binance bloqueó la solicitud ({param}). Suele levantarse en unos 5 minutos; sincroniza Binance más tarde.","fr":"Le pare-feu de Binance a bloqué la requête ({param}). Cela se lève en général en 5 minutes environ ; synchronisez Binance plus tard.","it":"Il firewall di Binance ha bloccato la richiesta ({param}). Di solito si sblocca in circa 5 minuti; sincronizza Binance più tardi.","pl":"Zapora Binance zablokowała żądanie ({param}). Zwykle mija to po ok. 5 minutach; zsynchronizuj Binance później.","ro":"Firewall-ul Binance a blocat cererea ({param}). De obicei se ridică în circa 5 minute; sincronizează Binance mai târziu."},"error:binance_rate_limited":{"en":"Binance says there were too many requests. Wait a few minutes before syncing Binance again.","bg":"Binance съобщава за твърде много заявки. Изчакайте няколко минути, преди да синхронизирате Binance отново.","de":"Binance meldet zu viele Anfragen. Warten Sie einige Minuten, bevor Sie Binance erneut synchronisieren.","es":"Binance indica demasiadas solicitudes. Espera unos minutos antes de sincronizar Binance de nuevo.","fr":"Binance signale trop de requêtes. Attendez quelques minutes avant de resynchroniser Binance.","it":"Binance segnala troppe richieste. Attendi qualche minuto prima di sincronizzare di nuovo Binance.","pl":"Binance zgłasza zbyt wiele żądań. Odczekaj kilka minut przed ponowną synchronizacją Binance.","ro":"Binance raportează prea multe cereri. Așteaptă câteva minute înainte de a sincroniza din nou Binance."},"error:eb_close_failed":{"en":"Enable Banking couldn't close the bank access right now, so nothing was changed. Try again in a few minutes.","bg":"Enable Banking не успя да затвори достъпа до банката в момента, затова нищо не е променено. Опитайте отново след няколко минути.","de":"Enable Banking konnte den Bankzugang gerade nicht schließen, daher wurde nichts geändert. Versuche es in ein paar Minuten erneut.","es":"Enable Banking no pudo cerrar ahora el acceso al banco, así que no se ha cambiado nada. Inténtalo de nuevo en unos minutos.","fr":"Enable Banking n’a pas pu fermer l’accès à la banque pour le moment, donc rien n’a été modifié. Réessayez dans quelques minutes.","it":"Enable Banking non è riuscito a chiudere ora l’accesso alla banca, quindi non è stato modificato nulla. Riprova tra qualche minuto.","pl":"Enable Banking nie mógł teraz zamknąć dostępu do banku, więc nic nie zostało zmienione. Spróbuj ponownie za kilka minut.","ro":"Enable Banking nu a putut închide acum accesul la bancă, așa că nu s-a schimbat nimic. Încearcă din nou peste câteva minute."},"error:invalid_feedback_kind":{"en":"Choose what the feedback is about","bg":"Изберете за какво е обратната връзка","de":"Wähle, worum es im Feedback geht","es":"Elige de qué trata la opinión","fr":"Choisissez le sujet de l’avis","it":"Scegli di cosa tratta il feedback","pl":"Wybierz, czego dotyczy opinia","ro":"Alege despre ce este feedbackul"},"error:invalid_rating":{"en":"The rating must be 1 to 5 stars","bg":"Оценката трябва да е от 1 до 5 звезди","de":"Die Bewertung muss 1 bis 5 Sterne sein","es":"La valoración debe ser de 1 a 5 estrellas","fr":"La note doit être de 1 à 5 étoiles","it":"Il voto deve essere da 1 a 5 stelle","pl":"Ocena musi wynosić od 1 do 5 gwiazdek","ro":"Nota trebuie să fie între 1 și 5 stele"},"error:invalid_screenshot":{"en":"The screenshot can't be used: attach a smaller JPEG or PNG image","bg":"Снимката не може да се използва: прикачете по-малко JPEG или PNG изображение","de":"Der Screenshot kann nicht verwendet werden: Hänge ein kleineres JPEG- oder PNG-Bild an","es":"La captura no se puede usar: adjunta una imagen JPEG o PNG más pequeña","fr":"La capture ne peut pas être utilisée : joignez une image JPEG ou PNG plus petite","it":"Lo screenshot non può essere usato: allega un’immagine JPEG o PNG più piccola","pl":"Nie można użyć zrzutu: dołącz mniejszy obraz JPEG lub PNG","ro":"Captura nu poate fi folosită: atașează o imagine JPEG sau PNG mai mică"},"error:plan_quota_assistant":{"en":"You've used this month's assistant messages. They start again on the 1st; Pro gives more.","bg":"Използвахте съобщенията към асистента за този месец. Започват отначало на 1-во число; Pro дава повече.","de":"Du hast die Assistent-Nachrichten dieses Monats aufgebraucht. Sie beginnen am 1. neu; Pro bietet mehr.","es":"Has usado los mensajes al asistente de este mes. Vuelven a empezar el día 1; Pro da más.","fr":"Vous avez utilisé les messages à l’assistant de ce mois. Ils repartent le 1er ; Pro en offre davantage.","it":"Hai usato i messaggi all’assistente di questo mese. Ripartono il 1°; Pro ne offre di più.","pl":"Wykorzystano wiadomości do asystenta na ten miesiąc. Odnowią się 1. dnia miesiąca; Pro daje więcej.","ro":"Ai folosit mesajele către asistent din luna aceasta. Încep din nou pe 1; Pro oferă mai multe."},"error:plan_quota_import":{"en":"You've used this month's AI imports. They start again on the 1st; Pro gives more.","bg":"Използвахте импортите с AI за този месец. Започват отначало на 1-во число; Pro дава повече.","de":"Du hast die KI-Importe dieses Monats aufgebraucht. Sie beginnen am 1. neu; Pro bietet mehr.","es":"Has usado las importaciones con IA de este mes. Vuelven a empezar el día 1; Pro da más.","fr":"Vous avez utilisé les imports par IA de ce mois. Ils repartent le 1er ; Pro en offre davantage.","it":"Hai usato le importazioni con IA di questo mese. Ripartono il 1°; Pro ne offre di più.","pl":"Wykorzystano importy AI na ten miesiąc. Odnowią się 1. dnia miesiąca; Pro daje więcej.","ro":"Ai folosit importurile cu AI din luna aceasta. Încep din nou pe 1; Pro oferă mai multe."},"error:plan_limit_goals":{"en":"Your plan's goals are used up. Pro has no limit.","bg":"Целите във вашия план са изчерпани. Pro няма лимит.","de":"Die Ziele deines Tarifs sind ausgeschöpft. Pro hat keine Grenze.","es":"Has usado los objetivos de tu plan. Pro no tiene límite.","fr":"Les objectifs de votre formule sont épuisés. Pro n’a pas de limite.","it":"Hai esaurito gli obiettivi del tuo piano. Pro non ha limiti.","pl":"Limit celów w twoim planie został wyczerpany. Pro nie ma limitu.","ro":"Ai epuizat obiectivele planului tău. Pro nu are limită."},"error:plan_limit_watchlist":{"en":"Your plan's watchlist is full. Pro holds more.","bg":"Списъкът за наблюдение във вашия план е пълен. Pro побира повече.","de":"Die Beobachtungsliste deines Tarifs ist voll. Pro fasst mehr.","es":"La lista de seguimiento de tu plan está llena. Pro admite más.","fr":"La liste de suivi de votre formule est pleine. Pro en contient davantage.","it":"La lista di osservazione del tuo piano è piena. Pro ne contiene di più.","pl":"Lista obserwowanych w twoim planie jest pełna. Pro mieści więcej.","ro":"Lista de urmărire a planului tău este plină. Pro are loc pentru mai multe."},"error:plan_limit_bank_connections":{"en":"Your plan's bank connections are used up. Pro connects as many banks as you like.","bg":"Свързаните банки във вашия план са изчерпани. Pro свързва колкото банки искате.","de":"Die Bankverbindungen deines Tarifs sind ausgeschöpft. Mit Pro verbindest du beliebig viele Banken.","es":"Has usado las conexiones bancarias de tu plan. Pro conecta todos los bancos que quieras.","fr":"Les connexions bancaires de votre formule sont épuisées. Pro connecte autant de banques que vous voulez.","it":"Hai esaurito i collegamenti bancari del tuo piano. Pro collega tutte le banche che vuoi.","pl":"Limit połączeń z bankami w twoim planie został wyczerpany. Pro łączy dowolną liczbę banków.","ro":"Ai epuizat conexiunile bancare ale planului tău. Pro conectează câte bănci vrei."},"error:plan_limit_platforms":{"en":"Your plan's platforms are used up. Pro connects as many platforms as you like.","bg":"Платформите във вашия план са изчерпани. Pro свързва колкото платформи искате.","de":"Die Plattformen deines Tarifs sind ausgeschöpft. Mit Pro verbindest du beliebig viele Plattformen.","es":"Has usado las plataformas de tu plan. Pro conecta todas las plataformas que quieras.","fr":"Les plateformes de votre formule sont épuisées. Pro connecte autant de plateformes que vous voulez.","it":"Hai esaurito le piattaforme del tuo piano. Pro collega tutte le piattaforme che vuoi.","pl":"Limit platform w twoim planie został wyczerpany. Pro łączy dowolną liczbę platform.","ro":"Ai epuizat platformele planului tău. Pro conectează câte platforme vrei."},"error:plan_pro_only":{"en":"This is part of Pro.","bg":"Това е част от Pro.","de":"Das gehört zu Pro.","es":"Esto forma parte de Pro.","fr":"Cela fait partie de Pro.","it":"Questo fa parte di Pro.","pl":"To jest część Pro.","ro":"Aceasta face parte din Pro."},"error:connection_not_found":{"en":"The connection wasn't found","bg":"Връзката не е намерена","de":"Die Verbindung wurde nicht gefunden","es":"No se encontró la conexión","fr":"La connexion est introuvable","it":"Connessione non trovata","pl":"Nie znaleziono połączenia","ro":"Conexiunea nu a fost găsită"},"error:wrong_code":{"en":"Wrong code","bg":"Грешен код","de":"Falscher Code","es":"Código incorrecto","fr":"Code incorrect","it":"Codice errato","pl":"Nieprawidłowy kod","ro":"Cod greșit"},"error:bank_not_found":{"en":"The bank wasn't found","bg":"Банката не е намерена","de":"Die Bank wurde nicht gefunden","es":"No se encontró el banco","fr":"La banque est introuvable","it":"Banca non trovata","pl":"Nie znaleziono banku","ro":"Banca nu a fost găsită"},"error:choose_bank":{"en":"Choose a bank","bg":"Изберете банка","de":"Wähle eine Bank","es":"Elige un banco","fr":"Choisissez une banque","it":"Scegli una banca","pl":"Wybierz bank","ro":"Alege o bancă"},"error:missing_bank_code":{"en":"The code from the bank is missing","bg":"Липсва код от банката","de":"Der Code der Bank fehlt","es":"Falta el código del banco","fr":"Le code de la banque est manquant","it":"Manca il codice della banca","pl":"Brakuje kodu z banku","ro":"Lipsește codul de la bancă"},"error:invalid_provider":{"en":"Invalid provider","bg":"Невалиден доставчик","de":"Ungültiger Anbieter","es":"Proveedor no válido","fr":"Fournisseur non valide","it":"Fornitore non valido","pl":"Nieprawidłowy dostawca","ro":"Furnizor nevalid"},"error:invalid_connection":{"en":"Invalid connection","bg":"Невалидна връзка","de":"Ungültige Verbindung","es":"Conexión no válida","fr":"Connexion non valide","it":"Connessione non valida","pl":"Nieprawidłowe połączenie","ro":"Conexiune nevalidă"},"error:cannot_remove_connection":{"en":"This connection can't be removed","bg":"Тази връзка не може да се премахне","de":"Diese Verbindung kann nicht entfernt werden","es":"Esta conexión no se puede quitar","fr":"Cette connexion ne peut pas être supprimée","it":"Questa connessione non può essere rimossa","pl":"Tego połączenia nie można usunąć","ro":"Această conexiune nu poate fi eliminată"},"error:totp_required":{"en":"Enter the code from your authenticator app","bg":"Въведете кода от приложението за удостоверяване","de":"Gib den Code aus deiner Authenticator-App ein","es":"Introduce el código de tu app de autenticación","fr":"Saisissez le code de votre application d’authentification","it":"Inserisci il codice della tua app di autenticazione","pl":"Wpisz kod z aplikacji uwierzytelniającej","ro":"Introdu codul din aplicația de autentificare"},"error:totp_invalid":{"en":"Wrong authentication code","bg":"Грешен код за удостоверяване","de":"Falscher Authentifizierungscode","es":"Código de autenticación incorrecto","fr":"Code d’authentification incorrect","it":"Codice di autenticazione errato","pl":"Nieprawidłowy kod uwierzytelniający","ro":"Cod de autentificare greșit"},"error:link_invalid":{"en":"This link is invalid or has expired. Ask for a new one.","bg":"Линкът е невалиден или е изтекъл. Поискайте нов.","de":"Dieser Link ist ungültig oder abgelaufen. Fordere einen neuen an.","es":"Este enlace no es válido o ha caducado. Pide uno nuevo.","fr":"Ce lien n’est pas valide ou a expiré. Demandez-en un nouveau.","it":"Questo link non è valido o è scaduto. Richiedine uno nuovo.","pl":"Ten link jest nieprawidłowy lub wygasł. Poproś o nowy.","ro":"Linkul nu este valid sau a expirat. Cere unul nou."},"error:totp_locked":{"en":"Too many wrong codes. Wait 15 minutes and try again.","bg":"Твърде много грешни кодове. Изчакайте 15 минути и опитайте отново.","de":"Zu viele falsche Codes. Warte 15 Minuten und versuche es erneut.","es":"Demasiados códigos incorrectos. Espera 15 minutos y vuelve a intentarlo.","fr":"Trop de codes erronés. Attendez 15 minutes et réessayez.","it":"Troppi codici errati. Attendi 15 minuti e riprova.","pl":"Zbyt wiele błędnych kodów. Odczekaj 15 minut i spróbuj ponownie.","ro":"Prea multe coduri greșite. Așteaptă 15 minute și încearcă din nou."},"error:auth_rate_limited":{"en":"Too many sign-up or password-reset requests from your network. Try again in an hour.","bg":"Твърде много заявки за регистрация или нова парола от вашата мрежа. Опитайте отново след час.","de":"Zu viele Registrierungs- oder Passwort-Anfragen aus deinem Netzwerk. Versuche es in einer Stunde erneut.","es":"Demasiadas solicitudes de registro o de restablecimiento de contraseña desde tu red. Vuelve a intentarlo en una hora.","fr":"Trop de demandes d’inscription ou de réinitialisation du mot de passe depuis votre réseau. Réessayez dans une heure.","it":"Troppe richieste di registrazione o di reimpostazione della password dalla tua rete. Riprova tra un’ora.","pl":"Zbyt wiele próśb o rejestrację lub reset hasła z Twojej sieci. Spróbuj ponownie za godzinę.","ro":"Prea multe cereri de înregistrare sau de resetare a parolei din rețeaua ta. Încearcă din nou peste o oră."},"error:binance_key_rights":{"en":"The Binance key has {param} rights. Create a read-only key.","bg":"Binance ключът има права за {param}. Създайте ключ само за четене.","de":"Der Binance-Schlüssel hat {param}-Rechte. Erstelle einen Nur-Lese-Schlüssel.","es":"La clave de Binance tiene permisos de {param}. Crea una clave de solo lectura.","fr":"La clé Binance a des droits {param}. Créez une clé en lecture seule.","it":"La chiave Binance ha permessi {param}. Crea una chiave di sola lettura.","pl":"Klucz Binance ma uprawnienia {param}. Utwórz klucz tylko do odczytu.","ro":"Cheia Binance are drepturi {param}. Creează o cheie doar pentru citire."},"error:eb_not_configured":{"en":"Enable Banking isn't set up","bg":"Enable Banking не е настроен","de":"Enable Banking ist nicht eingerichtet","es":"Enable Banking no está configurado","fr":"Enable Banking n’est pas configuré","it":"Enable Banking non è configurato","pl":"Enable Banking nie jest skonfigurowany","ro":"Enable Banking nu este configurat"},"error:eb_accounts_not_shared":{"en":"The bank shares none of these accounts with KontoMate. Link them in the Enable Banking control panel, then reconnect the bank.","bg":"Банката не споделя нито една от тези сметки с KontoMate. Свържете ги в контролния панел на Enable Banking и свържете банката отново.","de":"Die Bank teilt keines dieser Konten mit KontoMate. Verknüpfen Sie sie im Enable-Banking-Kontrollzentrum und verbinden Sie die Bank neu.","es":"El banco no comparte ninguna de estas cuentas con KontoMate. Vincúlalas en el panel de Enable Banking y vuelve a conectar el banco.","fr":"La banque ne partage aucun de ces comptes avec KontoMate. Liez-les dans le panneau Enable Banking, puis reconnectez la banque.","it":"La banca non condivide nessuno di questi conti con KontoMate. Collegali nel pannello di Enable Banking, poi ricollega la banca.","pl":"Bank nie udostępnia KontoMate żadnego z tych kont. Połącz je w panelu Enable Banking, a potem połącz bank ponownie.","ro":"Banca nu partajează niciunul dintre aceste conturi cu KontoMate. Leagă-le în panoul Enable Banking, apoi reconectează banca."},"error:eb_bank_unavailable":{"en":"The bank didn't share the accounts this time (Postbank allows only a few reads a day). The last data stays; the next sync tries again.","bg":"Банката не сподели сметките този път (Postbank позволява само няколко четения на ден). Последните данни остават; следващата синхронизация ще опита отново.","de":"Die Bank hat die Konten diesmal nicht freigegeben (Postbank erlaubt nur wenige Abrufe pro Tag). Die letzten Daten bleiben; die nächste Synchronisierung versucht es erneut.","es":"El banco no compartió las cuentas esta vez (Postbank permite pocas lecturas al día). Los últimos datos se mantienen; la próxima sincronización lo intentará de nuevo.","fr":"La banque n’a pas partagé les comptes cette fois (Postbank n’autorise que quelques lectures par jour). Les dernières données restent ; la prochaine synchronisation réessaiera.","it":"La banca non ha condiviso i conti questa volta (Postbank consente poche letture al giorno). Gli ultimi dati restano; la prossima sincronizzazione riproverà.","pl":"Bank tym razem nie udostępnił kont (Postbank pozwala na kilka odczytów dziennie). Ostatnie dane zostają; następna synchronizacja spróbuje ponownie.","ro":"Banca nu a partajat conturile de data aceasta (Postbank permite doar câteva citiri pe zi). Ultimele date rămân; următoarea sincronizare va încerca din nou."},"error:eb_bank_rate_limited":{"en":"The bank's limit for automatic reads is used up for now. The next automatic sync tries again in 6 hours, or press “Sync everything” to read it now.","bg":"Лимитът на банката за автоматични четения е изчерпан засега. Следващата автоматична синхронизация ще опита след 6 часа, или натиснете „Синхронизирай всичко“, за да я прочетете сега.","de":"Das Limit der Bank für automatische Abrufe ist vorerst erreicht. Die nächste automatische Synchronisierung versucht es in 6 Stunden erneut, oder klicke auf „Alles synchronisieren“, um jetzt abzurufen.","es":"Se ha agotado por ahora el límite del banco para lecturas automáticas. La próxima sincronización automática lo intentará en 6 horas, o pulsa «Sincronizar todo» para leerlo ahora.","fr":"La limite de la banque pour les lectures automatiques est atteinte pour le moment. La prochaine synchronisation automatique réessaiera dans 6 heures, ou cliquez sur « Tout synchroniser » pour lire maintenant.","it":"Il limite della banca per le letture automatiche è esaurito per ora. La prossima sincronizzazione automatica riproverà tra 6 ore, oppure premi «Sincronizza tutto» per leggere subito.","pl":"Limit banku na automatyczne odczyty jest na razie wyczerpany. Następna automatyczna synchronizacja spróbuje za 6 godzin, albo kliknij „Synchronizuj wszystko”, aby odczytać teraz.","ro":"Limita băncii pentru citiri automate este epuizată deocamdată. Următoarea sincronizare automată va încerca peste 6 ore, sau apasă „Sincronizează tot” pentru a citi acum."},"error:eb_transactions_not_shared":{"en":"The bank shares the balance but not the transactions of: {param}. Reconnect the bank and switch on “Transactions” (Трансакции) for each account on its consent screen.","bg":"Банката споделя наличността, но не и транзакциите на: {param}. Свържете банката отново и включете „Трансакции“ за всяка сметка на екрана за съгласие.","de":"Die Bank teilt den Kontostand, aber nicht die Transaktionen von: {param}. Verbinden Sie die Bank neu und aktivieren Sie auf ihrer Zustimmungsseite „Transaktionen“ für jedes Konto.","es":"El banco comparte el saldo pero no las transacciones de: {param}. Vuelve a conectar el banco y activa «Transacciones» para cada cuenta en su pantalla de consentimiento.","fr":"La banque partage le solde mais pas les transactions de : {param}. Reconnectez la banque et activez « Transactions » pour chaque compte sur son écran de consentement.","it":"La banca condivide il saldo ma non le transazioni di: {param}. Ricollega la banca e attiva «Transazioni» per ogni conto nella sua schermata di consenso.","pl":"Bank udostępnia saldo, ale nie transakcje: {param}. Połącz bank ponownie i włącz „Transakcje” dla każdego konta na ekranie zgody.","ro":"Banca partajează soldul, dar nu și tranzacțiile pentru: {param}. Reconectează banca și activează „Tranzacții” pentru fiecare cont pe ecranul de consimțământ."},"error:eb_history_incomplete":{"en":"The bank didn't send the full list of transactions for: {param}. What it sent is here; the next sync reads the whole list again.","bg":"Банката не изпрати пълния списък с транзакции за: {param}. Изпратеното е тук; следващата синхронизация ще прочете целия списък отново.","de":"Die Bank hat nicht alle Transaktionen gesendet für: {param}. Was sie gesendet hat, ist hier; die nächste Synchronisierung liest die ganze Liste noch einmal.","es":"El banco no envió la lista completa de transacciones de: {param}. Lo que envió está aquí; la próxima sincronización leerá de nuevo toda la lista.","fr":"La banque n’a pas envoyé la liste complète des transactions de : {param}. Ce qu’elle a envoyé est ici ; la prochaine synchronisation relira toute la liste.","it":"La banca non ha inviato l’elenco completo delle transazioni di: {param}. Quello che ha inviato è qui; la prossima sincronizzazione rileggerà tutto l’elenco.","pl":"Bank nie przysłał pełnej listy transakcji dla: {param}. To, co przysłał, jest tutaj; następna synchronizacja odczyta całą listę ponownie.","ro":"Banca nu a trimis lista completă de tranzacții pentru: {param}. Ce a trimis este aici; următoarea sincronizare va citi din nou toată lista."},"error:eb_no_accounts":{"en":"No accounts to read: every account of this bank is hidden. Show them again here (Show), or reconnect the bank.","bg":"Няма сметки за четене: всички сметки на тази банка са скрити. Покажете ги отново тук (Покажи) или свържете банката отново.","de":"Keine Konten zum Abrufen: alle Konten dieser Bank sind ausgeblendet. Blenden Sie sie hier wieder ein (Einblenden) oder verbinden Sie die Bank neu.","es":"No hay cuentas que leer: todas las cuentas de este banco están ocultas. Muéstralas de nuevo aquí (Mostrar) o vuelve a conectar el banco.","fr":"Aucun compte à lire : tous les comptes de cette banque sont masqués. Affichez-les à nouveau ici (Afficher) ou reconnectez la banque.","it":"Nessun conto da leggere: tutti i conti di questa banca sono nascosti. Mostrali di nuovo qui (Mostra) o ricollega la banca.","pl":"Brak kont do odczytu: wszystkie konta tego banku są ukryte. Pokaż je ponownie tutaj (Pokaż) lub połącz bank ponownie.","ro":"Niciun cont de citit: toate conturile acestei bănci sunt ascunse. Afișează-le din nou aici (Afișează) sau reconectează banca."},"error:ibkr_refused":{"en":"IBKR Flex: the request was refused","bg":"IBKR Flex: заявката е отказана","de":"IBKR Flex: Die Anfrage wurde abgelehnt","es":"IBKR Flex: se rechazó la solicitud","fr":"IBKR Flex : la requête a été refusée","it":"IBKR Flex: la richiesta è stata rifiutata","pl":"IBKR Flex: żądanie zostało odrzucone","ro":"IBKR Flex: cererea a fost refuzată"},"error:ibkr_timeout":{"en":"IBKR Flex: the report wasn't ready in time, try again","bg":"IBKR Flex: отчетът не се генерира навреме, опитайте пак","de":"IBKR Flex: Der Bericht war nicht rechtzeitig fertig, versuch es noch einmal","es":"IBKR Flex: el informe no estuvo listo a tiempo, inténtalo de nuevo","fr":"IBKR Flex : le rapport n’était pas prêt à temps, réessayez","it":"IBKR Flex: il report non era pronto in tempo, riprova","pl":"IBKR Flex: raport nie był gotowy na czas, spróbuj ponownie","ro":"IBKR Flex: raportul nu a fost gata la timp, încearcă din nou"},"error:bank_access_expired":{"en":"Access to the bank has expired","bg":"Достъпът до банката е изтекъл","de":"Der Zugriff auf die Bank ist abgelaufen","es":"El acceso al banco ha caducado","fr":"L’accès à la banque a expiré","it":"L’accesso alla banca è scaduto","pl":"Dostęp do banku wygasł","ro":"Accesul la bancă a expirat"},"error:t212_rate_limited":{"en":"Trading 212: too many requests, try again in a minute","bg":"Trading 212: твърде много заявки, опитайте след минута","de":"Trading 212: zu viele Anfragen, versuch es in einer Minute erneut","es":"Trading 212: demasiadas solicitudes, inténtalo dentro de un minuto","fr":"Trading 212 : trop de requêtes, réessayez dans une minute","it":"Trading 212: troppe richieste, riprova tra un minuto","pl":"Trading 212: zbyt wiele żądań, spróbuj za minutę","ro":"Trading 212: prea multe cereri, încearcă peste un minut"},"error:invalid_session":{"en":"Invalid session","bg":"Невалидна сесия","de":"Ungültige Sitzung","es":"Sesión no válida","fr":"Session non valide","it":"Sessione non valida","pl":"Nieprawidłowa sesja","ro":"Sesiune nevalidă"},"error:bank_app_missing":{"en":"Set up your Enable Banking application first (Connections).","bg":"Първо настройте приложението си в Enable Banking (Връзки).","de":"Richte zuerst deine Enable-Banking-Anwendung ein (Verbindungen).","es":"Configura primero tu aplicación de Enable Banking (Conexiones).","fr":"Configurez d’abord votre application Enable Banking (Connexions).","it":"Configura prima la tua applicazione Enable Banking (Connessioni).","pl":"Najpierw skonfiguruj aplikację Enable Banking (Połączenia).","ro":"Configurează mai întâi aplicația Enable Banking (Conexiuni)."},"error:invalid_app_id":{"en":"That doesn’t look like an Enable Banking application ID.","bg":"Това не прилича на ID на приложение в Enable Banking.","de":"Das sieht nicht nach einer Enable-Banking-Anwendungs-ID aus.","es":"Eso no parece un ID de aplicación de Enable Banking.","fr":"Cela ne ressemble pas à un ID d’application Enable Banking.","it":"Non sembra un ID di applicazione Enable Banking.","pl":"To nie wygląda na ID aplikacji Enable Banking.","ro":"Nu pare un ID de aplicație Enable Banking."},"error:invalid_private_key":{"en":"The private key couldn’t be read. Choose the .pem file Enable Banking downloaded.","bg":"Частният ключ не можа да се прочете. Изберете .pem файла от Enable Banking.","de":"Der private Schlüssel ist nicht lesbar. Wähle die .pem-Datei von Enable Banking.","es":"No se pudo leer la clave privada. Elige el archivo .pem que descargó Enable Banking.","fr":"La clé privée est illisible. Choisissez le fichier .pem téléchargé depuis Enable Banking.","it":"Impossibile leggere la chiave privata. Scegli il file .pem scaricato da Enable Banking.","pl":"Nie udało się odczytać klucza prywatnego. Wybierz plik .pem z Enable Banking.","ro":"Cheia privată nu a putut fi citită. Alege fișierul .pem descărcat de la Enable Banking."},"error:bank_connect_failed":{"en":"The bank couldn’t be connected. Try again.","bg":"Банката не можа да се свърже. Опитайте отново.","de":"Die Bank konnte nicht verbunden werden. Versuche es erneut.","es":"No se pudo conectar el banco. Inténtalo de nuevo.","fr":"La banque n’a pas pu être connectée. Réessayez.","it":"Impossibile collegare la banca. Riprova.","pl":"Nie udało się połączyć banku. Spróbuj ponownie.","ro":"Banca nu a putut fi conectată. Încearcă din nou."},"error:bank_consent_refused":{"en":"The access wasn’t approved in the bank.","bg":"Достъпът не беше одобрен в банката.","de":"Der Zugriff wurde in der Bank nicht erlaubt.","es":"El acceso no se aprobó en el banco.","fr":"L’accès n’a pas été autorisé dans la banque.","it":"L’accesso non è stato approvato nella banca.","pl":"Dostęp nie został zatwierdzony w banku.","ro":"Accesul nu a fost aprobat în bancă."},"error:sync_running":{"en":"A sync is already running. Wait for it to finish.","bg":"Вече тече синхронизиране. Изчакайте да приключи.","de":"Es läuft schon eine Synchronisierung. Warte, bis sie fertig ist.","es":"Ya hay una sincronización en curso. Espera a que termine.","fr":"Une synchronisation est déjà en cours. Attendez qu’elle se termine.","it":"È già in corso una sincronizzazione. Attendi che finisca.","pl":"Synchronizacja już trwa. Poczekaj, aż się skończy.","ro":"O sincronizare rulează deja. Așteaptă să se termine."},"error:bank_url_invalid":{"en":"That isn't the address the bank sent you to. Copy the whole address, starting with https://127.0.0.1.","bg":"Това не е адресът, към който ви изпрати банката. Копирайте целия адрес, започващ с https://127.0.0.1.","de":"Das ist nicht die Adresse, an die dich die Bank geschickt hat. Kopiere die ganze Adresse, beginnend mit https://127.0.0.1.","es":"Esa no es la dirección a la que te envió el banco. Copia la dirección completa, que empieza por https://127.0.0.1.","fr":"Ce n’est pas l’adresse où la banque vous a envoyé. Copiez l’adresse complète, qui commence par https://127.0.0.1.","it":"Non è l’indirizzo a cui ti ha mandato la banca. Copia l’indirizzo completo, che inizia con https://127.0.0.1.","pl":"To nie jest adres, na który skierował cię bank. Skopiuj cały adres zaczynający się od https://127.0.0.1.","ro":"Nu este adresa la care te-a trimis banca. Copiază adresa completă, care începe cu https://127.0.0.1."},"error:unknown_tool":{"en":"Unknown tool","bg":"Непознат инструмент","de":"Unbekanntes Werkzeug","es":"Herramienta desconocida","fr":"Outil inconnu","it":"Strumento sconosciuto","pl":"Nieznane narzędzie","ro":"Instrument necunoscut"},"error:mcp_writes_off":{"en":"Changes from AI apps are off (Settings → Connect to AI apps).","bg":"Промените от AI приложения са изключени (Настройки → Свързване с AI приложения).","de":"Änderungen durch KI-Apps sind aus (Einstellungen → Mit KI-Apps verbinden).","es":"Los cambios de apps de IA están desactivados (Ajustes → Conectar con apps de IA).","fr":"Les modifications par les apps d’IA sont désactivées (Réglages → Connecter des apps d’IA).","it":"Le modifiche dalle app di IA sono disattivate (Impostazioni → Collega app di IA).","pl":"Zmiany z aplikacji AI są wyłączone (Ustawienia → Połącz z aplikacjami AI).","ro":"Modificările din aplicații AI sunt oprite (Setări → Conectează aplicații AI)."},"error:restore_invalid_file":{"en":"That file isn't a KontoMate backup (.tar.gz).","bg":"Този файл не е копие на KontoMate (.tar.gz).","de":"Diese Datei ist keine KontoMate-Sicherung (.tar.gz).","es":"Ese archivo no es una copia de KontoMate (.tar.gz).","fr":"Ce fichier n’est pas une sauvegarde KontoMate (.tar.gz).","it":"Quel file non è un backup di KontoMate (.tar.gz).","pl":"Ten plik nie jest kopią KontoMate (.tar.gz).","ro":"Fișierul nu este o copie KontoMate (.tar.gz)."},"error:restore_file_missing":{"en":"The backup file is no longer there.","bg":"Файлът с копието вече го няма.","de":"Die Sicherungsdatei ist nicht mehr da.","es":"El archivo de copia ya no está.","fr":"Le fichier de sauvegarde n’est plus là.","it":"Il file di backup non c’è più.","pl":"Pliku kopii już nie ma.","ro":"Fișierul copiei nu mai există."},"error:restore_failed":{"en":"The backup couldn't be opened, so nothing changed: your data is as it was.","bg":"Копието не можа да се отвори, затова нищо не е променено: данните ви са както преди.","de":"Die Sicherung ließ sich nicht öffnen, also hat sich nichts geändert: Deine Daten sind wie vorher.","es":"No se pudo abrir la copia, así que nada cambió: tus datos siguen igual.","fr":"La sauvegarde n’a pas pu être ouverte, rien n’a changé : vos données sont comme avant.","it":"Il backup non si è potuto aprire, quindi nulla è cambiato: i dati sono come prima.","pl":"Nie udało się otworzyć kopii, więc nic się nie zmieniło: dane są jak wcześniej.","ro":"Copia nu a putut fi deschisă, deci nimic nu s-a schimbat: datele sunt ca înainte."},"error:move_same":{"en":"That's where your data already is.","bg":"Данните ви вече са там.","de":"Dort liegen deine Daten schon.","es":"Tus datos ya están ahí.","fr":"Vos données sont déjà là.","it":"I tuoi dati sono già lì.","pl":"Twoje dane już tam są.","ro":"Datele tale sunt deja acolo."},"error:move_inside":{"en":"Choose a folder outside the current data folder.","bg":"Изберете папка извън сегашната папка с данни.","de":"Wähle einen Ordner außerhalb des jetzigen Datenordners.","es":"Elige una carpeta fuera de la carpeta de datos actual.","fr":"Choisissez un dossier hors du dossier de données actuel.","it":"Scegli una cartella fuori dalla cartella dati attuale.","pl":"Wybierz folder poza obecnym folderem danych.","ro":"Alege un folder în afara folderului de date actual."},"error:move_not_empty":{"en":"There's already a KontoMate folder with files there. Choose another place.","bg":"Там вече има папка KontoMate с файлове. Изберете друго място.","de":"Dort gibt es schon einen KontoMate-Ordner mit Dateien. Wähle einen anderen Ort.","es":"Ya hay una carpeta KontoMate con archivos ahí. Elige otro sitio.","fr":"Il y a déjà un dossier KontoMate avec des fichiers. Choisissez un autre emplacement.","it":"C’è già una cartella KontoMate con dei file. Scegli un altro posto.","pl":"Jest tam już folder KontoMate z plikami. Wybierz inne miejsce.","ro":"Există deja acolo un folder KontoMate cu fișiere. Alege alt loc."},"error:move_copy_failed":{"en":"The data couldn't be copied to the new folder (full disk or no permission?), so it stayed where it was.","bg":"Данните не можаха да се копират в новата папка (пълен диск или няма права?), затова останаха на мястото си.","de":"Die Daten ließen sich nicht in den neuen Ordner kopieren (Datenträger voll oder keine Berechtigung?), sie blieben also, wo sie waren.","es":"No se pudieron copiar los datos a la carpeta nueva (¿disco lleno o sin permiso?), así que se quedaron donde estaban.","fr":"Les données n’ont pas pu être copiées dans le nouveau dossier (disque plein ou pas d’autorisation ?), elles sont restées en place.","it":"Non è stato possibile copiare i dati nella nuova cartella (disco pieno o permessi mancanti?), quindi sono rimasti dov’erano.","pl":"Nie udało się skopiować danych do nowego folderu (pełny dysk lub brak uprawnień?), więc zostały na miejscu.","ro":"Datele nu au putut fi copiate în noul folder (disc plin sau fără permisiune?), așa că au rămas pe loc."},"error:move_expired":{"en":"The folder you chose is no longer waiting. Choose it again with Move…","bg":"Избраната папка вече не чака. Изберете я отново с Премести…","de":"Der gewählte Ordner wartet nicht mehr. Wähle ihn mit Verschieben… erneut.","es":"La carpeta elegida ya no está en espera. Elígela de nuevo con Mover…","fr":"Le dossier choisi n’est plus en attente. Choisissez-le à nouveau avec Déplacer…","it":"La cartella scelta non è più in attesa. Sceglila di nuovo con Sposta…","pl":"Wybrany folder już nie czeka. Wybierz go ponownie przez Przenieś…","ro":"Dosarul ales nu mai așteaptă. Alege-l din nou cu Mută…"},"seed:Злато (грам)":{"en":"Gold (gram)","bg":"Злато (грам)","de":"Gold (Gramm)","es":"Oro (gramo)","fr":"Or (gramme)","it":"Oro (grammo)","pl":"Złoto (gram)","ro":"Aur (gram)"},"seed:Сребро (грам)":{"en":"Silver (gram)","bg":"Сребро (грам)","de":"Silber (Gramm)","es":"Plata (gramo)","fr":"Argent (gramme)","it":"Argento (grammo)","pl":"Srebro (gram)","ro":"Argint (gram)"},"error:not_found":{"en":"The entry wasn't found","bg":"Записът не е намерен","de":"Der Eintrag wurde nicht gefunden","es":"No se encontró la entrada","fr":"L’entrée est introuvable","it":"Voce non trovata","pl":"Nie znaleziono wpisu","ro":"Înregistrarea nu a fost găsită"},"error:invalid_amount":{"en":"Enter a valid amount (at most 1 trillion).","bg":"Въведете валидна сума (най-много 1 трилион).","de":"Gib einen gültigen Betrag ein (höchstens 1 Billion).","es":"Introduce un importe válido (como máximo un billón).","fr":"Saisissez un montant valide (au plus 1 000 milliards).","it":"Inserisci un importo valido (al massimo mille miliardi).","pl":"Podaj prawidłową kwotę (najwyżej 1 bilion).","ro":"Introdu o sumă validă (cel mult 1.000 de miliarde)."},"error:negative_amount":{"en":"The amount can't be negative.","bg":"Сумата не може да е отрицателна.","de":"Der Betrag darf nicht negativ sein.","es":"El importe no puede ser negativo.","fr":"Le montant ne peut pas être négatif.","it":"L'importo non può essere negativo.","pl":"Kwota nie może być ujemna.","ro":"Suma nu poate fi negativă."},"error:invalid_quantity":{"en":"Enter a quantity greater than zero (at most 1 trillion).","bg":"Въведете количество над нула (най-много 1 трилион).","de":"Gib eine Menge über null ein (höchstens 1 Billion).","es":"Introduce una cantidad mayor que cero (como máximo un billón).","fr":"Saisissez une quantité supérieure à zéro (au plus 1 000 milliards).","it":"Inserisci una quantità maggiore di zero (al massimo mille miliardi).","pl":"Podaj ilość większą od zera (najwyżej 1 bilion).","ro":"Introdu o cantitate mai mare decât zero (cel mult 1.000 de miliarde)."},"error:invalid_percent":{"en":"Enter a percentage greater than 0 and at most {param}.","bg":"Въведете процент над 0 и най-много {param}.","de":"Gib einen Prozentsatz über 0 und höchstens {param} ein.","es":"Introduce un porcentaje mayor que 0 y como máximo {param}.","fr":"Saisissez un pourcentage supérieur à 0 et au plus égal à {param}.","it":"Inserisci una percentuale maggiore di 0 e al massimo {param}.","pl":"Podaj procent większy od 0 i najwyżej {param}.","ro":"Introdu un procent mai mare decât 0 și cel mult {param}."},"error:invalid_day":{"en":"Enter a day between 1 and 31.","bg":"Въведете ден между 1 и 31.","de":"Gib einen Tag zwischen 1 und 31 ein.","es":"Introduce un día entre 1 y 31.","fr":"Saisissez un jour entre 1 et 31.","it":"Inserisci un giorno tra 1 e 31.","pl":"Podaj dzień od 1 do 31.","ro":"Introdu o zi între 1 și 31."},"error:invalid_odometer":{"en":"Enter the odometer in whole km, below 10 million.","bg":"Въведете километража в цели км, под 10 милиона.","de":"Gib den Kilometerstand in ganzen km ein, unter 10 Millionen.","es":"Introduce el kilometraje en km enteros, menos de 10 millones.","fr":"Saisissez le kilométrage en km entiers, moins de 10 millions.","it":"Inserisci il chilometraggio in km interi, meno di 10 milioni.","pl":"Podaj przebieg w pełnych km, poniżej 10 milionów.","ro":"Introdu kilometrajul în km întregi, sub 10 milioane."},"error:row_invalid":{"en":"Row {param} can't be saved.","bg":"Ред {param} не може да бъде запазен.","de":"Zeile {param} kann nicht gespeichert werden.","es":"La fila {param} no se puede guardar.","fr":"La ligne {param} ne peut pas être enregistrée.","it":"La riga {param} non può essere salvata.","pl":"Nie można zapisać wiersza {param}.","ro":"Rândul {param} nu poate fi salvat."},"error:asset_not_found":{"en":"The asset wasn't found","bg":"Активът не е намерен","de":"Die Anlage wurde nicht gefunden","es":"No se encontró el activo","fr":"L’actif est introuvable","it":"Asset non trovato","pl":"Nie znaleziono aktywa","ro":"Activul nu a fost găsit"},"error:asset_shared":{"en":"This is a shared market asset, so it can't be changed. Add your own asset instead.","bg":"Това е общ пазарен актив и не може да се променя. Добавете свой актив.","de":"Das ist eine gemeinsame Marktanlage und kann nicht geändert werden. Fügen Sie stattdessen eine eigene Anlage hinzu.","es":"Es un activo de mercado compartido y no se puede cambiar. Añade tu propio activo.","fr":"C’est un actif de marché partagé : il ne peut pas être modifié. Ajoutez plutôt votre propre actif.","it":"È un asset di mercato condiviso e non si può modificare. Aggiungi invece un tuo asset.","pl":"To wspólne aktywo rynkowe i nie można go zmienić. Dodaj zamiast tego własne aktywo.","ro":"Este un activ de piață comun și nu poate fi modificat. Adaugă în schimb propriul activ."},"error:no_user":{"en":"Your session isn't linked to a KontoMate account. Sign in again.","bg":"Сесията ви не е свързана с акаунт в KontoMate. Влезте отново.","de":"Ihre Sitzung ist mit keinem KontoMate-Konto verbunden. Melden Sie sich erneut an.","es":"Tu sesión no está vinculada a ninguna cuenta de KontoMate. Vuelve a iniciar sesión.","fr":"Votre session n’est liée à aucun compte KontoMate. Reconnectez-vous.","it":"La sessione non è collegata a un account KontoMate. Accedi di nuovo.","pl":"Twoja sesja nie jest powiązana z kontem KontoMate. Zaloguj się ponownie.","ro":"Sesiunea ta nu este legată de un cont KontoMate. Conectează-te din nou."},"error:db_role_not_isolated":{"en":"The server's database connection is set up wrongly. Contact support.","bg":"Връзката на сървъра с базата данни е настроена грешно. Свържете се с поддръжката.","de":"Die Datenbankverbindung des Servers ist falsch eingerichtet. Wenden Sie sich an den Support.","es":"La conexión del servidor con la base de datos está mal configurada. Contacta con el soporte.","fr":"La connexion du serveur à la base de données est mal configurée. Contactez le support.","it":"La connessione del server al database è configurata in modo errato. Contatta l’assistenza.","pl":"Połączenie serwera z bazą danych jest źle skonfigurowane. Skontaktuj się z pomocą techniczną.","ro":"Conexiunea serverului la baza de date este configurată greșit. Contactează asistența."},"error:field_too_long":{"en":"Field too long: {param}","bg":"Твърде дълго поле: {param}","de":"Feld zu lang: {param}","es":"Campo demasiado largo: {param}","fr":"Champ trop long : {param}","it":"Campo troppo lungo: {param}","pl":"Zbyt długie pole: {param}","ro":"Câmp prea lung: {param}"},"error:account_not_found":{"en":"The account wasn't found","bg":"Сметката не е намерена","de":"Das Konto wurde nicht gefunden","es":"No se encontró la cuenta","fr":"Le compte est introuvable","it":"Conto non trovato","pl":"Nie znaleziono konta","ro":"Contul nu a fost găsit"},"error:no_rows":{"en":"No rows to import","bg":"Няма редове за импорт","de":"Keine Zeilen zum Importieren","es":"No hay filas para importar","fr":"Aucune ligne à importer","it":"Nessuna riga da importare","pl":"Brak wierszy do importu","ro":"Niciun rând de importat"},"error:exchange_rate_limited":{"en":"The platform says there were too many requests. Try again in a few minutes.","bg":"Платформата съобщава за твърде много заявки. Опитайте отново след няколко минути.","de":"Die Plattform meldet zu viele Anfragen. In einigen Minuten erneut versuchen.","es":"La plataforma indica demasiadas solicitudes. Inténtalo en unos minutos.","fr":"La plateforme signale trop de requêtes. Réessayez dans quelques minutes.","it":"La piattaforma segnala troppe richieste. Riprova tra qualche minuto.","pl":"Platforma zgłasza zbyt wiele żądań. Spróbuj ponownie za kilka minut.","ro":"Platforma raportează prea multe cereri. Încearcă din nou peste câteva minute."},"error:choose_category":{"en":"Choose a category first","bg":"Първо изберете категория","de":"Wählen Sie zuerst eine Kategorie","es":"Elige primero una categoría","fr":"Choisissez d’abord une catégorie","it":"Scegli prima una categoria","pl":"Najpierw wybierz kategorię","ro":"Alege mai întâi o categorie"},"error:category_archived":{"en":"This category is archived. Turn it on again under Budget → Manage.","bg":"Тази категория е архивирана. Включете я отново от Бюджет → Управление.","de":"Diese Kategorie ist archiviert. Unter Budget → Verwalten wieder einschalten.","es":"Esta categoría está archivada. Reactívala en Presupuesto → Gestionar.","fr":"Cette catégorie est archivée. Réactivez-la dans Budget → Gérer.","it":"Questa categoria è archiviata. Riattivala da Budget → Gestisci.","pl":"Ta kategoria jest zarchiwizowana. Włącz ją w Budżet → Zarządzaj.","ro":"Categoria este arhivată. Reactiveaz-o din Buget → Gestionează."},"error:invalid_property_cost_kind":{"en":"Unknown property cost kind","bg":"Непознат вид разход за имот","de":"Unbekannte Kostenart für die Immobilie","es":"Tipo de gasto del inmueble desconocido","fr":"Type de dépense inconnu","it":"Tipo di spesa sconosciuto","pl":"Nieznany rodzaj kosztu","ro":"Tip de cheltuială necunoscut"},"error:invalid_property_usage":{"en":"Unknown property use","bg":"Непознато предназначение на имота","de":"Unbekannte Nutzung","es":"Uso del inmueble desconocido","fr":"Usage inconnu","it":"Uso sconosciuto","pl":"Nieznane przeznaczenie","ro":"Utilizare necunoscută"},"error:invalid_car_cost_kind":{"en":"Unknown car cost kind","bg":"Непознат вид разход за автомобил","de":"Unbekannte Kostenart fürs Auto","es":"Tipo de gasto del coche desconocido","fr":"Type de dépense inconnu","it":"Tipo di spesa sconosciuto","pl":"Nieznany rodzaj kosztu","ro":"Tip de cheltuială necunoscut"},"error:invalid_date":{"en":"Invalid date","bg":"Невалидна дата","de":"Ungültiges Datum","es":"Fecha no válida","fr":"Date invalide","it":"Data non valida","pl":"Nieprawidłowa data","ro":"Dată invalidă"},"error:file_already_imported":{"en":"Already imported: {param}","bg":"Вече е импортиран: {param}","de":"Bereits importiert: {param}","es":"Ya importado: {param}","fr":"Déjà importé : {param}","it":"Già importato: {param}","pl":"Już zaimportowany: {param}","ro":"Deja importat: {param}"},"error:invalid_file_hash":{"en":"Invalid file fingerprint","bg":"Невалиден отпечатък на файла","de":"Ungültiger Datei-Fingerabdruck","es":"Huella del archivo no válida","fr":"Empreinte de fichier invalide","it":"Impronta del file non valida","pl":"Nieprawidłowy odcisk pliku","ro":"Amprentă de fișier invalidă"},"error:amount_or_quantity":{"en":"Enter an amount or a quantity","bg":"Въведете сума или количество","de":"Geben Sie einen Betrag oder eine Menge ein","es":"Introduce un importe o una cantidad","fr":"Saisissez un montant ou une quantité","it":"Inserisci un importo o una quantità","pl":"Podaj kwotę lub ilość","ro":"Introdu o sumă sau o cantitate"},"error:quantity_needs_asset":{"en":"A fixed quantity needs an asset","bg":"Фиксираното количество изисква актив","de":"Eine feste Menge braucht eine Anlage","es":"Una cantidad fija necesita un activo","fr":"Une quantité fixe nécessite un actif","it":"Una quantità fissa richiede un asset","pl":"Stała ilość wymaga aktywa","ro":"O cantitate fixă necesită un activ"},"error:positive_number":{"en":"The value must be greater than zero","bg":"Стойността трябва да е по-голяма от нула","de":"Der Wert muss größer als null sein","es":"El valor debe ser mayor que cero","fr":"La valeur doit être supérieure à zéro","it":"Il valore deve essere maggiore di zero","pl":"Wartość musi być większa od zera","ro":"Valoarea trebuie să fie mai mare decât zero"},"error:amount_unknown":{"en":"Enter the amount paid: there is no price for this asset yet","bg":"Въведете платената сума: още няма цена за този актив","de":"Geben Sie den bezahlten Betrag ein: für diese Anlage gibt es noch keinen Preis","es":"Introduce el importe pagado: aún no hay precio para este activo","fr":"Saisissez le montant payé : cet actif n’a pas encore de prix","it":"Inserisci l’importo pagato: questo asset non ha ancora un prezzo","pl":"Podaj zapłaconą kwotę: brak jeszcze ceny tego aktywa","ro":"Introdu suma plătită: activul nu are încă un preț"},"error:purchase_row_invalid":{"en":"Row {param}: check the date, symbol, quantity and total","bg":"Ред {param}: проверете датата, символа, количеството и сумата","de":"Zeile {param}: Datum, Symbol, Menge und Betrag prüfen","es":"Fila {param}: revisa la fecha, el símbolo, la cantidad y el total","fr":"Ligne {param} : vérifiez la date, le symbole, la quantité et le total","it":"Riga {param}: controlla data, simbolo, quantità e totale","pl":"Wiersz {param}: sprawdź datę, symbol, ilość i kwotę","ro":"Rândul {param}: verifică data, simbolul, cantitatea și totalul"},"error:manual_account_missing":{"en":"The manual assets account is missing","bg":"Липсва ръчната сметка за активи","de":"Das manuelle Anlagekonto fehlt","es":"Falta la cuenta manual de activos","fr":"Le compte d’actifs manuel est manquant","it":"Manca il conto manuale degli asset","pl":"Brak ręcznego konta aktywów","ro":"Lipsește contul manual de active"},"error:unknown_method":{"en":"Unknown method: {param}","bg":"Непознат метод: {param}","de":"Unbekannte Methode: {param}","es":"Método desconocido: {param}","fr":"Méthode inconnue : {param}","it":"Metodo sconosciuto: {param}","pl":"Nieznana metoda: {param}","ro":"Metodă necunoscută: {param}"},"error:invalid_method":{"en":"Invalid method","bg":"Невалиден метод","de":"Ungültige Methode","es":"Método no válido","fr":"Méthode non valide","it":"Metodo non valido","pl":"Nieprawidłowa metoda","ro":"Metodă nevalidă"},"error:missing_field":{"en":"Missing field: {param}","bg":"Липсва поле: {param}","de":"Fehlendes Feld: {param}","es":"Falta un campo: {param}","fr":"Champ manquant : {param}","it":"Campo mancante: {param}","pl":"Brakuje pola: {param}","ro":"Lipsește câmpul: {param}"},"error:pattern_too_short":{"en":"The pattern must be at least 3 characters","bg":"Шаблонът трябва да е поне 3 символа","de":"Das Muster muss mindestens 3 Zeichen haben","es":"El patrón debe tener al menos 3 caracteres","fr":"Le motif doit comporter au moins 3 caractères","it":"Il modello deve avere almeno 3 caratteri","pl":"Wzorzec musi mieć co najmniej 3 znaki","ro":"Modelul trebuie să aibă cel puțin 3 caractere"},"error:goal_not_found":{"en":"The goal wasn't found","bg":"Целта не е намерена","de":"Das Ziel wurde nicht gefunden","es":"No se encontró el objetivo","fr":"L’objectif est introuvable","it":"Obiettivo non trovato","pl":"Nie znaleziono celu","ro":"Obiectivul nu a fost găsit"},"error:transaction_not_found":{"en":"The transaction wasn't found","bg":"Транзакцията не е намерена","de":"Der Umsatz wurde nicht gefunden","es":"No se encontró el movimiento","fr":"L’opération est introuvable","it":"Movimento non trovato","pl":"Nie znaleziono transakcji","ro":"Tranzacția nu a fost găsită"},"error:manual_accounts_only":{"en":"Only manual accounts can be edited","bg":"Само ръчни сметки могат да се редактират","de":"Nur manuelle Konten können bearbeitet werden","es":"Solo se pueden editar cuentas manuales","fr":"Seuls les comptes manuels peuvent être modifiés","it":"Si possono modificare solo i conti manuali","pl":"Można edytować tylko konta ręczne","ro":"Doar conturile manuale pot fi editate"},"error:manual_tx_manual_accounts":{"en":"You can only type transactions into cash, or into an account you added or imported yourself. A connected account gets them from the bank.","bg":"На ръка можете да добавяте транзакции само към парите в брой и към сметки, които сте добавили или импортирали. Свързаната сметка ги получава от банката.","de":"Von Hand kannst du Umsätze nur beim Bargeld eintragen oder in Konten, die du selbst angelegt oder importiert hast. Ein verbundenes Konto bekommt sie von der Bank.","es":"Solo puedes añadir movimientos a mano en el efectivo o en una cuenta que hayas añadido o importado tú. Una cuenta conectada los recibe del banco.","fr":"Vous ne pouvez saisir des opérations que dans les espèces ou dans un compte que vous avez ajouté ou importé. Un compte connecté les reçoit de la banque.","it":"Puoi inserire movimenti a mano solo nei contanti o in un conto che hai aggiunto o importato tu. Un conto collegato li riceve dalla banca.","pl":"Ręcznie można dodawać transakcje tylko do gotówki oraz do kont dodanych lub zaimportowanych przez Ciebie. Połączone konto dostaje je z banku.","ro":"Poți adăuga manual tranzacții doar la numerar sau într-un cont adăugat ori importat de tine. Un cont conectat le primește de la bancă."},"error:confirm_delete":{"en":"Confirm with the confirmation word","bg":"Потвърдете с думата ИЗТРИЙ","de":"Bestätige mit dem Bestätigungswort","es":"Confirma con la palabra de confirmación","fr":"Confirmez avec le mot de confirmation","it":"Conferma con la parola di conferma","pl":"Potwierdź słowem potwierdzającym","ro":"Confirmă cu cuvântul de confirmare"},"error:report_not_found":{"en":"The report wasn't found","bg":"Отчетът не е намерен","de":"Der Bericht wurde nicht gefunden","es":"No se encontró el informe","fr":"Le rapport est introuvable","it":"Report non trovato","pl":"Nie znaleziono raportu","ro":"Raportul nu a fost găsit"},"error:unknown_setting":{"en":"Unknown setting","bg":"Непозната настройка","de":"Unbekannte Einstellung","es":"Ajuste desconocido","fr":"Paramètre inconnu","it":"Impostazione sconosciuta","pl":"Nieznane ustawienie","ro":"Setare necunoscută"},"error:invalid_setting":{"en":"This value isn't allowed for {param}","bg":"Тази стойност не е позволена за {param}","de":"Dieser Wert ist für {param} nicht erlaubt","es":"Este valor no está permitido para {param}","fr":"Cette valeur n’est pas autorisée pour {param}","it":"Questo valore non è consentito per {param}","pl":"Ta wartość jest niedozwolona dla {param}","ro":"Această valoare nu este permisă pentru {param}"},"error:own_names":{"en":"Write your first and last name the way your bank shows them (up to 5 spellings)","bg":"Напишете името и фамилията си така, както ги показва банката (до 5 варианта)","de":"Gib deinen Vor- und Nachnamen so an, wie deine Bank sie zeigt (bis zu 5 Schreibweisen)","es":"Escribe tu nombre y apellido como los muestra tu banco (hasta 5 variantes)","fr":"Indiquez votre prénom et votre nom tels que votre banque les affiche (5 variantes au plus)","it":"Scrivi nome e cognome come li mostra la tua banca (fino a 5 varianti)","pl":"Podaj imię i nazwisko tak, jak pokazuje je bank (do 5 wariantów)","ro":"Scrie prenumele și numele așa cum le afișează banca (cel mult 5 variante)"},"error:invalid_cooldown":{"en":"The time between two alerts must be 1 to 720 hours","bg":"Времето между две аларми трябва да е от 1 до 720 часа","de":"Die Zeit zwischen zwei Alarmen muss 1 bis 720 Stunden betragen","es":"El tiempo entre dos alertas debe ser de 1 a 720 horas","fr":"Le délai entre deux alertes doit être de 1 à 720 heures","it":"Il tempo tra due avvisi deve essere da 1 a 720 ore","pl":"Czas między dwoma alertami musi wynosić od 1 do 720 godzin","ro":"Timpul dintre două alerte trebuie să fie între 1 și 720 de ore"},"error:invalid_input":{"en":"Some of the entered values aren't valid. Check them and try again.","bg":"Някои от въведените стойности не са валидни. Проверете ги и опитайте отново.","de":"Einige eingegebene Werte sind ungültig. Prüfe sie und versuche es erneut.","es":"Algunos de los valores introducidos no son válidos. Revísalos e inténtalo de nuevo.","fr":"Certaines valeurs saisies ne sont pas valides. Vérifiez-les et réessayez.","it":"Alcuni dei valori inseriti non sono validi. Controllali e riprova.","pl":"Niektóre wprowadzone wartości są nieprawidłowe. Sprawdź je i spróbuj ponownie.","ro":"Unele dintre valorile introduse nu sunt valide. Verifică-le și încearcă din nou."},"error:quota_reached":{"en":"You've reached the limit for this for now. Try again later: limits reset every hour or day.","bg":"Достигнахте лимита за това засега. Опитайте по-късно – лимитите се нулират всеки час или ден.","de":"Du hast das Limit dafür vorerst erreicht. Versuche es später erneut: Die Limits werden stündlich oder täglich zurückgesetzt.","es":"Has alcanzado el límite por ahora. Inténtalo más tarde: los límites se reinician cada hora o cada día.","fr":"Vous avez atteint la limite pour le moment. Réessayez plus tard : les limites sont remises à zéro chaque heure ou chaque jour.","it":"Hai raggiunto il limite per ora. Riprova più tardi: i limiti si azzerano ogni ora o ogni giorno.","pl":"Osiągnięto na razie limit. Spróbuj później: limity resetują się co godzinę lub co dzień.","ro":"Ai atins limita deocamdată. Încearcă mai târziu: limitele se resetează în fiecare oră sau zi."},"error:demo_loaded":{"en":"The demo data is already loaded.","bg":"Демо данните вече са заредени.","de":"Die Demodaten sind bereits geladen.","es":"Los datos de demostración ya están cargados.","fr":"Les données de démo sont déjà chargées.","it":"I dati demo sono già caricati.","pl":"Dane demo są już wczytane.","ro":"Datele demo sunt deja încărcate."},"error:demo_not_empty":{"en":"Demo data can only be added to an empty account.","bg":"Демо данни може да се добавят само в празен акаунт.","de":"Demodaten lassen sich nur in ein leeres Konto laden.","es":"Los datos de demostración solo se pueden añadir a una cuenta vacía.","fr":"Les données de démo ne peuvent être ajoutées qu'à un compte vide.","it":"I dati demo si possono aggiungere solo a un account vuoto.","pl":"Dane demo można dodać tylko do pustego konta.","ro":"Datele demo pot fi adăugate doar într-un cont gol."},"error:demo_not_loaded":{"en":"There is no demo data to remove.","bg":"Няма демо данни за премахване.","de":"Es gibt keine Demodaten zum Entfernen.","es":"No hay datos de demostración que eliminar.","fr":"Il n'y a pas de données de démo à supprimer.","it":"Non ci sono dati demo da rimuovere.","pl":"Nie ma danych demo do usunięcia.","ro":"Nu există date demo de șters."},"error:invalid_year":{"en":"Enter a valid year between 1900 and next year.","bg":"Въведете валидна година между 1900 и следващата година.","de":"Gib ein gültiges Jahr zwischen 1900 und dem nächsten Jahr ein.","es":"Introduce un año válido entre 1900 y el año que viene.","fr":"Saisissez une année valide entre 1900 et l'année prochaine.","it":"Inserisci un anno valido tra il 1900 e l'anno prossimo.","pl":"Podaj prawidłowy rok od 1900 do przyszłego roku.","ro":"Introdu un an valid între 1900 și anul viitor."},"error:too_many_rules":{"en":"You have the maximum of 300 category rules. Delete some you don't need first.","bg":"Имате максималните 300 правила за категории. Първо изтрийте някои, които не ви трябват.","de":"Du hast das Maximum von 300 Kategorieregeln. Lösche zuerst einige, die du nicht brauchst.","es":"Tienes el máximo de 300 reglas de categoría. Borra primero algunas que no necesites.","fr":"Vous avez le maximum de 300 règles de catégorie. Supprimez d’abord celles dont vous n’avez pas besoin.","it":"Hai il massimo di 300 regole di categoria. Elimina prima quelle che non ti servono.","pl":"Masz maksymalnie 300 reguł kategorii. Najpierw usuń te, których nie potrzebujesz.","ro":"Ai numărul maxim de 300 de reguli de categorii. Șterge mai întâi câteva de care nu ai nevoie."},"error:too_many_pending":{"en":"There are already 20 changes waiting for your OK in the assistant. Confirm or dismiss some first.","bg":"В асистента вече има 20 промени, които чакат потвърждение. Първо потвърдете или откажете някои.","de":"Im Assistenten warten schon 20 Änderungen auf dein OK. Bestätige oder verwirf zuerst einige.","es":"Ya hay 20 cambios esperando tu confirmación en el asistente. Confirma o descarta algunos primero.","fr":"20 modifications attendent déjà votre accord dans l’assistant. Confirmez-en ou ignorez-en d’abord quelques-unes.","it":"Nell’assistente ci sono già 20 modifiche in attesa di conferma. Confermane o ignorane prima alcune.","pl":"W asystencie już 20 zmian czeka na potwierdzenie. Najpierw potwierdź lub odrzuć kilka.","ro":"În asistent așteaptă deja 20 de modificări confirmarea ta. Confirmă sau renunță mai întâi la câteva."},"error:too_many_facts":{"en":"The assistant already remembers 50 facts. Delete some under Settings first.","bg":"Асистентът вече помни 50 факта. Първо изтрийте някои в Настройки.","de":"Der Assistent merkt sich schon 50 Fakten. Lösche zuerst einige in den Einstellungen.","es":"El asistente ya recuerda 50 datos. Borra algunos en Ajustes primero.","fr":"L’assistant retient déjà 50 faits. Supprimez-en d’abord quelques-uns dans les Paramètres.","it":"L’assistente ricorda già 50 fatti. Eliminane prima alcuni nelle Impostazioni.","pl":"Asystent pamięta już 50 faktów. Najpierw usuń kilka w Ustawieniach.","ro":"Asistentul reține deja 50 de fapte. Șterge mai întâi câteva în Setări."},"error:invalid_price_id":{"en":"This price ID doesn't look right. Use the ID from the price source (for CoinGecko, e.g. bitcoin).","bg":"Този ценови идентификатор не изглежда правилен. Използвайте идентификатора от източника на цени (за CoinGecko, напр. bitcoin).","de":"Diese Preis-ID sieht nicht richtig aus. Verwende die ID der Preisquelle (bei CoinGecko z. B. bitcoin).","es":"Este ID de precio no parece correcto. Usa el ID de la fuente de precios (en CoinGecko, p. ej. bitcoin).","fr":"Cet identifiant de prix ne semble pas correct. Utilisez l’identifiant de la source de prix (pour CoinGecko, p. ex. bitcoin).","it":"Questo ID prezzo non sembra corretto. Usa l’ID della fonte dei prezzi (per CoinGecko, ad es. bitcoin).","pl":"Ten identyfikator ceny wygląda na niepoprawny. Użyj identyfikatora ze źródła cen (w CoinGecko np. bitcoin).","ro":"Acest ID de preț nu pare corect. Folosește ID-ul din sursa de prețuri (pentru CoinGecko, de ex. bitcoin)."},"error:invalid_number":{"en":"Invalid number: {param}","bg":"Невалидно число: {param}","de":"Ungültige Zahl: {param}","es":"Número no válido: {param}","fr":"Nombre non valide : {param}","it":"Numero non valido: {param}","pl":"Nieprawidłowa liczba: {param}","ro":"Număr nevalid: {param}"},"error:invalid_frequency":{"en":"Invalid frequency","bg":"Невалидна честота","de":"Ungültige Häufigkeit","es":"Frecuencia no válida","fr":"Fréquence non valide","it":"Frequenza non valida","pl":"Nieprawidłowa częstotliwość","ro":"Frecvență nevalidă"},"error:invalid_currency":{"en":"Invalid currency: {param}","bg":"Невалидна валута: {param}","de":"Ungültige Währung: {param}","es":"Divisa no válida: {param}","fr":"Devise non valide : {param}","it":"Valuta non valida: {param}","pl":"Nieprawidłowa waluta: {param}","ro":"Monedă nevalidă: {param}"},"error:invalid_status":{"en":"Invalid status","bg":"Невалиден статус","de":"Ungültiger Status","es":"Estado no válido","fr":"Statut non valide","it":"Stato non valido","pl":"Nieprawidłowy status","ro":"Stare nevalidă"},"error:invalid_metric":{"en":"Invalid measure","bg":"Невалиден показател","de":"Ungültige Kennzahl","es":"Indicador no válido","fr":"Indicateur non valide","it":"Indicatore non valido","pl":"Nieprawidłowy wskaźnik","ro":"Indicator nevalid"},"error:invalid_month":{"en":"Invalid month (YYYY-MM)","bg":"Невалиден месец (YYYY-MM)","de":"Ungültiger Monat (JJJJ-MM)","es":"Mes no válido (AAAA-MM)","fr":"Mois non valide (AAAA-MM)","it":"Mese non valido (AAAA-MM)","pl":"Nieprawidłowy miesiąc (RRRR-MM)","ro":"Lună nevalidă (AAAA-LL)"},"error:invalid_asset_class":{"en":"Invalid asset class","bg":"Невалиден клас актив","de":"Ungültige Anlageklasse","es":"Clase de activo no válida","fr":"Classe d’actif non valide","it":"Classe di asset non valida","pl":"Nieprawidłowa klasa aktywa","ro":"Clasă de activ nevalidă"},"error:invalid_email":{"en":"Invalid email","bg":"Невалиден имейл","de":"Ungültige E-Mail","es":"Correo no válido","fr":"E-mail non valide","it":"E-mail non valida","pl":"Nieprawidłowy e-mail","ro":"E-mail nevalid"},"error:invalid_price_source":{"en":"Invalid price source","bg":"Невалиден източник на цена","de":"Ungültige Kursquelle","es":"Fuente de precio no válida","fr":"Source de cours non valide","it":"Fonte del prezzo non valida","pl":"Nieprawidłowe źródło ceny","ro":"Sursă de preț nevalidă"},"error:invalid_category_kind":{"en":"Invalid category type","bg":"Невалиден вид категория","de":"Ungültige Kategorieart","es":"Tipo de categoría no válido","fr":"Type de catégorie non valide","it":"Tipo di categoria non valido","pl":"Nieprawidłowy rodzaj kategorii","ro":"Tip de categorie nevalid"},"error:invalid_alert_kind":{"en":"Invalid alert type","bg":"Невалиден вид известие","de":"Ungültige Hinweisart","es":"Tipo de aviso no válido","fr":"Type d’alerte non valide","it":"Tipo di avviso non valido","pl":"Nieprawidłowy rodzaj powiadomienia","ro":"Tip de notificare nevalid"},"error:too_many_rows":{"en":"At most 2000 rows at a time","bg":"Най-много 2000 реда наведнъж","de":"Höchstens 2000 Zeilen auf einmal","es":"Como máximo 2000 filas a la vez","fr":"2000 lignes au maximum à la fois","it":"Al massimo 2000 righe alla volta","pl":"Najwyżej 2000 wierszy naraz","ro":"Cel mult 2000 de rânduri odată"},"error:delete_manual_assets_only":{"en":"Only manual or imported assets can be deleted","bg":"Може да се трият само ръчни или импортирани активи","de":"Nur manuelle oder importierte Anlagen können gelöscht werden","es":"Solo se pueden eliminar activos manuales o importados","fr":"Seuls les actifs manuels ou importés peuvent être supprimés","it":"Si possono eliminare solo asset manuali o importati","pl":"Można usuwać tylko aktywa ręczne lub zaimportowane","ro":"Se pot șterge doar activele manuale sau importate"},"error:missing_platform":{"en":"The platform name is missing","bg":"Липсва име на платформата","de":"Der Plattformname fehlt","es":"Falta el nombre de la plataforma","fr":"Le nom de la plateforme est manquant","it":"Manca il nome della piattaforma","pl":"Brakuje nazwy platformy","ro":"Lipsește numele platformei"},"error:category_not_found":{"en":"The category wasn't found","bg":"Категорията не е намерена","de":"Die Kategorie wurde nicht gefunden","es":"No se encontró la categoría","fr":"La catégorie est introuvable","it":"Categoria non trovata","pl":"Nie znaleziono kategorii","ro":"Categoria nu a fost găsită"},"error:notification_not_found":{"en":"The notification wasn't found","bg":"Известието не е намерено","de":"Die Benachrichtigung wurde nicht gefunden","es":"No se encontró la notificación","fr":"La notification est introuvable","it":"Notifica non trovata","pl":"Nie znaleziono powiadomienia","ro":"Notificarea nu a fost găsită"},"error:choose_account":{"en":"Choose an account","bg":"Изберете сметка","de":"Wähle ein Konto","es":"Elige una cuenta","fr":"Choisissez un compte","it":"Scegli un conto","pl":"Wybierz konto","ro":"Alege un cont"},"error:day_range":{"en":"The day must be between 1 and 28","bg":"Денят трябва да е между 1 и 28","de":"Der Tag muss zwischen 1 und 28 liegen","es":"El día debe estar entre 1 y 28","fr":"Le jour doit être compris entre 1 et 28","it":"Il giorno deve essere tra 1 e 28","pl":"Dzień musi być między 1 a 28","ro":"Ziua trebuie să fie între 1 și 28"},"error:category_exists":{"en":"A category with this name already exists","bg":"Вече има категория с това име","de":"Es gibt bereits eine Kategorie mit diesem Namen","es":"Ya existe una categoría con este nombre","fr":"Une catégorie porte déjà ce nom","it":"Esiste già una categoria con questo nome","pl":"Kategoria o tej nazwie już istnieje","ro":"Există deja o categorie cu acest nume"},"error:invalid_language":{"en":"Unsupported language","bg":"Неподдържан език","de":"Nicht unterstützte Sprache","es":"Idioma no admitido","fr":"Langue non prise en charge","it":"Lingua non supportata","pl":"Nieobsługiwany język","ro":"Limbă neacceptată"},"error:invalid_action":{"en":"Invalid action","bg":"Невалидно действие","de":"Ungültige Aktion","es":"Acción no válida","fr":"Action non valide","it":"Azione non valida","pl":"Nieprawidłowe działanie","ro":"Acțiune nevalidă"},"error:invalid_country":{"en":"Choose a country.","bg":"Изберете държава.","de":"Wähle ein Land.","es":"Elige un país.","fr":"Choisissez un pays.","it":"Scegli un paese.","pl":"Wybierz kraj.","ro":"Alege o țară."},"error:invalid_state":{"en":"This bank approval is too old or was already used. Start again from KontoMate.","bg":"Това одобрение от банката е старо или вече е използвано. Започнете отново от KontoMate.","de":"Diese Bankfreigabe ist zu alt oder wurde schon benutzt. Starte erneut in KontoMate.","es":"Esta aprobación del banco es antigua o ya se usó. Empieza de nuevo desde KontoMate.","fr":"Cette autorisation bancaire est trop ancienne ou déjà utilisée. Recommencez depuis KontoMate.","it":"Questa approvazione della banca è vecchia o già usata. Ricomincia da KontoMate.","pl":"To zatwierdzenie banku jest za stare lub już użyte. Zacznij od nowa w KontoMate.","ro":"Această aprobare a băncii e prea veche sau a fost deja folosită. Reîncepe din KontoMate."},"error:internal":{"en":"Internal error","bg":"Вътрешна грешка","de":"Interner Fehler","es":"Error interno","fr":"Erreur interne","it":"Errore interno","pl":"Błąd wewnętrzny","ro":"Eroare internă"},"error:invalid_import_kind":{"en":"Invalid import type","bg":"Невалиден вид импорт","de":"Ungültige Importart","es":"Tipo de importación no válido","fr":"Type d’import non valide","it":"Tipo di importazione non valido","pl":"Nieprawidłowy rodzaj importu","ro":"Tip de import nevalid"},"error:import_too_long":{"en":"This statement is too long for one import (at most 10 PDF pages or 300 CSV rows). Download it month by month.","bg":"Извлечението е твърде дълго за един импорт (най-много 10 страници PDF или 300 реда CSV). Изтеглете го месец по месец.","de":"Dieser Auszug ist für einen Import zu lang (höchstens 10 PDF-Seiten oder 300 CSV-Zeilen). Lade ihn Monat für Monat herunter.","es":"Este extracto es demasiado largo para una importación (máximo 10 páginas PDF o 300 filas CSV). Descárgalo mes a mes.","fr":"Ce relevé est trop long pour un import (au plus 10 pages PDF ou 300 lignes CSV). Téléchargez-le mois par mois.","it":"Questo estratto è troppo lungo per un’importazione (al massimo 10 pagine PDF o 300 righe CSV). Scaricalo mese per mese.","pl":"Ten wyciąg jest za długi na jeden import (najwyżej 10 stron PDF lub 300 wierszy CSV). Pobieraj go miesiąc po miesiącu.","ro":"Acest extras este prea lung pentru un import (cel mult 10 pagini PDF sau 300 de rânduri CSV). Descarcă-l lună de lună."},"error:import_file_types":{"en":"PDF, CSV, Excel, XML or a photo only","bg":"Само PDF, CSV, Excel, XML или снимка","de":"Nur PDF, CSV, Excel, XML oder ein Foto","es":"Solo PDF, CSV, Excel, XML o una foto","fr":"PDF, CSV, Excel, XML ou une photo uniquement","it":"Solo PDF, CSV, Excel, XML o una foto","pl":"Tylko PDF, CSV, Excel, XML lub zdjęcie","ro":"Doar PDF, CSV, Excel, XML sau o fotografie"},"error:images_only":{"en":"Photos only (JPEG, PNG, WebP, GIF)","bg":"Позволени са само снимки (JPEG, PNG, WebP, GIF)","de":"Nur Fotos (JPEG, PNG, WebP, GIF)","es":"Solo fotos (JPEG, PNG, WebP, GIF)","fr":"Photos uniquement (JPEG, PNG, WebP, GIF)","it":"Solo foto (JPEG, PNG, WebP, GIF)","pl":"Tylko zdjęcia (JPEG, PNG, WebP, GIF)","ro":"Doar fotografii (JPEG, PNG, WebP, GIF)"},"error:empty_message":{"en":"Empty message","bg":"Празно съобщение","de":"Leere Nachricht","es":"Mensaje vacío","fr":"Message vide","it":"Messaggio vuoto","pl":"Pusta wiadomość","ro":"Mesaj gol"},"error:message_too_long":{"en":"The message is too long","bg":"Съобщението е твърде дълго","de":"Die Nachricht ist zu lang","es":"El mensaje es demasiado largo","fr":"Le message est trop long","it":"Il messaggio è troppo lungo","pl":"Wiadomość jest za długa","ro":"Mesajul este prea lung"},"error:too_many_images":{"en":"At most {param} photos","bg":"Най-много {param} снимки","de":"Höchstens {param} Fotos","es":"Como máximo {param} fotos","fr":"{param} photos au maximum","it":"Al massimo {param} foto","pl":"Najwyżej {param} zdjęcia","ro":"Cel mult {param} fotografii"},"error:assistant_failed":{"en":"The assistant couldn’t answer. Try again in a moment.","bg":"Асистентът не успя да отговори. Опитайте отново след малко.","de":"Der Assistent konnte nicht antworten. Versuch es gleich noch einmal.","es":"El asistente no pudo responder. Inténtalo de nuevo en un momento.","fr":"L’assistant n’a pas pu répondre. Réessayez dans un instant.","it":"L’assistente non è riuscito a rispondere. Riprova tra poco.","pl":"Asystent nie mógł odpowiedzieć. Spróbuj za chwilę.","ro":"Asistentul nu a putut răspunde. Încearcă din nou peste puțin timp."},"error:voice_unrecognized":{"en":"The voice wasn’t recognized. Try again.","bg":"Гласът не беше разпознат. Опитайте отново.","de":"Die Sprache wurde nicht erkannt. Versuch es noch einmal.","es":"No se reconoció la voz. Inténtalo de nuevo.","fr":"La voix n’a pas été reconnue. Réessayez.","it":"La voce non è stata riconosciuta. Riprova.","pl":"Nie rozpoznano głosu. Spróbuj ponownie.","ro":"Vocea nu a fost recunoscută. Încearcă din nou."},"error:import_unreadable":{"en":"The file couldn’t be read. Try a clearer photo, a PDF with text (not scanned) or a CSV.","bg":"Файлът не беше прочетен. Опитайте с по-ясна снимка, PDF с текст (не сканиран) или CSV.","de":"Die Datei konnte nicht gelesen werden. Versuch es mit einem schärferen Foto, einem PDF mit Text (nicht gescannt) oder einer CSV.","es":"No se pudo leer el archivo. Prueba con una foto más nítida, un PDF con texto (no escaneado) o un CSV.","fr":"Le fichier n’a pas pu être lu. Essayez une photo plus nette, un PDF avec du texte (non scanné) ou un CSV.","it":"Impossibile leggere il file. Prova con una foto più nitida, un PDF con testo (non scansionato) o un CSV.","pl":"Nie udało się odczytać pliku. Spróbuj wyraźniejszego zdjęcia, PDF z tekstem (nie skanu) albo CSV.","ro":"Fișierul nu a putut fi citit. Încearcă o fotografie mai clară, un PDF cu text (nu scanat) sau un CSV."},"error:demo_download":{"en":"Not in the online demo. Download KontoMate (free) to use this.","bg":"Не е в онлайн демото. Изтеглете KontoMate (безплатно), за да го ползвате.","de":"Nicht in der Online-Demo. Lade KontoMate (kostenlos), um das zu nutzen.","es":"No está en la demo en línea. Descarga KontoMate (gratis) para usarlo.","fr":"Pas dans la démo en ligne. Téléchargez KontoMate (gratuit) pour l’utiliser.","it":"Non nella demo online. Scarica KontoMate (gratis) per usarlo.","pl":"Niedostępne w demo online. Pobierz KontoMate (za darmo), by z tego korzystać.","ro":"Nu e în demo-ul online. Descarcă KontoMate (gratuit) ca să folosești asta."},"error:import_account_only":{"en":"Choose one of your imported bank or credit card accounts","bg":"Изберете една от вашите импортирани банкови сметки или кредитни карти","de":"Wähle eines deiner importierten Bank- oder Kreditkartenkonten","es":"Elige una de tus cuentas bancarias o tarjetas importadas","fr":"Choisissez l’un de vos comptes bancaires ou cartes importés","it":"Scegli uno dei tuoi conti bancari o carte importati","pl":"Wybierz jedno ze swoich zaimportowanych kont bankowych lub kart","ro":"Alege unul dintre conturile bancare sau cardurile importate"},"error:merge_same_account":{"en":"Choose a different account to merge into","bg":"Изберете друга сметка за обединяване","de":"Wähle ein anderes Konto zum Zusammenführen","es":"Elige otra cuenta con la que unir","fr":"Choisissez un autre compte pour fusionner","it":"Scegli un altro conto a cui unire","pl":"Wybierz inne konto do połączenia","ro":"Alege alt cont cu care să unești"},"error:merge_currency_mismatch":{"en":"Only accounts in the same currency can be merged","bg":"Само сметки в една и съща валута могат да се обединят","de":"Nur Konten in derselben Währung lassen sich zusammenführen","es":"Solo se pueden unir cuentas en la misma moneda","fr":"Seuls les comptes dans la même devise peuvent être fusionnés","it":"Si possono unire solo conti nella stessa valuta","pl":"Połączyć można tylko konta w tej samej walucie","ro":"Doar conturile în aceeași monedă pot fi unite"},"error:invalid_iban":{"en":"Not a valid IBAN","bg":"Невалиден IBAN","de":"Keine gültige IBAN","es":"IBAN no válido","fr":"IBAN non valide","it":"IBAN non valido","pl":"Nieprawidłowy IBAN","ro":"IBAN nevalid"},"error:invalid_account_kind":{"en":"Not a valid account type","bg":"Невалиден вид сметка","de":"Ungültige Kontoart","es":"Tipo de cuenta no válido","fr":"Type de compte non valide","it":"Tipo di conto non valido","pl":"Nieprawidłowy rodzaj konta","ro":"Tip de cont nevalid"},"error:account_exists":{"en":"You already have this account","bg":"Вече имате тази сметка","de":"Dieses Konto hast du schon","es":"Ya tienes esta cuenta","fr":"Vous avez déjà ce compte","it":"Hai già questo conto","pl":"Masz już to konto","ro":"Ai deja acest cont"},"error:owed_missing":{"en":"Say first whether you owe this balance, then mark the account as a credit card","bg":"Първо посочете дали дължите това салдо, после отбележете сметката като кредитна карта","de":"Gib zuerst an, ob du diesen Saldo schuldest, und markiere das Konto dann als Kreditkarte","es":"Indica primero si debes este saldo y después marca la cuenta como tarjeta de crédito","fr":"Indiquez d’abord si vous devez ce solde, puis marquez le compte comme carte de crédit","it":"Indica prima se devi questo saldo, poi segna il conto come carta di credito","pl":"Najpierw zaznacz, czy to saldo jest do spłaty, a potem oznacz konto jako kartę kredytową","ro":"Spune mai întâi dacă datorezi acest sold, apoi marchează contul drept card de credit"},"error:to_euro_lev_only":{"en":"Only an account in leva can be switched to euros","bg":"Само сметка в левове може да се превърне в евро","de":"Nur ein Konto in Lewa kann auf Euro umgestellt werden","es":"Solo una cuenta en levas se puede pasar a euros","fr":"Seul un compte en levs peut passer à l’euro","it":"Solo un conto in lev può passare all’euro","pl":"Tylko konto w lewach można przestawić na euro","ro":"Doar un cont în leva poate fi trecut la euro"},"error:invalid_period":{"en":"Not a valid period","bg":"Невалиден период","de":"Ungültiger Zeitraum","es":"Periodo no válido","fr":"Période non valide","it":"Periodo non valido","pl":"Nieprawidłowy okres","ro":"Perioadă nevalidă"},"error:not_a_transfer":{"en":"These two can't be a transfer: they need opposite, matching amounts in two different accounts, at most 30 days apart","bg":"Тези две не могат да са превод: нужни са противоположни еднакви суми в две различни сметки, най-много 30 дни една от друга","de":"Diese beiden können keine Überweisung sein: Es braucht gleiche, gegenläufige Beträge auf zwei verschiedenen Konten, höchstens 30 Tage auseinander","es":"Estos dos no pueden ser una transferencia: hacen falta importes iguales y opuestos en dos cuentas distintas, con 30 días de diferencia como máximo","fr":"Ces deux opérations ne peuvent pas être un virement : il faut des montants égaux et opposés sur deux comptes différents, à 30 jours d’écart au plus","it":"Questi due non possono essere un trasferimento: servono importi uguali e opposti su due conti diversi, a non più di 30 giorni di distanza","pl":"Te dwie operacje nie mogą być przelewem: potrzebne są przeciwne, równe kwoty na dwóch różnych kontach, najwyżej 30 dni od siebie","ro":"Acestea două nu pot fi un transfer: e nevoie de sume egale și opuse în două conturi diferite, la cel mult 30 de zile distanță"},"error:transfer_already_linked":{"en":"One of them is already linked to another transfer","bg":"Едното вече е свързано с друг превод","de":"Eine davon ist schon mit einer anderen Überweisung verknüpft","es":"Una de ellas ya está vinculada a otra transferencia","fr":"L’une d’elles est déjà reliée à un autre virement","it":"Uno dei due è già collegato a un altro trasferimento","pl":"Jedna z nich jest już połączona z innym przelewem","ro":"Una dintre ele e deja legată de alt transfer"},"error:transfer_not_linked":{"en":"This transaction isn't linked as a transfer","bg":"Тази транзакция не е свързана като превод","de":"Diese Buchung ist nicht als Überweisung verknüpft","es":"Este movimiento no está vinculado como transferencia","fr":"Cette opération n’est pas reliée comme virement","it":"Questo movimento non è collegato come trasferimento","pl":"Ta transakcja nie jest połączona jako przelew","ro":"Această tranzacție nu e legată ca transfer"},"error:no_transfer_category":{"en":"There is no transfer category to use","bg":"Няма категория за преводи","de":"Es gibt keine Kategorie für Überweisungen","es":"No hay ninguna categoría de transferencias","fr":"Aucune catégorie de virements","it":"Non c’è nessuna categoria per i trasferimenti","pl":"Brak kategorii przelewów","ro":"Nu există o categorie pentru transferuri"},"error:ai_not_configured":{"en":"Add an AI key in Settings → AI to use this.","bg":"Добавете AI ключ в Настройки → AI, за да ползвате това.","de":"Füge unter Einstellungen → KI einen Schlüssel hinzu, um das zu nutzen.","es":"Añade una clave en Ajustes → IA para usar esto.","fr":"Ajoutez une clé dans Réglages → IA pour utiliser ceci.","it":"Aggiungi una chiave in Impostazioni → IA per usarlo.","pl":"Dodaj klucz w Ustawienia → AI, aby z tego korzystać.","ro":"Adaugă o cheie în Setări → AI pentru a folosi asta."},"error:ai_key_invalid":{"en":"The AI service refused the key. Check it in Settings → AI.","bg":"AI услугата отказа ключа. Проверете го в Настройки → AI.","de":"Der KI-Dienst hat den Schlüssel abgelehnt. Prüfe ihn unter Einstellungen → KI.","es":"El servicio de IA rechazó la clave. Revísala en Ajustes → IA.","fr":"Le service d’IA a refusé la clé. Vérifiez-la dans Réglages → IA.","it":"Il servizio di IA ha rifiutato la chiave. Controllala in Impostazioni → IA.","pl":"Usługa AI odrzuciła klucz. Sprawdź go w Ustawienia → AI.","ro":"Serviciul AI a refuzat cheia. Verific-o în Setări → AI."},"error:ai_no_credit":{"en":"Your AI account is out of credit. Top it up with the AI service.","bg":"Кредитът в AI акаунта ви свърши. Заредете го при AI услугата.","de":"Dein KI-Konto hat kein Guthaben mehr. Lade es beim KI-Dienst auf.","es":"Tu cuenta de IA no tiene saldo. Recárgala en el servicio de IA.","fr":"Votre compte d’IA n’a plus de crédit. Rechargez-le auprès du service.","it":"Il tuo account IA ha finito il credito. Ricaricalo presso il servizio.","pl":"Na koncie AI skończyły się środki. Doładuj je w usłudze AI.","ro":"Contul AI a rămas fără credit. Reîncarcă-l la serviciul AI."},"error:ai_rate_limited":{"en":"The AI service is busy. Try again in a minute.","bg":"AI услугата е натоварена. Опитайте след минута.","de":"Der KI-Dienst ist ausgelastet. Versuche es in einer Minute erneut.","es":"El servicio de IA está ocupado. Inténtalo en un minuto.","fr":"Le service d’IA est saturé. Réessayez dans une minute.","it":"Il servizio di IA è occupato. Riprova tra un minuto.","pl":"Usługa AI jest zajęta. Spróbuj za minutę.","ro":"Serviciul AI e ocupat. Încearcă peste un minut."},"error:ai_model_unknown":{"en":"The AI service doesn’t know this model. Check the model name in Settings → AI.","bg":"AI услугата не познава този модел. Проверете името в Настройки → AI.","de":"Der KI-Dienst kennt dieses Modell nicht. Prüfe den Namen unter Einstellungen → KI.","es":"El servicio de IA no conoce este modelo. Revisa el nombre en Ajustes → IA.","fr":"Le service d’IA ne connaît pas ce modèle. Vérifiez le nom dans Réglages → IA.","it":"Il servizio di IA non conosce questo modello. Controlla il nome in Impostazioni → IA.","pl":"Usługa AI nie zna tego modelu. Sprawdź nazwę w Ustawienia → AI.","ro":"Serviciul AI nu cunoaște acest model. Verifică numele în Setări → AI."},"error:ai_unreachable":{"en":"Can’t reach the AI service. Check your internet connection or the server address.","bg":"Няма връзка с AI услугата. Проверете интернета или адреса на сървъра.","de":"Der KI-Dienst ist nicht erreichbar. Prüfe die Internetverbindung oder die Serveradresse.","es":"No se puede conectar con el servicio de IA. Revisa la conexión o la dirección del servidor.","fr":"Impossible de joindre le service d’IA. Vérifiez la connexion ou l’adresse du serveur.","it":"Impossibile raggiungere il servizio di IA. Controlla la connessione o l’indirizzo del server.","pl":"Brak połączenia z usługą AI. Sprawdź internet lub adres serwera.","ro":"Serviciul AI nu poate fi contactat. Verifică internetul sau adresa serverului."},"error:ai_timeout":{"en":"The AI took too long to answer. Try again, use a smaller file, or choose a faster model.","bg":"AI отговаря твърде бавно. Опитайте отново, използвайте по-малък файл или изберете по-бърз модел.","de":"Die KI hat zu lange für die Antwort gebraucht. Versuche es erneut, nimm eine kleinere Datei oder wähle ein schnelleres Modell.","es":"La IA tardó demasiado en responder. Inténtalo de nuevo, usa un archivo más pequeño o elige un modelo más rápido.","fr":"L’IA a mis trop de temps à répondre. Réessayez, utilisez un fichier plus petit ou choisissez un modèle plus rapide.","it":"L’IA ha impiegato troppo tempo a rispondere. Riprova, usa un file più piccolo o scegli un modello più veloce.","pl":"AI odpowiadała zbyt długo. Spróbuj ponownie, użyj mniejszego pliku albo wybierz szybszy model.","ro":"AI-ul a răspuns prea greu. Încearcă din nou, folosește un fișier mai mic sau alege un model mai rapid."},"error:ai_failed":{"en":"The AI service returned an error. Try again in a moment.","bg":"AI услугата върна грешка. Опитайте отново след малко.","de":"Der KI-Dienst hat einen Fehler gemeldet. Versuche es gleich noch einmal.","es":"El servicio de IA devolvió un error. Inténtalo de nuevo en un momento.","fr":"Le service d’IA a renvoyé une erreur. Réessayez dans un instant.","it":"Il servizio di IA ha restituito un errore. Riprova tra poco.","pl":"Usługa AI zwróciła błąd. Spróbuj za chwilę.","ro":"Serviciul AI a returnat o eroare. Încearcă din nou imediat."},"error:ai_bad_answer":{"en":"The AI’s answer couldn’t be read. Try again, or choose another model.","bg":"Отговорът на AI не можа да се прочете. Опитайте отново или изберете друг модел.","de":"Die Antwort der KI war nicht lesbar. Versuche es erneut oder wähle ein anderes Modell.","es":"No se pudo leer la respuesta de la IA. Inténtalo otra vez o elige otro modelo.","fr":"La réponse de l’IA est illisible. Réessayez ou choisissez un autre modèle.","it":"Non è stato possibile leggere la risposta dell’IA. Riprova o scegli un altro modello.","pl":"Nie udało się odczytać odpowiedzi AI. Spróbuj ponownie lub wybierz inny model.","ro":"Răspunsul AI nu a putut fi citit. Încearcă din nou sau alege alt model."},"error:ai_answer_cut":{"en":"The AI’s answer was cut off because it was too long. Try a smaller file, or a model that can write longer answers.","bg":"Отговорът на AI беше прекъснат, защото е твърде дълъг. Опитайте с по-малък файл или с модел, който пише по-дълги отговори.","de":"Die Antwort der KI wurde abgeschnitten, weil sie zu lang war. Versuche es mit einer kleineren Datei oder einem Modell, das längere Antworten schreiben kann.","es":"La respuesta de la IA se cortó por ser demasiado larga. Prueba con un archivo más pequeño o con un modelo que pueda escribir respuestas más largas.","fr":"La réponse de l’IA a été coupée car elle était trop longue. Essayez un fichier plus petit ou un modèle capable d’écrire des réponses plus longues.","it":"La risposta dell’IA è stata interrotta perché troppo lunga. Prova con un file più piccolo o con un modello che può scrivere risposte più lunghe.","pl":"Odpowiedź AI została ucięta, bo była za długa. Spróbuj z mniejszym plikiem albo z modelem, który potrafi pisać dłuższe odpowiedzi.","ro":"Răspunsul AI a fost tăiat pentru că era prea lung. Încearcă un fișier mai mic sau un model care poate scrie răspunsuri mai lungi."},"error:ai_invalid_url":{"en":"Enter the server address as http://… or https://….","bg":"Въведете адреса като http://… или https://….","de":"Gib die Serveradresse als http://… oder https://… ein.","es":"Escribe la dirección como http://… o https://….","fr":"Saisissez l’adresse sous la forme http://… ou https://….","it":"Inserisci l’indirizzo come http://… o https://….","pl":"Podaj adres jako http://… lub https://….","ro":"Introdu adresa ca http://… sau https://…."},"error:ai_insecure_url":{"en":"Plain http:// is only for a model on this computer or your home network. For any other server use https://, so your key and data travel encrypted.","bg":"Обикновен http:// е само за модел на този компютър или в домашната ви мрежа. За всеки друг сървър използвайте https://, за да пътуват ключът и данните ви криптирани.","de":"Einfaches http:// ist nur für ein Modell auf diesem Computer oder in deinem Heimnetz. Für jeden anderen Server nimm https://, damit Schlüssel und Daten verschlüsselt übertragen werden.","es":"http:// sin cifrar solo sirve para un modelo en este ordenador o en tu red doméstica. Para cualquier otro servidor usa https://, así tu clave y tus datos viajan cifrados.","fr":"Le http:// simple est réservé à un modèle sur cet ordinateur ou sur votre réseau domestique. Pour tout autre serveur, utilisez https:// pour que votre clé et vos données voyagent chiffrées.","it":"Il semplice http:// è solo per un modello su questo computer o sulla rete di casa. Per qualsiasi altro server usa https://, così chiave e dati viaggiano cifrati.","pl":"Zwykły http:// jest tylko dla modelu na tym komputerze lub w sieci domowej. Dla każdego innego serwera użyj https://, aby klucz i dane były przesyłane w formie zaszyfrowanej.","ro":"http:// simplu e doar pentru un model pe acest calculator sau în rețeaua de acasă. Pentru orice alt server folosește https://, ca cheia și datele să circule criptate."},"error:ai_invalid_model":{"en":"That doesn’t look like a model name.","bg":"Това не прилича на име на модел.","de":"Das sieht nicht nach einem Modellnamen aus.","es":"Eso no parece un nombre de modelo.","fr":"Cela ne ressemble pas à un nom de modèle.","it":"Non sembra il nome di un modello.","pl":"To nie wygląda na nazwę modelu.","ro":"Nu pare un nume de model."},"error:ai_invalid_key":{"en":"That doesn’t look like an API key.","bg":"Това не прилича на API ключ.","de":"Das sieht nicht nach einem API-Schlüssel aus.","es":"Eso no parece una clave de API.","fr":"Cela ne ressemble pas à une clé d’API.","it":"Non sembra una chiave API.","pl":"To nie wygląda na klucz API.","ro":"Nu pare o cheie API."},"error:ai_key_missing":{"en":"Paste your OpenRouter key.","bg":"Поставете вашия OpenRouter ключ.","de":"Füge deinen OpenRouter-Schlüssel ein.","es":"Pega tu clave de OpenRouter.","fr":"Collez votre clé OpenRouter.","it":"Incolla la tua chiave OpenRouter.","pl":"Wklej swój klucz OpenRouter.","ro":"Lipește cheia OpenRouter."},"error:not_available":{"en":"This isn’t available here.","bg":"Това не е налично тук.","de":"Das ist hier nicht verfügbar.","es":"Esto no está disponible aquí.","fr":"Ce n’est pas disponible ici.","it":"Non è disponibile qui.","pl":"To nie jest tu dostępne.","ro":"Nu este disponibil aici."},"error:invalid_limit":{"en":"Enter a whole number from 1 to 10,000.","bg":"Въведете цяло число от 1 до 10 000.","de":"Gib eine ganze Zahl von 1 bis 10.000 ein.","es":"Escribe un número entero de 1 a 10.000.","fr":"Saisissez un nombre entier de 1 à 10 000.","it":"Inserisci un numero intero da 1 a 10.000.","pl":"Podaj liczbę całkowitą od 1 do 10 000.","ro":"Introdu un număr întreg între 1 și 10.000."},"error:wrong_password":{"en":"Wrong password.","bg":"Грешна парола.","de":"Falsches Passwort.","es":"Contraseña incorrecta.","fr":"Mot de passe incorrect.","it":"Password errata.","pl":"Błędne hasło.","ro":"Parolă greșită."},"error:lock_wait":{"en":"Too many wrong passwords. Wait 30 seconds and try again.","bg":"Твърде много грешни пароли. Изчакайте 30 секунди и опитайте отново.","de":"Zu viele falsche Passwörter. Warte 30 Sekunden und versuche es erneut.","es":"Demasiadas contraseñas incorrectas. Espera 30 segundos y vuelve a intentarlo.","fr":"Trop de mots de passe incorrects. Attendez 30 secondes et réessayez.","it":"Troppe password errate. Attendi 30 secondi e riprova.","pl":"Za dużo błędnych haseł. Poczekaj 30 sekund i spróbuj ponownie.","ro":"Prea multe parole greșite. Așteaptă 30 de secunde și încearcă din nou."},"error:password_too_short":{"en":"The password needs at least 4 characters.","bg":"Паролата трябва да е поне 4 знака.","de":"Das Passwort braucht mindestens 4 Zeichen.","es":"La contraseña necesita al menos 4 caracteres.","fr":"Le mot de passe doit comporter au moins 4 caractères.","it":"La password deve avere almeno 4 caratteri.","pl":"Hasło musi mieć co najmniej 4 znaki.","ro":"Parola trebuie să aibă cel puțin 4 caractere."},"error:password_too_long":{"en":"The password is too long.","bg":"Паролата е твърде дълга.","de":"Das Passwort ist zu lang.","es":"La contraseña es demasiado larga.","fr":"Le mot de passe est trop long.","it":"La password è troppo lunga.","pl":"Hasło jest za długie.","ro":"Parola este prea lungă."},"error:invalid_idle":{"en":"Choose one of the times in the list.","bg":"Изберете едно от времената в списъка.","de":"Wähle eine der Zeiten aus der Liste.","es":"Elige uno de los tiempos de la lista.","fr":"Choisissez une des durées de la liste.","it":"Scegli uno dei tempi dell’elenco.","pl":"Wybierz jeden z czasów z listy.","ro":"Alege unul dintre timpii din listă."},"error:lock_not_set":{"en":"The app lock is off.","bg":"Заключването е изключено.","de":"Die App-Sperre ist aus.","es":"El bloqueo está desactivado.","fr":"Le verrouillage est désactivé.","it":"Il blocco è disattivato.","pl":"Blokada jest wyłączona.","ro":"Blocarea este dezactivată."},"error:app_locked":{"en":"KontoMate is locked. Unlock it to continue.","bg":"KontoMate е заключен. Отключете го, за да продължите.","de":"KontoMate ist gesperrt. Entsperre es, um fortzufahren.","es":"KontoMate está bloqueado. Desbloquéalo para continuar.","fr":"KontoMate est verrouillé. Déverrouillez-le pour continuer.","it":"KontoMate è bloccato. Sbloccalo per continuare.","pl":"KontoMate jest zablokowany. Odblokuj go, aby kontynuować.","ro":"KontoMate este blocat. Deblochează-l pentru a continua."}}$msg$::jsonb $$;
 -- END GENERATED api.messages --
 
 -- Message template in the owner's language with {placeholders} filled: api.tpl('low.title', '{"account":"DSK"}').
@@ -306,9 +313,9 @@ DROP VIEW IF EXISTS api.v_transactions;
 DROP VIEW IF EXISTS api.v_positions;
 DROP VIEW IF EXISTS api.v_balances;
 CREATE VIEW api.v_balances WITH (security_invoker = true) AS
-SELECT DISTINCT ON (b.account_id) b.account_id, b.as_of, b.amount, b.currency
-FROM balance_snapshots b
-ORDER BY b.account_id, b.as_of DESC;
+SELECT a.id AS account_id, b.as_of, b.amount, b.currency
+FROM accounts a
+CROSS JOIN LATERAL (SELECT s.as_of, s.amount, s.currency FROM balance_snapshots s WHERE s.account_id = a.id ORDER BY s.as_of DESC LIMIT 1) b;
 
 -- One row per holding with its value. Price priority:
 --   market price (coingecko / twelvedata / metals / manual) → platform-reported value →
@@ -350,7 +357,8 @@ WITH h AS (
 SELECT h.*,
   round(api.to_eur(h.value, h.value_currency), 2) AS value_eur,
   round(api.to_eur(h.avg_cost * h.quantity, coalesce(h.cost_currency, h.value_currency)), 2) AS cost_eur,
-  round(api.to_eur(h.value, h.value_currency) - api.to_eur(h.avg_cost * h.quantity, coalesce(h.cost_currency, h.value_currency)), 2) AS pnl_eur
+  round(api.to_eur(h.value, h.value_currency) - api.to_eur(h.avg_cost * h.quantity, coalesce(h.cost_currency, h.value_currency)), 2) AS pnl_eur,
+  CASE WHEN h.value IS NULL THEN 'no_price' WHEN api.to_eur(h.value, h.value_currency) IS NULL THEN 'no_rate' END AS unvalued
 FROM h;
 
 -- Which total a transaction belongs to: the kind of its category ('income', 'expense', 'transfer'); without a
@@ -376,16 +384,18 @@ CROSS JOIN LATERAL (SELECT round(api.to_eur(t.amount, t.currency), 2) AS amount_
 -- Net worth
 -- ===========================================================================
 
+-- unvalued: what the totals leave out, a balance in a currency without a rate or a position without a price.
+--   [{ kind: 'account' | 'position' | 'transactions' (api.budget_totals), name, currency, count, reason: 'no_rate' | 'no_price' }]
 CREATE OR REPLACE FUNCTION api.net_worth_now() RETURNS jsonb
 LANGUAGE sql STABLE AS $$
 WITH cash AS (
-  SELECT c.name AS platform, b.currency, api.to_eur(b.amount, b.currency) AS eur
+  SELECT a.name, c.name AS platform, b.currency, b.amount, api.to_eur(b.amount, b.currency) AS eur
   FROM api.v_balances b
   JOIN accounts a ON a.id = b.account_id
   JOIN connections c ON c.id = a.connection_id
   WHERE NOT a.is_hidden AND c.status <> 'revoked'
 ), pos AS (
-  SELECT asset_class, platform, value_currency AS currency, value_eur AS eur
+  SELECT symbol, asset_class, platform, value_currency AS currency, value_eur AS eur, unvalued
   FROM api.v_positions WHERE NOT is_hidden
 ), items AS (
   SELECT 'cash'::text AS asset_class, platform, currency, eur FROM cash
@@ -397,7 +407,10 @@ SELECT jsonb_build_object(
   'investments_eur', round(coalesce((SELECT sum(eur) FROM pos), 0), 2),
   'by_class', coalesce((SELECT jsonb_object_agg(asset_class, s) FROM (SELECT asset_class, round(sum(eur), 2) s FROM items GROUP BY 1 HAVING sum(eur) <> 0) x), '{}'),
   'by_platform', coalesce((SELECT jsonb_object_agg(platform, s) FROM (SELECT platform, round(sum(eur), 2) s FROM items GROUP BY 1 HAVING sum(eur) <> 0) x), '{}'),
-  'by_currency', coalesce((SELECT jsonb_object_agg(coalesce(currency, '?'), s) FROM (SELECT currency, round(sum(eur), 2) s FROM items GROUP BY 1 HAVING sum(eur) <> 0) x), '{}')
+  'by_currency', coalesce((SELECT jsonb_object_agg(coalesce(currency, '?'), s) FROM (SELECT currency, round(sum(eur), 2) s FROM items GROUP BY 1 HAVING sum(eur) <> 0) x), '{}'),
+  'unvalued', coalesce((SELECT jsonb_agg(jsonb_build_object('kind', kind, 'name', name, 'currency', currency, 'count', 1, 'reason', reason) ORDER BY kind, name) FROM (
+    SELECT 'account' AS kind, name, currency, 'no_rate' AS reason FROM cash WHERE eur IS NULL AND amount <> 0
+    UNION ALL SELECT 'position', symbol, currency, unvalued FROM pos WHERE unvalued IS NOT NULL) u), '[]')
 )
 $$;
 
@@ -410,6 +423,31 @@ LANGUAGE sql STABLE AS $$
   )
   FROM api.v_transactions
   WHERE booked_at >= d_from AND booked_at < d_to AND NOT is_pending
+$$;
+
+-- The same with the monthly limits. budget_eur: the sum of the limits (above 0, category not archived);
+-- limited_spent_eur: what was spent in those categories, so the amount to compare with it; unlimited_spent_eur: the
+-- rest of the spending (no limit, archived or without a category). unvalued: rows in a currency without a rate, which
+-- are in none of these amounts.
+CREATE OR REPLACE FUNCTION api.budget_totals(d_from date, d_to date) RETURNS jsonb
+LANGUAGE sql STABLE AS $$
+  WITH lim AS (
+    SELECT id, monthly_budget FROM categories WHERE kind = 'expense' AND NOT is_archived AND monthly_budget > 0
+  ), t AS MATERIALIZED (
+    SELECT category_id, currency, flow, flow_eur FROM api.v_transactions
+    WHERE booked_at >= d_from AND booked_at < d_to AND NOT is_pending AND flow <> 'transfer'
+  ), s AS (
+    SELECT coalesce(sum(flow_eur) FILTER (WHERE flow = 'income'), 0) AS income,
+      coalesce(sum(flow_eur) FILTER (WHERE flow = 'expense'), 0) AS spent,
+      coalesce(sum(flow_eur) FILTER (WHERE flow = 'expense' AND category_id IN (SELECT id FROM lim)), 0) AS limited
+    FROM t
+  )
+  SELECT jsonb_build_object('income_eur', round(income, 2), 'expenses_eur', round(spent, 2),
+    'budget_eur', (SELECT round(coalesce(sum(monthly_budget), 0), 2) FROM lim),
+    'limited_spent_eur', round(limited, 2), 'unlimited_spent_eur', round(spent - limited, 2),
+    'unvalued', coalesce((SELECT jsonb_agg(jsonb_build_object('kind', 'transactions', 'name', NULL, 'currency', cur, 'count', n, 'reason', 'no_rate') ORDER BY n DESC, cur)
+      FROM (SELECT upper(currency) AS cur, count(*) AS n FROM t WHERE flow_eur IS NULL GROUP BY 1) u), '[]'))
+  FROM s
 $$;
 
 -- ===========================================================================
@@ -445,6 +483,14 @@ BEGIN
   END IF;
 END $$;
 
+-- The alerts every account starts with: a large single expense (300 €) and going over the whole monthly budget.
+CREATE OR REPLACE FUNCTION api.default_alerts() RETURNS void
+LANGUAGE sql AS $$
+  INSERT INTO alert_rules (kind, threshold, note)
+  SELECT v.* FROM (VALUES ('large_expense', 300, 'По подразбиране'), ('budget_exceeded', 100, 'Целият месечен бюджет')) v(kind, threshold, note)
+  WHERE NOT EXISTS (SELECT 1 FROM alert_rules a WHERE a.kind = v.kind)
+$$;
+
 -- A new user's starting data: categories, default alerts, the manual connection with its two accounts.
 -- Stored in Bulgarian and shown translated (src/lib/seed-names.ts).
 CREATE OR REPLACE FUNCTION api.seed_user() RETURNS void
@@ -476,11 +522,7 @@ BEGIN
     ('Приятели и близки',    'transfer', 'users', 305),
     ('Инвестиции',           'transfer', 'line-chart', 310)
   ON CONFLICT (user_id, name) DO NOTHING;
-  -- A large single expense (300 €) and going over the whole monthly budget.
-  INSERT INTO alert_rules (kind, threshold, note)
-  SELECT 'large_expense', 300, 'По подразбиране' WHERE NOT EXISTS (SELECT 1 FROM alert_rules WHERE kind = 'large_expense');
-  INSERT INTO alert_rules (kind, threshold, note)
-  SELECT 'budget_exceeded', 100, 'Целият месечен бюджет' WHERE NOT EXISTS (SELECT 1 FROM alert_rules WHERE kind = 'budget_exceeded');
+  PERFORM api.default_alerts();
   INSERT INTO connections (provider, external_id, name) VALUES ('manual', 'manual', 'Ръчно въведени')
   ON CONFLICT (user_id, provider, external_id) DO UPDATE SET updated_at = now()
   RETURNING id INTO conn_id;
@@ -558,9 +600,11 @@ DECLARE
   total numeric := (nw->>'total_eur')::numeric;
   past numeric;
   m_start date := date_trunc('month', current_date)::date;
+  tot jsonb := api.budget_totals(m_start, (m_start + interval '1 month')::date);
 BEGIN
+  -- Only from a day about 30 days ago (the app isn't opened every day): an older one isn't a change over 30 days
   SELECT total_eur INTO past FROM net_worth_snapshots
-  WHERE as_of <= current_date - 30 ORDER BY as_of DESC LIMIT 1;
+  WHERE as_of BETWEEN current_date - 40 AND current_date - 30 ORDER BY as_of DESC LIMIT 1;
 
   RETURN jsonb_build_object(
     'net_worth', nw,
@@ -576,10 +620,8 @@ BEGIN
         SELECT current_date, total, (nw->>'cash_eur')::numeric, (nw->>'investments_eur')::numeric
       ) h
     ), '[]'),
-    'month', api.cashflow(m_start, (m_start + interval '1 month')::date) || jsonb_build_object(
-      'budget_eur', (SELECT round(coalesce(sum(monthly_budget), 0), 2) FROM categories WHERE kind = 'expense' AND NOT is_archived),
-      'period', to_char(m_start, 'YYYY-MM')
-    ),
+    'month', (tot - 'unvalued') || jsonb_build_object('period', to_char(m_start, 'YYYY-MM')),
+    'unvalued', (nw->'unvalued') || (tot->'unvalued'),
     'upcoming_investments', coalesce((
       SELECT jsonb_agg(x ORDER BY x->>'due_date') FROM (
         SELECT jsonb_build_object(
@@ -602,9 +644,102 @@ BEGIN
       FROM connections
       WHERE status IN ('error', 'expired')
     ), '[]'),
-    'goals', (SELECT api.f_goals__list('{}')->'items'),
+    'goals', api.goals_now(nw)->'items',
     'last_sync', (SELECT max(last_synced_at) FROM connections)
   );
+END $$;
+
+-- How many transfers between own accounts are suggested, and the newest one. The full search only when it can find any: more
+-- than one currency, or the same amount out of one account and into another. Without nested loops, which take seconds
+-- with many transactions imported since the last start (no statistics yet).
+CREATE OR REPLACE FUNCTION api.transfers_waiting(OUT cnt int, OUT newest bigint)
+LANGUAGE plpgsql STABLE SET enable_nestloop = off AS $$
+BEGIN
+  cnt := 0;
+  IF (SELECT count(DISTINCT currency) FROM transactions WHERE booked_at >= current_date - 400) > 1
+    OR EXISTS (SELECT 1 FROM transactions o JOIN transactions i ON i.amount = -o.amount AND i.currency = o.currency
+               WHERE o.amount < 0 AND o.booked_at >= current_date - 400 AND i.booked_at >= current_date - 400 AND i.account_id <> o.account_id
+                 AND o.transfer_peer_id IS NULL AND i.transfer_peer_id IS NULL AND abs(i.booked_at - o.booked_at) <= 10) THEN
+    SELECT count(*), max(out_id) INTO cnt, newest FROM api.transfer_candidates();
+  END IF;
+END $$;
+
+-- What needs the owner's attention, most important first, at most 5: { items: [{ code, params, link }] }. One item per
+-- code, which names the first and counts them all, with the page to sort it out. Facts, never advice.
+CREATE OR REPLACE FUNCTION api.f_dashboard__attention(p jsonb) RETURNS jsonb
+LANGUAGE plpgsql AS $$
+DECLARE
+  items jsonb := '[]';
+  m_start date := date_trunc('month', current_date)::date;
+  r record; u jsonb; tx jsonb; n int;
+BEGIN
+  -- Not a bank that only waits for the end of its daily limit (retry_after)
+  SELECT count(*) AS cnt, (array_agg(name ORDER BY status DESC, updated_at DESC))[1] AS name, bool_or(status = 'expired') AS expired INTO r
+  FROM connections WHERE status = 'expired' OR (status = 'error' AND coalesce(retry_after < now() - interval '1 day', true));
+  IF r.cnt > 0 THEN
+    items := items || jsonb_build_object('code', 'connection_broken', 'link', '/connections',
+      'params', jsonb_build_object('count', r.cnt, 'name', r.name, 'expired', r.expired));
+  END IF;
+
+  SELECT count(*) AS cnt, (array_agg(name ORDER BY consent_expires_at))[1] AS name, min(consent_expires_at)::date AS d INTO r
+  FROM connections WHERE status = 'active' AND consent_expires_at::date <= current_date + 14;
+  IF r.cnt > 0 THEN
+    items := items || jsonb_build_object('code', 'consent_ending', 'link', '/connections',
+      'params', jsonb_build_object('count', r.cnt, 'name', r.name, 'date', r.d, 'days', greatest(r.d - current_date, 0)));
+  END IF;
+
+  -- Payments whose bank doesn't say whether the money came in or went out
+  n := (SELECT count(*) FROM transactions WHERE direction_unknown);
+  IF n > 0 THEN
+    items := items || jsonb_build_object('code', 'direction_unknown', 'link', '/accounts', 'params', jsonb_build_object('count', n));
+  END IF;
+
+  -- An imported account that is also connected: its money counts twice. The account list decides (same_as); it is only
+  -- asked when an imported and a connected account share the end of their IBAN.
+  IF EXISTS (SELECT 1 FROM accounts i JOIN connections ci ON ci.id = i.connection_id AND ci.provider = 'import'
+             JOIN accounts a ON a.iban = i.iban AND a.currency = i.currency
+             JOIN connections ca ON ca.id = a.connection_id AND ca.provider NOT IN ('import', 'manual')) THEN
+    SELECT count(*) AS cnt, min(a->>'name') AS name INTO r
+    FROM jsonb_array_elements(api.f_accounts__list('{}')->'items') a WHERE a->>'same_as' IS NOT NULL;
+    IF r.cnt > 0 THEN
+      items := items || jsonb_build_object('code', 'same_account', 'link', '/accounts', 'params', jsonb_build_object('count', r.cnt, 'name', r.name));
+    END IF;
+  END IF;
+
+  -- This month's limits and payments without a rate, and payments without a category since last month
+  WITH t AS MATERIALIZED (
+    SELECT booked_at, category_id, currency, flow_eur FROM api.v_transactions
+    WHERE booked_at >= (m_start - interval '1 month')::date AND booked_at < (m_start + interval '1 month')::date
+      AND NOT is_pending AND flow <> 'transfer'
+  )
+  SELECT jsonb_build_object(
+    'unvalued', coalesce((SELECT jsonb_agg(jsonb_build_object('kind', 'transactions', 'name', NULL, 'currency', cur, 'reason', 'no_rate') ORDER BY cur)
+      FROM (SELECT DISTINCT upper(currency) AS cur FROM t WHERE booked_at >= m_start AND flow_eur IS NULL) x), '[]'),
+    'over', (SELECT jsonb_agg(jsonb_build_object('name', name, 'spent_eur', spent, 'budget_eur', lim, 'over_eur', spent - lim) ORDER BY spent - lim DESC)
+      FROM (SELECT c.name, c.monthly_budget AS lim, round(sum(t.flow_eur), 2) AS spent FROM t JOIN categories c ON c.id = t.category_id
+            WHERE t.booked_at >= m_start AND c.kind = 'expense' AND NOT c.is_archived AND c.monthly_budget > 0
+            GROUP BY c.id HAVING round(sum(t.flow_eur), 2) > c.monthly_budget) x),
+    'uncategorized', (SELECT jsonb_build_object('count', count(*), 'month', to_char(max(booked_at), 'YYYY-MM')) FROM t WHERE category_id IS NULL)
+  ) INTO tx;
+
+  u := (api.net_worth_now()->'unvalued') || (tx->'unvalued');
+  IF jsonb_array_length(u) > 0 THEN
+    items := items || jsonb_build_object('code', 'unvalued', 'params', (u->0) || jsonb_build_object('count', jsonb_array_length(u)),
+      'link', CASE u->0->>'kind' WHEN 'account' THEN '/accounts' WHEN 'position' THEN '/portfolio' ELSE '/budget' END);
+  END IF;
+
+  n := (SELECT cnt FROM api.transfers_waiting());
+  IF n > 0 THEN
+    items := items || jsonb_build_object('code', 'transfers_suggested', 'link', '/accounts', 'params', jsonb_build_object('count', n));
+  END IF;
+  IF jsonb_typeof(tx->'over') = 'array' THEN
+    items := items || jsonb_build_object('code', 'budget_over', 'link', '/budget',
+      'params', (tx->'over'->0) || jsonb_build_object('count', jsonb_array_length(tx->'over')));
+  END IF;
+  IF (tx->'uncategorized'->>'count')::int > 0 THEN
+    items := items || jsonb_build_object('code', 'uncategorized', 'link', '/budget', 'params', tx->'uncategorized');
+  END IF;
+  RETURN jsonb_build_object('items', jsonb_path_query_array(items, '$[0 to 4]'));
 END $$;
 
 -- ===========================================================================
@@ -626,6 +761,20 @@ LANGUAGE sql STABLE AS $$
   ) s
 $$;
 
+-- The known balance an account counts from: the newest day, and on one day the one that came last, among the
+-- balance the owner typed in and the closing balances of the statements imported after it. So an older statement
+-- never replaces a newer balance, and what the owner typed replaces everything known before.
+CREATE OR REPLACE FUNCTION api.anchor(p_acc bigint, OUT amount numeric, OUT day date, OUT seq bigint)
+LANGUAGE sql STABLE AS $$
+  SELECT x.amount, x.day, x.seq FROM (
+    SELECT a.anchor_amount AS amount, a.anchor_date AS day, coalesce(a.anchor_seq, 0) AS seq FROM accounts a
+    WHERE a.id = p_acc AND a.anchor_date IS NOT NULL AND a.anchor_amount IS NOT NULL
+    UNION ALL
+    SELECT f.closing_amount, f.closing_date, f.closing_seq FROM accounts a JOIN imported_files f ON f.account_id = a.id
+    WHERE a.id = p_acc AND f.closing_seq > coalesce(a.anchor_seq, 0)
+  ) x ORDER BY x.day DESC, x.seq DESC LIMIT 1
+$$;
+
 CREATE OR REPLACE FUNCTION api.f_accounts__list(p jsonb) RETURNS jsonb
 LANGUAGE sql STABLE AS $$
   SELECT jsonb_build_object('items', coalesce(jsonb_agg(x ORDER BY x->>'platform', x->>'name'), '[]'))
@@ -633,9 +782,13 @@ LANGUAGE sql STABLE AS $$
     SELECT jsonb_build_object(
       'id', a.id, 'name', a.name, 'kind', a.kind, 'currency', a.currency, 'iban', a.iban,
       'is_hidden', a.is_hidden, 'low_balance_threshold', a.low_balance_threshold,
-      'anchor_amount', a.anchor_amount, 'anchor_date', a.anchor_date,
+      'anchor_amount', k.amount, 'anchor_date', k.day,
       'balance_editable', a.kind = 'manual' OR (c.provider = 'import' AND a.kind IN ('bank', 'credit_card')),
       'provider', c.provider, 'platform', c.name, 'connection_id', c.id, 'connection_status', c.status,
+      -- The connected account an imported one also is (same IBAN and currency): both count until they are merged.
+      'same_as', CASE WHEN c.provider = 'import' AND NOT a.is_hidden THEN (
+        SELECT min(a2.id) FROM accounts a2 JOIN connections c2 ON c2.id = a2.connection_id
+        WHERE c2.provider = 'enable_banking' AND c2.status <> 'revoked' AND NOT a2.is_hidden AND a2.iban = a.iban AND a2.currency = a.currency) END,
       'balance', b.amount, 'balance_currency', b.currency, 'balance_as_of', b.as_of,
       'balance_eur', round(api.to_eur(b.amount, b.currency), 2),
       'history', coalesce((
@@ -646,67 +799,121 @@ LANGUAGE sql STABLE AS $$
     FROM accounts a
     JOIN connections c ON c.id = a.connection_id
     LEFT JOIN api.v_balances b ON b.account_id = a.id
+    CROSS JOIN LATERAL api.anchor(a.id) k
     -- Cash accounts only: banks, the manual cash account, and brokers/exchanges that report cash.
     WHERE c.status <> 'revoked' AND (a.kind IN ('bank', 'credit_card') OR (a.kind = 'manual' AND a.external_id = 'cash') OR b.amount IS NOT NULL)
   ) s
 $$;
 
--- Merge one imported account into another of the same currency (27.11.2026): { from_id, into_id }. Its
--- transactions move over; one that the target already has (same date and amount, counted like an import) is
--- dropped as a duplicate. Imported files, alerts and a missing balance anchor move too; then the emptied
--- account goes, and its bank (connection) when no account is left. → { moved, duplicates }.
+-- Merge an imported account into another one, or into the connected account it also is (accounts.list same_as), of the
+-- same currency (27.11.2026): { from_id, into_id }. Its transactions move over. A payment both have stays once: one to
+-- one, the same amount within 3 days, the nearest day and the likest text first. Different days only count where the
+-- other account covers one of them (its statements, or the bank's list), so statements that follow each other lose nothing. The row that stays keeps the user's work
+-- on either (api.hand_over). Imported files, alerts and the newer known balance move too (a connected account keeps
+-- the bank's); then the emptied account goes, and its bank (connection) when no account is left. → { moved, duplicates }.
 CREATE OR REPLACE FUNCTION api.f_accounts__merge(p jsonb) RETURNS jsonb
 LANGUAGE plpgsql AS $$
 DECLARE
   src accounts; dst accounts;
-  moved int; dups int;
+  ks record; kd record; m record;
+  gone bigint[] := '{}'; stays bigint[] := '{}';
+  moved int; dups int; connected boolean;
 BEGIN
   SELECT a.* INTO src FROM accounts a JOIN connections c ON c.id = a.connection_id
   WHERE a.id = api.req_num(p, 'from_id')::bigint AND c.provider = 'import' AND a.kind IN ('bank', 'credit_card') FOR UPDATE OF a;
   SELECT a.* INTO dst FROM accounts a JOIN connections c ON c.id = a.connection_id
-  WHERE a.id = api.req_num(p, 'into_id')::bigint AND c.provider = 'import' AND a.kind IN ('bank', 'credit_card') FOR UPDATE OF a;
+  WHERE a.id = api.req_num(p, 'into_id')::bigint AND a.kind IN ('bank', 'credit_card')
+    AND (c.provider = 'import' OR (c.provider = 'enable_banking' AND c.status <> 'revoked')) FOR UPDATE OF a;
   IF src.id IS NULL OR dst.id IS NULL THEN PERFORM api.fail('import_account_only'); END IF;
   IF src.id = dst.id THEN PERFORM api.fail('merge_same_account'); END IF;
   IF src.currency <> dst.currency THEN PERFORM api.fail('merge_currency_mismatch'); END IF;
 
-  -- Per date and amount, the first rows (by the target's count) are duplicates of what the target has.
-  WITH g AS (
-    SELECT t.id,
-      row_number() OVER (PARTITION BY t.booked_at, t.amount ORDER BY t.id) AS n,
-      (SELECT count(*) FROM transactions d WHERE d.account_id = dst.id AND d.booked_at = t.booked_at AND d.amount = t.amount) AS stored
-    FROM transactions t WHERE t.account_id = src.id
-  )
-  DELETE FROM transactions t USING g WHERE t.id = g.id AND g.n <= g.stored;
-  GET DIAGNOSTICS dups = ROW_COUNT;
+  SELECT c.provider = 'enable_banking' INTO connected FROM connections c WHERE c.id = dst.connection_id;
+
+  FOR m IN
+    WITH t AS MATERIALIZED (SELECT x.id, x.account_id, x.currency, b.* FROM transactions x CROSS JOIN LATERAL api.bank_side(x) b WHERE x.account_id IN (src.id, dst.id)),
+    cover AS (SELECT account_id AS acc, period_from AS lo, period_to AS hi FROM imported_files WHERE account_id IN (src.id, dst.id) AND period_from IS NOT NULL
+      UNION ALL SELECT dst.id, min(day), max(day) FROM t WHERE connected AND account_id = dst.id AND synced)
+    SELECT s.id, d.id AS twin FROM t s JOIN t d ON d.amount = s.amount AND d.currency = s.currency AND abs(d.day - s.day) <= 3
+    WHERE s.account_id = src.id AND d.account_id = dst.id
+      AND (d.day = s.day OR EXISTS (SELECT 1 FROM cover c WHERE (c.acc = src.id AND d.day BETWEEN c.lo AND c.hi) OR (c.acc = dst.id AND s.day BETWEEN c.lo AND c.hi)))
+    ORDER BY abs(d.day - s.day), api.similar_text(concat_ws(' ', s.descr, s.cp), concat_ws(' ', d.descr, d.cp)) DESC, s.id, d.id
+  LOOP
+    CONTINUE WHEN m.id = ANY(gone) OR m.twin = ANY(stays);
+    gone := gone || m.id; stays := stays || m.twin;
+    PERFORM api.hand_over(m.id, m.twin);
+  END LOOP;
+  dups := api.drop_transactions(gone);
   UPDATE transactions SET account_id = dst.id, external_id = 'merged-' || id WHERE account_id = src.id;
   GET DIAGNOSTICS moved = ROW_COUNT;
 
+  -- The newer of the two known balances counts from now on; closing balances the owner typed over are dropped.
+  SELECT * INTO ks FROM api.anchor(src.id);
+  SELECT * INTO kd FROM api.anchor(dst.id);
+  UPDATE imported_files f SET closing_amount = NULL, closing_date = NULL, closing_seq = NULL
+  FROM accounts a WHERE a.id = f.account_id AND a.id IN (src.id, dst.id) AND f.closing_seq < a.anchor_seq;
   UPDATE imported_files SET account_id = dst.id WHERE account_id = src.id;
+  IF connected THEN
+    UPDATE imported_files SET closing_amount = NULL, closing_date = NULL, closing_seq = NULL WHERE account_id = dst.id;
+  ELSIF ks.day IS NOT NULL AND (kd.day IS NULL OR (ks.day, ks.seq) > (kd.day, kd.seq))
+     AND (SELECT k.seq FROM api.anchor(dst.id) k) IS DISTINCT FROM ks.seq THEN
+    UPDATE accounts SET anchor_amount = ks.amount, anchor_date = ks.day, anchor_seq = ks.seq WHERE id = dst.id;
+  END IF;
   UPDATE alert_rules SET account_id = dst.id WHERE account_id = src.id;
   UPDATE holdings SET account_id = dst.id WHERE account_id = src.id;
   UPDATE investment_income SET account_id = dst.id WHERE account_id = src.id;
-  IF dst.anchor_date IS NULL AND src.anchor_date IS NOT NULL THEN
-    UPDATE accounts SET anchor_amount = src.anchor_amount, anchor_date = src.anchor_date WHERE id = dst.id;
-  END IF;
   IF dst.iban IS NULL AND src.iban IS NOT NULL THEN
     UPDATE accounts SET iban = NULL WHERE id = src.id;
     UPDATE accounts SET iban = src.iban WHERE id = dst.id;
   END IF;
   DELETE FROM accounts WHERE id = src.id;
   DELETE FROM connections c WHERE c.id = src.connection_id AND NOT EXISTS (SELECT 1 FROM accounts a WHERE a.connection_id = c.id);
-  UPDATE accounts SET updated_at = now() WHERE id = dst.id;
+  UPDATE accounts SET updated_at = now(), low_balance_threshold = coalesce(low_balance_threshold, src.low_balance_threshold) WHERE id = dst.id;
   PERFORM api.roll_balance(dst.id);
   RETURN jsonb_build_object('ok', true, 'moved', moved, 'duplicates', dups, 'account_id', dst.id);
 END $$;
 
--- kind: a bank account can be marked as a credit card and back (26.11.2026); nothing else changes kind.
+-- A bank account or card added by hand: { name, kind: bank|credit_card, bank?, currency, balance?, balance_date?, iban? }
+-- → { id }. It is an imported account without a file: transactions can be typed in and statements imported later.
+-- A card's balance is what is owed, whatever its sign, and is stored negative.
+CREATE OR REPLACE FUNCTION api.f_accounts__add(p jsonb) RETURNS jsonb
+LANGUAGE plpgsql AS $$
+DECLARE
+  newest bigint := (SELECT max(id) FROM accounts);
+  bal numeric := api.opt_num(p, 'balance');
+  acc_id bigint;
+BEGIN
+  acc_id := api.new_import_account(p || jsonb_build_object('bank', coalesce(api.opt_text(p, 'bank', 60), left(api.req_text(p, 'name', 80), 60))));
+  IF acc_id <= newest THEN PERFORM api.fail('account_exists'); END IF;
+  UPDATE accounts SET external_id = 'own-' || gen_random_uuid() WHERE id = acc_id; -- api.drop_empty_import_account leaves it
+  IF bal IS NOT NULL THEN
+    PERFORM api.f_accounts__set_balance(jsonb_build_object('id', acc_id, 'as_of', p->>'balance_date',
+      'amount', CASE WHEN p->>'kind' = 'credit_card' THEN -abs(bal) ELSE bal END));
+  END IF;
+  RETURN jsonb_build_object('id', acc_id);
+END $$;
+
+-- kind: a bank account can be marked as a credit card and back (26.11.2026); nothing else changes kind. A card's
+-- balance is what is owed, kept negative, so an imported or hand-added account whose known balance is above zero needs
+-- owed: true turns it into a debt, false leaves it (the card is overpaid), missing: owed_missing.
 CREATE OR REPLACE FUNCTION api.f_accounts__update(p jsonb) RETURNS jsonb
 LANGUAGE plpgsql AS $$
-DECLARE r accounts;
+DECLARE r accounts; k record;
 BEGIN
   IF p ? 'kind' AND (coalesce(p->>'kind', '') NOT IN ('bank', 'credit_card')
      OR NOT EXISTS (SELECT 1 FROM accounts WHERE id = (p->>'id')::bigint AND kind IN ('bank', 'credit_card'))) THEN
     PERFORM api.fail('invalid_account_kind');
+  END IF;
+  IF p->>'kind' = 'credit_card' THEN
+    SELECT a.id, a.kind, x.amount, x.day INTO k FROM accounts a JOIN connections c ON c.id = a.connection_id CROSS JOIN LATERAL api.anchor(a.id) x
+    WHERE a.id = (p->>'id')::bigint AND c.provider = 'import' AND x.amount > 0;
+    IF k.kind = 'bank' AND nullif(p->>'owed', '') IS NULL THEN PERFORM api.fail('owed_missing'); END IF;
+    IF k.id IS NOT NULL AND (p->>'owed')::boolean THEN
+      UPDATE accounts SET anchor_amount = -anchor_amount WHERE id = k.id AND anchor_amount > 0;
+      UPDATE imported_files SET closing_amount = -closing_amount WHERE account_id = k.id AND closing_amount > 0;
+      UPDATE balance_snapshots SET amount = CASE WHEN as_of >= k.day THEN amount - 2 * k.amount ELSE -abs(amount) END WHERE account_id = k.id;
+      PERFORM api.roll_balance(k.id);
+    END IF;
   END IF;
   UPDATE accounts SET
     kind = CASE WHEN p ? 'kind' THEN p->>'kind' ELSE kind END,
@@ -720,24 +927,50 @@ BEGIN
   RETURN jsonb_build_object('item', to_jsonb(r));
 END $$;
 
--- The balance of an imported account (bank statement or credit card) follows its transactions from the
--- balance the owner typed in on a date (the anchor): anchor + everything booked after that date. Written as
--- today's snapshot after every import, deletion and new anchor.
-CREATE OR REPLACE FUNCTION api.roll_balance(p_acc bigint) RETURNS void
+-- Bulgaria's lev became the euro at 1.95583: turns a cash, hand-added or imported account in leva into one in euro:
+-- { id } → { ok, currency, balance }. Its known and daily balances and its low-balance limits are converted; its
+-- transactions keep the currency they were made in and are converted in every sum.
+CREATE OR REPLACE FUNCTION api.f_accounts__to_euro(p jsonb) RETURNS jsonb
 LANGUAGE plpgsql AS $$
 DECLARE a accounts;
 BEGIN
-  SELECT * INTO a FROM accounts WHERE id = p_acc;
-  IF a.id IS NULL OR a.anchor_date IS NULL OR a.anchor_amount IS NULL THEN RETURN; END IF;
+  SELECT a2.* INTO a FROM accounts a2 JOIN connections c ON c.id = a2.connection_id
+  WHERE a2.id = api.req_num(p, 'id')::bigint AND c.provider IN ('manual', 'import') FOR UPDATE OF a2;
+  IF a.id IS NULL THEN PERFORM api.fail('account_not_found'); END IF;
+  IF a.currency <> 'BGN' THEN PERFORM api.fail('to_euro_lev_only'); END IF;
+  UPDATE accounts SET currency = 'EUR', name = replace(name, '(BGN)', '(EUR)'), anchor_amount = round(api.to_eur(anchor_amount, 'BGN'), 2),
+    low_balance_threshold = round(api.to_eur(low_balance_threshold, 'BGN'), 2), updated_at = now() WHERE id = a.id;
+  UPDATE alert_rules SET threshold = round(api.to_eur(threshold, 'BGN'), 2) WHERE account_id = a.id AND kind = 'low_balance';
+  UPDATE imported_files SET closing_amount = round(api.to_eur(closing_amount, 'BGN'), 2) WHERE account_id = a.id AND closing_amount IS NOT NULL;
+  UPDATE balance_snapshots SET amount = round(api.to_eur(amount, 'BGN'), 2), currency = 'EUR' WHERE account_id = a.id AND currency = 'BGN';
+  PERFORM api.roll_balance(a.id);
+  RETURN jsonb_build_object('ok', true, 'currency', 'EUR', 'balance', (SELECT b.amount FROM api.v_balances b WHERE b.account_id = a.id));
+END $$;
+
+-- The balance of a cash, hand-added or imported account follows its transactions from the known balance (the
+-- anchor): anchor + everything booked after that day, or on that day but added later, in the account's currency.
+-- Written as today's snapshot after every import, new, changed or deleted transaction and new anchor.
+CREATE OR REPLACE FUNCTION api.roll_balance(p_acc bigint) RETURNS void
+LANGUAGE plpgsql AS $$
+DECLARE a accounts; k record;
+BEGIN
+  SELECT a2.* INTO a FROM accounts a2 JOIN connections c ON c.id = a2.connection_id WHERE a2.id = p_acc AND c.provider IN ('manual', 'import');
+  SELECT * INTO k FROM api.anchor(a.id);
+  IF k.amount IS NULL THEN RETURN; END IF;
+  -- A balance dated tomorrow comes from when days were counted in UTC; it would hide today's.
+  DELETE FROM balance_snapshots WHERE account_id = a.id AND as_of > current_date;
   INSERT INTO balance_snapshots (account_id, as_of, amount, currency)
-  VALUES (a.id, greatest(current_date, a.anchor_date), a.anchor_amount + coalesce((SELECT sum(t.amount) FROM transactions t
-    WHERE t.account_id = a.id AND NOT t.is_pending AND t.booked_at > a.anchor_date), 0), a.currency)
-  ON CONFLICT (account_id, as_of) DO UPDATE SET amount = EXCLUDED.amount;
+  VALUES (a.id, current_date, k.amount + coalesce((
+    SELECT sum(api.to_currency(x.amount, x.currency, a.currency)) FROM (
+      SELECT t.currency, sum(t.amount) AS amount FROM transactions t
+      WHERE t.account_id = a.id AND NOT t.is_pending AND (t.booked_at > k.day OR (t.booked_at = k.day AND t.id > k.seq))
+      GROUP BY t.currency) x), 0), a.currency)
+  ON CONFLICT (account_id, as_of) DO UPDATE SET amount = EXCLUDED.amount, currency = EXCLUDED.currency;
 END $$;
 
 -- Set the balance of a manual account ("Пари в брой" or another manual one), or of an imported bank or
--- credit card account: { id, amount, as_of? } (a card: minus what is owed; as_of: the statement's date,
--- default today). An imported account then follows its transactions from that balance.
+-- credit card account: { id, amount, as_of? } (a card: minus what is owed; as_of: the day it was so, default
+-- today). The balance then follows the transactions from there.
 CREATE OR REPLACE FUNCTION api.f_accounts__set_balance(p jsonb) RETURNS jsonb
 LANGUAGE plpgsql AS $$
 DECLARE acc accounts; prov text; d date := coalesce(api.opt_date(p, 'as_of'), current_date);
@@ -748,14 +981,9 @@ BEGIN
     PERFORM api.fail('manual_accounts_only');
   END IF;
   IF d > current_date THEN PERFORM api.fail('invalid_date'); END IF;
-  IF acc.kind = 'manual' THEN
-    INSERT INTO balance_snapshots (account_id, as_of, amount, currency)
-    VALUES (acc.id, current_date, api.check_amount(api.req_num(p, 'amount'), true), acc.currency)
-    ON CONFLICT (account_id, as_of) DO UPDATE SET amount = EXCLUDED.amount;
-  ELSE
-    UPDATE accounts SET anchor_amount = api.check_amount(api.req_num(p, 'amount'), true), anchor_date = d, updated_at = now() WHERE id = acc.id;
-    PERFORM api.roll_balance(acc.id);
-  END IF;
+  UPDATE accounts SET anchor_amount = api.check_amount(api.req_num(p, 'amount'), true), anchor_date = d,
+    anchor_seq = nextval('transactions_id_seq'), updated_at = now() WHERE id = acc.id;
+  PERFORM api.roll_balance(acc.id);
   RETURN jsonb_build_object('ok', true);
 END $$;
 
@@ -763,6 +991,22 @@ END $$;
 -- transactions.* / categories.* / rules.*
 -- ===========================================================================
 
+-- A typed search as the middle of a LIKE pattern, with %, _ and \ as plain characters; NULL when empty.
+CREATE OR REPLACE FUNCTION api.like_text(v text) RETURNS text
+LANGUAGE sql IMMUTABLE AS $$
+  SELECT regexp_replace(nullif(btrim(coalesce(v, '')), ''), '([\\%_])', '\\\1', 'g')
+$$;
+
+-- The direction filter of transactions.list and recategorize. in and out follow the totals, so a refund goes with the
+-- spending; a transfer goes by its sign. unknown: the bank didn't say which it is.
+CREATE OR REPLACE FUNCTION api.in_direction(dir text, flow text, amount numeric, is_unknown boolean) RETURNS boolean
+LANGUAGE sql IMMUTABLE AS $$
+  SELECT dir IS NULL OR CASE dir WHEN 'in' THEN flow = 'income' OR (flow = 'transfer' AND amount > 0)
+    WHEN 'out' THEN flow = 'expense' OR (flow = 'transfer' AND amount < 0) WHEN 'unknown' THEN is_unknown ELSE false END
+$$;
+
+-- in_eur / out_eur: income and spending as everywhere (v_transactions.flow): a refund is less spending,
+-- transfers and pending rows count nowhere.
 CREATE OR REPLACE FUNCTION api.f_transactions__list(p jsonb) RETURNS jsonb
 LANGUAGE plpgsql STABLE AS $$
 DECLARE
@@ -770,7 +1014,7 @@ DECLARE
   d_to date := coalesce(nullif(p->>'to', '')::date, current_date);
   lim int := least(greatest(coalesce((p->>'limit')::int, 100), 1), 500);
   off int := greatest(coalesce((p->>'offset')::int, 0), 0);
-  q text := nullif(btrim(coalesce(p->>'q', '')), '');
+  q text := api.like_text(p->>'q');
   cat text := nullif(p->>'category_id', '');
   acc bigint := nullif(p->>'account_id', '')::bigint;
   dir text := nullif(p->>'direction', '');
@@ -782,19 +1026,19 @@ BEGIN
       AND (acc IS NULL OR t.account_id = acc)
       AND (cat IS NULL OR (cat = 'none' AND t.category_id IS NULL) OR (cat <> 'none' AND t.category_id = cat::bigint))
       AND (q IS NULL OR t.description ILIKE '%' || q || '%' OR t.counterparty ILIKE '%' || q || '%' OR t.note ILIKE '%' || q || '%')
-      AND (dir IS NULL OR (dir = 'in' AND t.amount > 0) OR (dir = 'out' AND t.amount < 0))
+      AND api.in_direction(dir, t.flow, t.amount, t.direction_unknown)
   )
   SELECT jsonb_build_object(
     'total', (SELECT count(*) FROM f),
-    'in_eur', (SELECT round(coalesce(sum(amount_eur) FILTER (WHERE amount > 0), 0), 2) FROM f),
-    'out_eur', (SELECT round(coalesce(-sum(amount_eur) FILTER (WHERE amount < 0), 0), 2) FROM f),
+    'in_eur', (SELECT round(coalesce(sum(flow_eur) FILTER (WHERE flow = 'income' AND NOT is_pending), 0), 2) FROM f),
+    'out_eur', (SELECT round(coalesce(sum(flow_eur) FILTER (WHERE flow = 'expense' AND NOT is_pending), 0), 2) FROM f),
     'items', coalesce((
       SELECT jsonb_agg(jsonb_build_object(
         'id', id, 'account_id', account_id, 'account_name', account_name, 'platform', platform, 'provider', provider,
         'booked_at', booked_at, 'amount', amount, 'currency', currency, 'amount_eur', amount_eur,
         'description', description, 'counterparty', counterparty, 'category_id', category_id,
         'category_name', category_name, 'category_kind', category_kind, 'category_source', category_source,
-        'is_pending', is_pending, 'note', note, 'transfer_peer_id', transfer_peer_id,
+        'is_pending', is_pending, 'note', note, 'edited', edited, 'direction_unknown', direction_unknown, 'transfer_peer_id', transfer_peer_id,
         'transfer_account_name', (SELECT pa.name FROM transactions pt JOIN accounts pa ON pa.id = pt.account_id WHERE pt.id = pg.transfer_peer_id))
         ORDER BY booked_at DESC, id DESC)
       FROM (SELECT * FROM f ORDER BY booked_at DESC, id DESC LIMIT lim OFFSET off) pg
@@ -841,7 +1085,8 @@ BEGIN
   RETURN jsonb_build_object('ok', true, 'applied_to', applied);
 END $$;
 
--- Manual transaction (cash spend, something the bank doesn't show). amount < 0 = expense.
+-- Manual transaction (cash spend, something the bank doesn't show), into cash or an account that was imported or added
+-- by hand; a connected account gets its transactions from the bank. amount < 0 = expense.
 CREATE OR REPLACE FUNCTION api.f_transactions__add(p jsonb) RETURNS jsonb
 LANGUAGE plpgsql AS $$
 DECLARE
@@ -856,7 +1101,10 @@ BEGIN
     SELECT * INTO acc FROM accounts WHERE id = (p->>'account_id')::bigint;
   END IF;
   IF acc.id IS NULL THEN PERFORM api.fail('account_not_found'); END IF;
-  IF acc.kind <> 'manual' THEN PERFORM api.fail('manual_tx_manual_accounts'); END IF;
+  IF NOT EXISTS (SELECT 1 FROM connections c WHERE c.id = acc.connection_id
+      AND ((c.provider = 'manual' AND acc.kind = 'manual') OR (c.provider = 'import' AND acc.kind IN ('bank', 'credit_card')))) THEN
+    PERFORM api.fail('manual_tx_manual_accounts');
+  END IF;
   PERFORM api.check_transaction_room(1);
 
   INSERT INTO transactions (account_id, external_id, booked_at, amount, currency, description, counterparty, category_id, category_source, note)
@@ -865,19 +1113,65 @@ BEGIN
     api.opt_text(p, 'counterparty', 200), nullif(p->>'category_id', '')::bigint,
     CASE WHEN nullif(p->>'category_id', '') IS NULL THEN NULL ELSE 'user' END, api.opt_text(p, 'note', 500))
   RETURNING * INTO r;
+  PERFORM api.roll_balance(acc.id);
   RETURN jsonb_build_object('item', to_jsonb(r));
 END $$;
 
+-- Changes a transaction of any account: { id, booked_at?, amount?, description?, counterparty?, note?, category_id? }
+-- → { item }. What the user changes on a bank's or a statement's row is listed in edited, with the original in
+-- bank_values: a sync leaves it alone and still finds the payment. The amount also answers "is this money in or out?"
+-- (direction_unknown). A new day or amount ends a linked transfer, which can be linked again if it still is one.
+CREATE OR REPLACE FUNCTION api.f_transactions__update(p jsonb) RETURNS jsonb
+LANGUAGE plpgsql AS $$
+DECLARE o transactions; r transactions; bank jsonb;
+BEGIN
+  SELECT * INTO o FROM transactions WHERE id = api.req_num(p, 'id')::bigint FOR UPDATE;
+  IF o.id IS NULL THEN PERFORM api.fail('transaction_not_found'); END IF;
+  r := o;
+  IF p ? 'booked_at' THEN
+    r.booked_at := api.opt_date(p, 'booked_at');
+    IF r.booked_at IS NULL THEN PERFORM api.fail('invalid_date'); END IF;
+  END IF;
+  IF p ? 'amount' THEN r.amount := round(api.check_amount(api.req_num(p, 'amount'), true), 4); END IF;
+  IF p ? 'description' THEN r.description := api.opt_text(p, 'description', 500); END IF;
+  IF p ? 'counterparty' THEN r.counterparty := api.opt_text(p, 'counterparty', 200); END IF;
+  IF p ? 'note' THEN r.note := api.opt_text(p, 'note', 500); END IF;
+  IF o.external_id NOT LIKE 'manual-%' THEN -- typed in by hand: nothing to go back to
+    SELECT jsonb_build_object('booked_at', b.day, 'amount', b.amount, 'description', b.descr, 'counterparty', b.cp) INTO bank FROM api.bank_side(o) b;
+    r.edited := ARRAY(SELECT k FROM jsonb_object_keys(bank) k
+      WHERE CASE WHEN p ? k THEN to_jsonb(r)->k <> bank->k OR (k = 'amount' AND o.direction_unknown) ELSE k = ANY(o.edited) END);
+    r.bank_values := (SELECT jsonb_object_agg(k, bank->k) FROM unnest(r.edited) k);
+  END IF;
+  UPDATE transactions SET booked_at = r.booked_at, amount = r.amount, description = r.description, counterparty = r.counterparty, note = r.note,
+    edited = r.edited, bank_values = r.bank_values, direction_unknown = o.direction_unknown AND NOT p ? 'amount' WHERE id = o.id;
+  IF r.amount * o.amount < 0 THEN
+    PERFORM api.sign_changed(ARRAY[o.id]);
+  ELSIF o.transfer_peer_id IS NOT NULL AND (r.amount, r.booked_at) IS DISTINCT FROM (o.amount, o.booked_at) THEN
+    UPDATE transactions SET transfer_peer_id = NULL, category_id = NULL, category_source = NULL WHERE id IN (o.id, o.transfer_peer_id);
+    PERFORM api.apply_category_rules(ARRAY[o.id, o.transfer_peer_id]);
+  END IF;
+  IF p ? 'category_id' THEN PERFORM api.f_transactions__set_category(jsonb_build_object('id', o.id, 'category_id', p->'category_id')); END IF;
+  PERFORM api.costs_follow(ARRAY[o.id]);
+  PERFORM api.roll_balance(o.account_id);
+  RETURN jsonb_build_object('item', (SELECT to_jsonb(t) FROM transactions t WHERE t.id = o.id));
+END $$;
+
+-- Deletes transactions of any account: { ids } or { id } → { ok, deleted }. A bank's row leaves a mark (no text, only
+-- its hash), so the next sync doesn't bring it back.
 CREATE OR REPLACE FUNCTION api.f_transactions__delete(p jsonb) RETURNS jsonb
 LANGUAGE plpgsql AS $$
-DECLARE acc bigint;
+DECLARE ids bigint[]; accs bigint[]; acc bigint; n int;
 BEGIN
-  DELETE FROM transactions t USING accounts a, connections c
-  WHERE t.id = (p->>'id')::bigint AND a.id = t.account_id AND c.id = a.connection_id AND c.provider IN ('manual', 'import')
-  RETURNING t.account_id INTO acc;
-  IF acc IS NULL THEN PERFORM api.fail('delete_manual_tx_only'); END IF;
-  PERFORM api.roll_balance(acc);
-  RETURN jsonb_build_object('ok', true);
+  SELECT array_agg(t.id), array_agg(DISTINCT t.account_id) INTO ids, accs FROM transactions t
+  WHERE t.id IN (SELECT x::bigint FROM jsonb_array_elements_text(CASE WHEN jsonb_typeof(p->'ids') = 'array' THEN p->'ids' ELSE jsonb_build_array(p->'id') END) x);
+  IF ids IS NULL THEN PERFORM api.fail('transaction_not_found'); END IF;
+  INSERT INTO deleted_transactions (account_id, external_id, booked_at, amount, currency, txt)
+  SELECT t.account_id, t.external_id, b.day, b.amount, t.currency, md5(api.row_text(b.descr, b.cp))
+  FROM transactions t CROSS JOIN LATERAL api.bank_side(t) b JOIN accounts a ON a.id = t.account_id JOIN connections c ON c.id = a.connection_id
+  WHERE t.id = ANY(ids) AND c.provider NOT IN ('manual', 'import');
+  n := api.drop_transactions(ids);
+  FOREACH acc IN ARRAY accs LOOP PERFORM api.roll_balance(acc); END LOOP;
+  RETURN jsonb_build_object('ok', true, 'deleted', n);
 END $$;
 
 -- Find or create the account for an imported platform ("Revolut", "Tavex"...).
@@ -949,8 +1243,8 @@ END $$;
 
 -- A new account for statement imports (27.11.2026): { bank, name, kind: bank|credit_card, currency, iban? }.
 -- One bank (connection) holds any number of accounts, each named by the owner ("Current account", "Credit card").
--- The same IBAN, or the same bank + name + kind + currency, returns the account that already exists, so a
--- second "new account" for the same statement never splits it in two.
+-- The same IBAN and currency (one Revolut IBAN holds several), or the same bank + name + kind + currency, returns the
+-- account that already exists, so a second "new account" for the same statement never splits it in two.
 CREATE OR REPLACE FUNCTION api.new_import_account(n jsonb) RETURNS bigint
 LANGUAGE plpgsql AS $$
 DECLARE
@@ -966,26 +1260,84 @@ BEGIN
   IF slug = '' THEN PERFORM api.fail('missing_field:bank'); END IF;
   IF ib IS NOT NULL THEN
     SELECT a.id INTO acc_id FROM accounts a JOIN connections c ON c.id = a.connection_id
-    WHERE c.provider = 'import' AND a.iban = ib ORDER BY a.id LIMIT 1;
+    WHERE c.provider = 'import' AND a.iban = ib AND a.currency = cur ORDER BY a.id LIMIT 1;
     IF acc_id IS NOT NULL THEN RETURN acc_id; END IF;
   END IF;
   INSERT INTO connections (provider, external_id, name) VALUES ('import', slug, bank)
   ON CONFLICT (user_id, provider, external_id) DO UPDATE SET updated_at = now(), status = 'active'
   RETURNING id INTO conn_id;
   SELECT a.id INTO acc_id FROM accounts a
-  WHERE a.connection_id = conn_id AND lower(a.name) = lower(nm) AND a.kind = k AND a.currency = cur ORDER BY a.id LIMIT 1;
-  IF acc_id IS NULL THEN
+  WHERE a.connection_id = conn_id AND lower(a.name) = lower(nm) AND a.kind = k AND a.currency = cur
+    AND (ib IS NULL OR coalesce(a.iban, ib) = ib) ORDER BY a.id LIMIT 1;
+  IF acc_id IS NOT NULL THEN
+    UPDATE accounts SET iban = ib WHERE id = acc_id AND iban IS NULL AND ib IS NOT NULL;
+  ELSE
     INSERT INTO accounts (connection_id, external_id, name, kind, currency, iban)
     VALUES (conn_id, 'acc-' || gen_random_uuid(), nm, k, cur, ib) RETURNING id INTO acc_id;
   END IF;
   RETURN acc_id;
 END $$;
 
+-- An IBAN read from a statement: the short form, or NULL when it can't be one (masked, cut off).
+CREATE OR REPLACE FUNCTION api.read_iban(v text) RETURNS text
+LANGUAGE sql IMMUTABLE AS $$
+  SELECT CASE WHEN x ~ '^[A-Z]{2}([0-9]{2}[A-Z0-9]{8,30}|…[A-Z0-9]{4})$' THEN api.short_iban(x) END
+  FROM (SELECT upper(regexp_replace(coalesce(v, ''), '\s+', '', 'g')) AS x) s
+$$;
+
+-- A currency as a statement writes it ("€", "EURO", "лв.") as its code; the account's when it isn't readable.
+CREATE OR REPLACE FUNCTION api.currency_code(v text, dflt text) RETURNS text
+LANGUAGE sql IMMUTABLE AS $$
+  SELECT CASE WHEN x IN ('€', 'EURO', 'EUROS', 'ЕВРО') THEN 'EUR' WHEN x IN ('ЛВ', 'ЛЕВ', 'ЛЕВА') THEN 'BGN' WHEN x IN ('$', 'US$') THEN 'USD'
+    WHEN x = '£' THEN 'GBP' WHEN x = 'ZŁ' THEN 'PLN' WHEN x = 'LEI' THEN 'RON' WHEN x ~ '^[A-Z]{3}$' THEN x ELSE dflt END
+  FROM (SELECT upper(btrim(coalesce(v, ''), ' .')) AS x) s
+$$;
+
+-- One row of a statement, and the transaction it already is in the account (api.match_rows).
+DROP TYPE IF EXISTS api.file_row CASCADE;
+CREATE TYPE api.file_row AS (ord int, day date, amount numeric, currency text, descr text, cp text, skip boolean, twin bigint, likely boolean);
+
+-- The rows of a statement with the transaction each one already is (twin), one to one. First the same day, amount and
+-- currency, up to as many as the account has: the text may differ between two statements (or two AI readings) without
+-- making a duplicate, and two real equal payments on a day stay two. Rows the user left out (skip) come first, then the
+-- likest text. Then likely ones: the same payment booked up to 3 days apart with a similar text, where this file or one
+-- imported before covers the other's day; the user decides about those.
+CREATE FUNCTION api.match_rows(p_acc bigint, p_rows jsonb) RETURNS api.file_row[]
+LANGUAGE plpgsql STABLE AS $$
+DECLARE
+  cur text := (SELECT a.currency FROM accounts a WHERE a.id = p_acc);
+  r api.file_row[]; used bigint[] := '{}'; lo date; hi date; m record;
+BEGIN
+  SELECT array_agg(ROW(s.ord, s.day, s.amount, api.currency_code(s.v->>'currency', cur), left(coalesce(s.v->>'description', ''), 300),
+      left(nullif(s.v->>'counterparty', ''), 200), coalesce((s.v->>'skip')::boolean, false), NULL, false)::api.file_row ORDER BY s.ord), min(s.day), max(s.day)
+  INTO r, lo, hi
+  FROM (SELECT x.ord, x.v, api.try_date(x.v->>'date') AS day,
+      CASE WHEN x.v->>'amount' ~ '^-?[0-9]+(\.[0-9]+)?$' AND abs((x.v->>'amount')::numeric) <= 1e12 THEN round((x.v->>'amount')::numeric, 4) END AS amount
+    FROM jsonb_array_elements(p_rows) WITH ORDINALITY AS x(v, ord)) s;
+  FOR m IN
+    WITH h AS MATERIALIZED (
+      SELECT t.id, b.day, b.amount, t.currency, b.descr FROM transactions t CROSS JOIN LATERAL api.bank_side(t) b
+      WHERE t.account_id = p_acc AND NOT t.is_pending AND (t.booked_at BETWEEN lo - 3 AND hi + 3 OR t.bank_values IS NOT NULL))
+    SELECT i.ord, h.id, k.rank FROM unnest(r) i JOIN h ON h.amount = i.amount AND h.currency = i.currency AND abs(h.day - i.day) <= 3
+    CROSS JOIN LATERAL (SELECT CASE WHEN h.day = i.day THEN CASE WHEN api.norm_text(h.descr) = api.norm_text(i.descr) THEN 1 WHEN api.similar_text(h.descr, i.descr) THEN 2 ELSE 3 END
+      WHEN api.similar_text(h.descr, i.descr) AND (h.day BETWEEN lo AND hi
+        OR EXISTS (SELECT 1 FROM imported_files f WHERE f.account_id = p_acc AND i.day BETWEEN f.period_from AND f.period_to)) THEN 4 END AS rank) k
+    WHERE k.rank IS NOT NULL ORDER BY k.rank = 4, i.skip DESC, k.rank, abs(h.day - i.day), i.ord, h.id
+  LOOP
+    CONTINUE WHEN r[m.ord].twin IS NOT NULL OR m.id = ANY(used);
+    r[m.ord].twin := m.id; r[m.ord].likely := m.rank = 4;
+    used := used || m.id;
+  END LOOP;
+  RETURN r;
+END $$;
+
 -- Confirmed rows from a statement import into one account:
 --   { account_id, iban? }                                    an imported account the owner picked (27.11.2026)
 --   { new_account: { bank, name, kind, currency, iban? } }   a new one (api.new_import_account)
 --   { platform, currency, account_kind? }                    older clients: one account per name and currency
--- plus rows: [{date, amount, description, counterparty?, currency?}] and files: [{sha256, name, rows}].
+-- plus rows: [{date, amount, description, counterparty?, currency?, skip?}], files: [{sha256, name, rows}], iban? (as read
+-- from the statement) and closing_balance?: { amount, date?, currency? }. rows is everything the statement has: the
+-- ones the user left out come with skip, are never stored and still count when repeats are counted.
 -- Before 27.11.2026 the Import page sent the AI's guess of the bank's name as platform, so one bank account
 -- could end up split over several names; the owner now picks the account, and accounts.merge joins old splits.
 CREATE OR REPLACE FUNCTION api.f_transactions__import(p jsonb) RETURNS jsonb
@@ -996,22 +1348,30 @@ DECLARE
   acc_kind text := coalesce(nullif(p->>'account_kind', ''), 'bank');
   acc accounts;
   acc_id bigint;
-  inserted int;
+  ib text := api.read_iban(p->>'iban');
+  r api.file_row[];
+  there bigint[];
   bad text;
   fid bigint;
   new_ids bigint[];
   cb jsonb := CASE WHEN jsonb_typeof(p->'closing_balance') = 'object' THEN p->'closing_balance' END;
+  cb_seq bigint;
+  cb_day date;
+  cb_amount numeric;
+  first_day date;
+  last_day date;
+  kept boolean := false;
 BEGIN
   IF jsonb_typeof(p->'rows') <> 'array' OR jsonb_array_length(p->'rows') = 0 THEN PERFORM api.fail('no_rows'); END IF;
   IF cb IS NOT NULL AND (api.opt_num(cb, 'amount') IS NULL OR abs(api.opt_num(cb, 'amount')) > 1e12) THEN
     PERFORM api.fail('missing_field:closing_balance');
   END IF;
   IF jsonb_array_length(p->'rows') > 2000 THEN PERFORM api.fail('too_many_rows'); END IF;
-  PERFORM api.check_transaction_room(jsonb_array_length(p->'rows'));
-  -- Every row a real date (1900-2100) and an amount within 1e12, or nothing is saved: row_invalid:<n>.
-  SELECT 'row_invalid:' || min(ord) INTO bad FROM jsonb_array_elements(p->'rows') WITH ORDINALITY AS x(r, ord)
-  WHERE NOT coalesce(api.try_date(r->>'date') BETWEEN DATE '1900-01-01' AND DATE '2100-12-31', false)
-    OR NOT coalesce(CASE WHEN r->>'amount' ~ '^-?[0-9]+(\.[0-9]+)?$' THEN abs((r->>'amount')::numeric) <= 1e12 END, false)
+  PERFORM api.check_transaction_room((SELECT count(*)::int FROM jsonb_array_elements(p->'rows') x WHERE NOT coalesce((x->>'skip')::boolean, false)));
+  -- Every row to store a real date (1900-2100) and an amount within 1e12, or nothing is saved: row_invalid:<n>.
+  SELECT 'row_invalid:' || min(ord) INTO bad FROM jsonb_array_elements(p->'rows') WITH ORDINALITY AS x(v, ord)
+  WHERE NOT coalesce((v->>'skip')::boolean, false) AND (NOT coalesce(api.try_date(v->>'date') BETWEEN DATE '1900-01-01' AND DATE '2100-12-31', false)
+    OR NOT coalesce(CASE WHEN v->>'amount' ~ '^-?[0-9]+(\.[0-9]+)?$' THEN abs((v->>'amount')::numeric) <= 1e12 END, false))
   HAVING count(*) > 0;
   IF bad IS NOT NULL THEN PERFORM api.fail(bad); END IF;
   IF nullif(p->>'account_id', '') IS NOT NULL THEN
@@ -1020,11 +1380,11 @@ BEGIN
     WHERE a.id = (p->>'account_id')::bigint AND c.provider = 'import' AND a.kind IN ('bank', 'credit_card');
     IF acc.id IS NULL THEN PERFORM api.fail('import_account_only'); END IF;
     acc_id := acc.id;
-    IF acc.iban IS NULL AND api.short_iban(p->>'iban') IS NOT NULL THEN
-      UPDATE accounts SET iban = api.short_iban(p->>'iban'), updated_at = now() WHERE id = acc_id;
+    IF acc.iban IS NULL AND ib IS NOT NULL THEN
+      UPDATE accounts SET iban = ib, updated_at = now() WHERE id = acc_id;
     END IF;
   ELSIF jsonb_typeof(p->'new_account') = 'object' THEN
-    acc_id := api.new_import_account(p->'new_account');
+    acc_id := api.new_import_account(p->'new_account' || CASE WHEN nullif(p->'new_account'->>'iban', '') IS NULL THEN jsonb_build_object('iban', ib) ELSE '{}' END);
   ELSE
     platform := api.req_text(p, 'platform', 80);
     cur := api.currency(p, 'currency');
@@ -1037,55 +1397,47 @@ BEGIN
   fid := api.first_file_id(api.record_import_files(p, 'transactions', platform));
 
   -- Overlapping statements (26.11.2026): a statement for half of November and then one for the whole month
-  -- add only what is new. Per date and amount, the rows the account already has are taken first (the ones
-  -- with the same text before others), and only the rows beyond that count are added. The text may differ
-  -- between two statements (or two AI readings) without making a duplicate; two real equal payments on a day
-  -- stay two.
-  WITH src AS (
-    SELECT (r->>'date')::date AS booked_at, (r->>'amount')::numeric AS amount,
-      coalesce(nullif(r->>'currency', ''), cur) AS currency,
-      left(coalesce(r->>'description', ''), 300) AS description, left(nullif(r->>'counterparty', ''), 200) AS counterparty,
-      ord
-    FROM jsonb_array_elements(p->'rows') WITH ORDINALITY AS x(r, ord)
-  ), g AS (
-    SELECT s.*,
-      row_number() OVER (PARTITION BY s.booked_at, s.amount ORDER BY
-        EXISTS (SELECT 1 FROM transactions t WHERE t.account_id = acc_id AND t.booked_at = s.booked_at AND t.amount = s.amount
-                AND api.norm_text(coalesce(t.description, '')) = api.norm_text(s.description)) DESC, s.ord) AS n,
-      (SELECT count(*) FROM transactions t WHERE t.account_id = acc_id AND t.booked_at = s.booked_at AND t.amount = s.amount
-         AND NOT t.is_pending) AS stored
-    FROM src s
-  )
-  , ins AS (
+  -- add only what is new (api.match_rows). A likely repeat is stored when the user ticked it.
+  r := api.match_rows(acc_id, p->'rows');
+  there := ARRAY(SELECT x.twin FROM unnest(r) x WHERE x.twin IS NOT NULL AND (x.skip OR NOT x.likely));
+  UPDATE transactions SET also_in = also_in || fid WHERE fid IS NOT NULL AND id = ANY(there);
+  WITH ins AS (
     INSERT INTO transactions (account_id, external_id, booked_at, amount, currency, description, counterparty, import_id)
-    SELECT acc_id, 'import-' || md5(booked_at::text || '|' || amount::text || '|' || n || '|' || description),
-      booked_at, amount, upper(currency), description, counterparty, fid
-    FROM g WHERE n > stored
-    ON CONFLICT (account_id, external_id) DO NOTHING
+    SELECT acc_id, 'import-' || gen_random_uuid(), x.day, x.amount, x.currency, x.descr, x.cp, fid
+    FROM unnest(r) x WHERE NOT x.skip AND (x.twin IS NULL OR x.likely) ORDER BY x.ord
     RETURNING id
   )
-  SELECT coalesce(array_agg(id), '{}'), count(*) INTO new_ids, inserted FROM ins;
+  SELECT coalesce(array_agg(id), '{}') INTO new_ids FROM ins;
   -- Statement coverage: the file of this import covers this account from its first to its last row.
-  UPDATE imported_files SET account_id = acc_id,
-    period_from = (SELECT min((r->>'date')::date) FROM jsonb_array_elements(p->'rows') r),
-    period_to = (SELECT max((r->>'date')::date) FROM jsonb_array_elements(p->'rows') r)
-  WHERE id = fid;
-  -- The balance at the end of the statement (27.11.2026): { amount, date? } (a card: minus what is owed;
-  -- date: the statement's last day, default its last row). The account's balance then follows from it.
+  SELECT min(x.day), max(x.day) INTO first_day, last_day FROM unnest(r) x;
+  UPDATE imported_files SET account_id = acc_id, period_from = first_day, period_to = last_day WHERE id = fid;
+  -- The balance at the end of the statement (27.11.2026): { amount, date?, currency? } (a card: minus what is owed;
+  -- date: the statement's last day, default its last row; currency: default that of its rows). The account's balance follows from it, unless a
+  -- newer one is known (api.anchor): then balance_kept. A day beyond today and the last row is a misreading.
   IF cb IS NOT NULL THEN
-    PERFORM api.f_accounts__set_balance(jsonb_build_object('id', acc_id, 'amount', api.opt_num(cb, 'amount'),
-      'as_of', coalesce(api.opt_date(cb, 'date'), (SELECT max((r->>'date')::date) FROM jsonb_array_elements(p->'rows') r))));
-  ELSE
-    PERFORM api.roll_balance(acc_id);
+    cb_day := least(coalesce(api.opt_date(cb, 'date'), last_day), greatest(current_date, last_day));
+    cb_seq := nextval('transactions_id_seq');
+    cb_amount := round(api.to_currency(api.opt_num(cb, 'amount'), api.currency_code(cb->>'currency',
+      (SELECT CASE WHEN count(DISTINCT x.currency) = 1 THEN min(x.currency) ELSE cur END FROM unnest(r) x)), cur), 2);
+    IF cb_amount IS NULL THEN PERFORM api.fail('missing_field:closing_balance'); END IF; -- a currency without a rate
+    IF fid IS NOT NULL THEN
+      UPDATE imported_files SET closing_amount = cb_amount, closing_date = cb_day, closing_seq = cb_seq WHERE id = fid;
+    ELSE
+      UPDATE accounts SET anchor_amount = cb_amount, anchor_date = cb_day, anchor_seq = cb_seq
+      WHERE id = acc_id AND cb_day >= coalesce((SELECT k.day FROM api.anchor(acc_id) k), cb_day);
+    END IF;
+    kept := (SELECT k.seq FROM api.anchor(acc_id) k) IS DISTINCT FROM cb_seq;
   END IF;
+  PERFORM api.roll_balance(acc_id);
   PERFORM api.apply_category_rules(new_ids);
-  -- Rows already stored are skipped; 'skipped' tells the user how many.
-  RETURN jsonb_build_object('ok', true, 'inserted', inserted, 'skipped', jsonb_array_length(p->'rows') - inserted, 'account_id', acc_id);
+  -- skipped: the rows the account had already.
+  RETURN jsonb_build_object('ok', true, 'inserted', cardinality(new_ids), 'skipped', cardinality(there), 'account_id', acc_id,
+    'balance_kept', kept);
 END $$;
 
 -- Which rows of a statement the account already has (27.11.2026), for the Import review, which shows them
--- greyed out and unticked: { account_id, rows } → { existing: [row index, from 0] }. Counted like the import
--- itself: per date and amount, the rows with the same text first, up to the number the account holds.
+-- greyed out and unticked: { account_id, rows } → { existing: [row index, from 0], likely: [row index] }, matched as the
+-- import does. likely: the same amount and a similar text within 3 days, but another day; the user decides.
 CREATE OR REPLACE FUNCTION api.f_transactions__import_check(p jsonb) RETURNS jsonb
 LANGUAGE plpgsql STABLE AS $$
 DECLARE acc_id bigint;
@@ -1095,22 +1447,10 @@ BEGIN
   IF acc_id IS NULL THEN PERFORM api.fail('import_account_only'); END IF;
   IF jsonb_typeof(p->'rows') <> 'array' THEN PERFORM api.fail('no_rows'); END IF;
   IF jsonb_array_length(p->'rows') > 2000 THEN PERFORM api.fail('too_many_rows'); END IF;
-  RETURN jsonb_build_object('existing', coalesce((
-    WITH src AS (
-      SELECT api.try_date(r->>'date') AS booked_at,
-        CASE WHEN r->>'amount' ~ '^-?[0-9]+(\.[0-9]+)?$' AND abs((r->>'amount')::numeric) <= 1e12 THEN (r->>'amount')::numeric END AS amount,
-        left(coalesce(r->>'description', ''), 300) AS description, ord
-      FROM jsonb_array_elements(p->'rows') WITH ORDINALITY AS x(r, ord)
-    ), g AS (
-      SELECT s.ord,
-        row_number() OVER (PARTITION BY s.booked_at, s.amount ORDER BY
-          EXISTS (SELECT 1 FROM transactions t WHERE t.account_id = acc_id AND t.booked_at = s.booked_at AND t.amount = s.amount
-                  AND api.norm_text(coalesce(t.description, '')) = api.norm_text(s.description)) DESC, s.ord) AS n,
-        (SELECT count(*) FROM transactions t WHERE t.account_id = acc_id AND t.booked_at = s.booked_at AND t.amount = s.amount
-           AND NOT t.is_pending) AS stored
-      FROM src s WHERE s.booked_at IS NOT NULL AND s.amount IS NOT NULL
-    )
-    SELECT jsonb_agg(ord - 1 ORDER BY ord) FROM g WHERE n <= stored), '[]'));
+  RETURN (SELECT jsonb_build_object(
+      'existing', coalesce(jsonb_agg(x.ord - 1 ORDER BY x.ord) FILTER (WHERE x.twin IS NOT NULL AND NOT x.likely), '[]'),
+      'likely', coalesce(jsonb_agg(x.ord - 1 ORDER BY x.ord) FILTER (WHERE x.likely), '[]'))
+    FROM unnest(api.match_rows(acc_id, p->'rows')) x);
 END $$;
 
 -- Text as rules see it: lower case, letters only, single spaces ("SPOTIFY P00A0BC123,Stockholm" → "spotify p a bc stockholm").
@@ -1174,7 +1514,7 @@ BEGIN
       'monthly_budget', c.monthly_budget, 'sort_order', c.sort_order, 'is_archived', c.is_archived,
       'tx_count', (SELECT count(*) FROM transactions t WHERE t.category_id = c.id),
       'month_total_eur', (
-        SELECT round(coalesce(sum(abs(t.amount_eur)), 0), 2) FROM api.v_transactions t
+        SELECT round(coalesce(sum(t.flow_eur), 0), 2) FROM api.v_transactions t
         WHERE t.category_id = c.id AND t.booked_at >= m_start AND t.booked_at < (m_start + interval '1 month')::date AND NOT t.is_pending
       )
     ) ORDER BY c.is_archived, c.sort_order, c.name)
@@ -1234,10 +1574,19 @@ BEGIN
   END IF;
 END $$;
 
+-- Its linked transfers go to another transfer category; the other transactions back to the rules and the AI.
 CREATE OR REPLACE FUNCTION api.f_categories__delete(p jsonb) RETURNS jsonb
 LANGUAGE plpgsql AS $$
+DECLARE cat bigint := (p->>'id')::bigint; ids bigint[];
 BEGIN
-  DELETE FROM categories WHERE id = (p->>'id')::bigint;
+  ids := ARRAY(SELECT id FROM transactions WHERE category_id = cat);
+  DELETE FROM categories WHERE id = cat;
+  UPDATE transactions SET category_source = NULL WHERE id = ANY(ids) AND transfer_peer_id IS NULL;
+  IF EXISTS (SELECT 1 FROM transactions WHERE id = ANY(ids) AND transfer_peer_id IS NOT NULL) THEN
+    cat := api.transfer_category();
+    UPDATE transactions SET category_id = cat WHERE id = ANY(ids) AND transfer_peer_id IS NOT NULL;
+  END IF;
+  PERFORM api.apply_category_rules(ids);
   RETURN jsonb_build_object('ok', true);
 END $$;
 
@@ -1272,7 +1621,7 @@ LANGUAGE plpgsql AS $$
 DECLARE
   d_from date := coalesce(nullif(p->>'from', '')::date, current_date - 30);
   d_to date := coalesce(nullif(p->>'to', '')::date, current_date);
-  q text := nullif(btrim(coalesce(p->>'q', '')), '');
+  q text := api.like_text(p->>'q');
   cat text := nullif(p->>'category_id', '');
   acc bigint := nullif(p->>'account_id', '')::bigint;
   dir text := nullif(p->>'direction', '');
@@ -1286,7 +1635,7 @@ BEGIN
       AND t.transfer_peer_id IS NULL -- linked transfers stay linked
       AND (acc IS NULL OR t.account_id = acc)
       AND (q IS NULL OR t.description ILIKE '%' || q || '%' OR t.counterparty ILIKE '%' || q || '%' OR t.note ILIKE '%' || q || '%')
-      AND (dir IS NULL OR (dir = 'in' AND t.amount > 0) OR (dir = 'out' AND t.amount < 0)));
+      AND api.in_direction(dir, t.flow, t.amount, t.direction_unknown));
   GET DIAGNOSTICS n = ROW_COUNT;
   RETURN jsonb_build_object('ok', true, 'reset', n);
 END $$;
@@ -1300,32 +1649,35 @@ LANGUAGE plpgsql STABLE AS $$
 DECLARE
   m_start date := api.month_start(p->>'month');
   m_end date := (api.month_start(p->>'month') + interval '1 month')::date;
+  tot jsonb := api.budget_totals(m_start, m_end);
 BEGIN
   RETURN jsonb_build_object(
     'period', to_char(m_start, 'YYYY-MM'),
-    'totals', api.cashflow(m_start, m_end) || jsonb_build_object(
-      'budget_eur', (SELECT round(coalesce(sum(monthly_budget), 0), 2) FROM categories WHERE kind = 'expense' AND NOT is_archived),
+    'unvalued', tot->'unvalued',
+    'totals', (tot - 'unvalued') || jsonb_build_object(
       'uncategorized_eur', (SELECT round(coalesce(-sum(amount_eur), 0), 2) FROM api.v_transactions
         WHERE category_id IS NULL AND amount < 0 AND booked_at >= m_start AND booked_at < m_end AND NOT is_pending)
     ),
     'categories', coalesce((
+      WITH t AS MATERIALIZED (  -- the month added up once, not once per category
+        SELECT category_id, sum(flow_eur) AS spent, count(*) AS n FROM api.v_transactions
+        WHERE booked_at >= m_start AND booked_at < m_end AND NOT is_pending GROUP BY 1
+      )
       SELECT jsonb_agg(x ORDER BY (x->>'spent_eur')::numeric DESC) FROM (
         SELECT jsonb_build_object(
-          'id', c.id, 'name', c.name, 'kind', c.kind, 'icon', c.icon, 'color', c.color, 'budget_eur', c.monthly_budget,
-          'spent_eur', round(coalesce(abs(sum(t.amount_eur)), 0), 2),
-          'count', count(t.id)
+          'id', c.id, 'name', c.name, 'kind', c.kind, 'icon', c.icon, 'color', c.color,
+          'budget_eur', CASE WHEN NOT c.is_archived THEN c.monthly_budget END,
+          'spent_eur', round(coalesce(t.spent, 0), 2),
+          'count', coalesce(t.n, 0)
         ) AS x
-        FROM categories c
-        LEFT JOIN api.v_transactions t ON t.category_id = c.id AND t.booked_at >= m_start AND t.booked_at < m_end AND NOT t.is_pending
-        WHERE c.kind <> 'transfer'
-        GROUP BY c.id
-        HAVING NOT c.is_archived OR count(t.id) > 0
+        FROM categories c LEFT JOIN t ON t.category_id = c.id
+        WHERE c.kind <> 'transfer' AND (NOT c.is_archived OR t.n > 0)
       ) s
     ), '[]'),
     'daily', coalesce((
       SELECT jsonb_agg(jsonb_build_object('date', d, 'spent', s, 'count', n) ORDER BY d) FROM (
-        SELECT booked_at AS d, round(-sum(amount_eur), 2) AS s, count(*) AS n FROM api.v_transactions
-        WHERE amount < 0 AND coalesce(category_kind, '') <> 'transfer' AND booked_at >= m_start AND booked_at < m_end AND NOT is_pending
+        SELECT booked_at AS d, round(sum(flow_eur), 2) AS s, count(*) AS n FROM api.v_transactions
+        WHERE flow = 'expense' AND booked_at >= m_start AND booked_at < m_end AND NOT is_pending
         GROUP BY booked_at
       ) dd
     ), '[]'),
@@ -1338,8 +1690,8 @@ BEGIN
 END $$;
 
 -- Spending per day for the heatmap on the Budget page: { year } is a calendar year, empty = the last 12 months
--- (365 days to today). Expenses count as in budget.month's daily: money out, no transfers, nothing pending.
--- Only days with spending are listed; 'years' are the years that have any, newest first.
+-- (365 days to today). Expenses count as in budget.month's daily, so the days add up to the month's spending; a day
+-- with more refunds than spending is negative. Only days with spending are listed; 'years' are the years that have any, newest first.
 CREATE OR REPLACE FUNCTION api.f_budget__daily(p jsonb) RETURNS jsonb
 LANGUAGE plpgsql STABLE AS $$
 DECLARE
@@ -1357,15 +1709,15 @@ BEGIN
     'to', d_to,
     'days', coalesce((
       SELECT jsonb_agg(jsonb_build_object('date', d, 'spent', s, 'count', n) ORDER BY d) FROM (
-        SELECT booked_at AS d, round(-sum(amount_eur), 2) AS s, count(*) AS n FROM api.v_transactions
-        WHERE amount < 0 AND coalesce(category_kind, '') <> 'transfer' AND NOT is_pending AND booked_at BETWEEN d_from AND d_to
+        SELECT booked_at AS d, round(sum(flow_eur), 2) AS s, count(*) AS n FROM api.v_transactions
+        WHERE flow = 'expense' AND NOT is_pending AND booked_at BETWEEN d_from AND d_to
         GROUP BY booked_at
       ) dd
     ), '[]'),
     'years', coalesce((
       SELECT jsonb_agg(yr ORDER BY yr DESC) FROM (
         SELECT DISTINCT extract(year FROM booked_at)::int AS yr FROM api.v_transactions
-        WHERE amount < 0 AND coalesce(category_kind, '') <> 'transfer' AND NOT is_pending
+        WHERE flow = 'expense' AND NOT is_pending
       ) yy
     ), '[]')
   );
@@ -1485,18 +1837,19 @@ LANGUAGE sql STABLE AS $$
       'price_source', price_source, 'quantity', quantity, 'avg_cost', avg_cost, 'cost_currency', cost_currency,
       'price', price, 'price_currency', price_currency, 'change_24h_pct', change_24h_pct,
       'value', round(value, 2), 'value_currency', value_currency, 'value_eur', value_eur,
-      'cost_eur', cost_eur, 'pnl_eur', pnl_eur,
+      'cost_eur', cost_eur, 'pnl_eur', pnl_eur, 'unvalued', unvalued,
       'pnl_pct', CASE WHEN cost_eur IS NULL OR cost_eur = 0 THEN NULL ELSE round(pnl_eur / cost_eur * 100, 2) END,
       'note', note, 'updated_at', updated_at
     ) ORDER BY value_eur DESC NULLS LAST) FROM pos), '[]'),
-    'totals', jsonb_build_object(
-      'value_eur', (SELECT round(coalesce(sum(value_eur), 0), 2) FROM pos),
-      'cost_eur', (SELECT round(coalesce(sum(cost_eur), 0), 2) FROM pos WHERE cost_eur IS NOT NULL),
-      'pnl_eur', (SELECT round(coalesce(sum(pnl_eur), 0), 2) FROM pos WHERE pnl_eur IS NOT NULL)
-    ),
-    'by_class', coalesce((SELECT jsonb_object_agg(asset_class, s) FROM (SELECT asset_class, round(sum(value_eur), 2) s FROM pos GROUP BY 1) x), '{}'),
-    'by_platform', coalesce((SELECT jsonb_object_agg(platform, s) FROM (SELECT platform, round(sum(value_eur), 2) s FROM pos GROUP BY 1) x), '{}'),
-    'by_currency', coalesce((SELECT jsonb_object_agg(coalesce(value_currency, '?'), s) FROM (SELECT value_currency, round(sum(value_eur), 2) s FROM pos GROUP BY 1) x), '{}'),
+    -- cost and gain only over the positions that have both, so the percentage is right; unpriced: how many have no value
+    'totals', (SELECT jsonb_build_object(
+      'value_eur', round(coalesce(sum(value_eur), 0), 2),
+      'cost_eur', round(coalesce(sum(cost_eur) FILTER (WHERE pnl_eur IS NOT NULL), 0), 2),
+      'pnl_eur', round(coalesce(sum(pnl_eur), 0), 2),
+      'unpriced', count(*) FILTER (WHERE unvalued IS NOT NULL)) FROM pos),
+    'by_class', coalesce((SELECT jsonb_object_agg(asset_class, s) FROM (SELECT asset_class, round(sum(value_eur), 2) s FROM pos GROUP BY 1 HAVING sum(value_eur) <> 0) x), '{}'),
+    'by_platform', coalesce((SELECT jsonb_object_agg(platform, s) FROM (SELECT platform, round(sum(value_eur), 2) s FROM pos GROUP BY 1 HAVING sum(value_eur) <> 0) x), '{}'),
+    'by_currency', coalesce((SELECT jsonb_object_agg(coalesce(value_currency, '?'), s) FROM (SELECT value_currency, round(sum(value_eur), 2) s FROM pos GROUP BY 1 HAVING sum(value_eur) <> 0) x), '{}'),
     'net_worth', api.net_worth_now()
   )
 $$;
@@ -1610,7 +1963,57 @@ BEGIN
   IF acc_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM accounts WHERE id = acc_id) THEN PERFORM api.fail('account_not_found'); END IF;
 END $$;
 
--- Hand-entered holding (Tavex gold, Revolut stocks...) in the "Ръчни активи" account.
+-- The average of an amount per unit (a cost, a price) over two lots of one asset, weighted by quantity. In one
+-- currency it stays in it, otherwise both go to EUR. NULL when an amount or a rate is unknown.
+CREATE OR REPLACE FUNCTION api.weighted_avg(q1 numeric, a1 numeric, c1 text, q2 numeric, a2 numeric, c2 text, OUT amount numeric, OUT currency text)
+LANGUAGE sql STABLE AS $$
+  SELECT x.amount, CASE WHEN x.amount IS NOT NULL THEN x.cur END
+  FROM (SELECT upper(coalesce(c1, 'EUR')) AS k1, upper(coalesce(c2, 'EUR')) AS k2) k
+  CROSS JOIN LATERAL (SELECT CASE WHEN k1 = k2 THEN k1 ELSE 'EUR' END AS cur,
+    round((CASE WHEN k1 = k2 THEN a1 * q1 + a2 * q2 ELSE api.to_eur(a1 * q1, k1) + api.to_eur(a2 * q2, k2) END) / nullif(q1 + q2, 0), 8) AS amount) x
+$$;
+
+-- Writes one position of a platform's answer or a positions file. add_up: that answer already had a row of the same
+-- asset (two listings of one fund, two lots), so this one is added to it: quantities and values add up, cost and
+-- price become the weighted average. Otherwise it replaces what was stored.
+CREATE OR REPLACE FUNCTION api.store_holding(p_account bigint, p_asset bigint, qty numeric, cost numeric, cost_cur text,
+  price numeric, price_cur text, val numeric, val_cur text, add_up boolean) RETURNS void
+LANGUAGE plpgsql AS $$
+DECLARE h holdings; w record; v1 numeric; k1 text; v2 numeric; k2 text;
+BEGIN
+  IF add_up THEN
+    SELECT * INTO h FROM holdings WHERE account_id = p_account AND asset_id = p_asset;
+  END IF;
+  IF h.id IS NOT NULL THEN
+    IF h.provider_value IS NOT NULL OR val IS NOT NULL THEN
+      v1 := coalesce(h.provider_value, h.quantity * h.provider_price);
+      k1 := upper(coalesce(CASE WHEN h.provider_value IS NULL THEN h.provider_price_currency ELSE h.provider_value_currency END, 'EUR'));
+      v2 := coalesce(val, qty * price);
+      k2 := upper(coalesce(CASE WHEN val IS NULL THEN price_cur ELSE val_cur END, 'EUR'));
+      val := CASE WHEN k1 = k2 THEN v1 + v2 ELSE api.to_eur(v1, k1) + api.to_eur(v2, k2) END;
+      val_cur := CASE WHEN k1 = k2 THEN k1 ELSE 'EUR' END;
+    END IF;
+    SELECT * INTO w FROM api.weighted_avg(h.quantity, h.avg_cost, h.cost_currency, qty, cost, cost_cur);
+    cost := w.amount; cost_cur := w.currency;
+    SELECT * INTO w FROM api.weighted_avg(h.quantity, h.provider_price, h.provider_price_currency, qty, price, price_cur);
+    IF w.amount IS NOT NULL THEN
+      price := w.amount; price_cur := w.currency;
+    ELSIF price IS NULL THEN -- a price known for one row is the price of the other too
+      price := h.provider_price; price_cur := h.provider_price_currency;
+    END IF;
+    qty := h.quantity + qty;
+  END IF;
+  INSERT INTO holdings (account_id, asset_id, quantity, avg_cost, cost_currency, provider_price, provider_price_currency,
+    provider_value, provider_value_currency, updated_at)
+  VALUES (p_account, p_asset, qty, cost, cost_cur, price, price_cur, val, val_cur, now())
+  ON CONFLICT (account_id, asset_id) DO UPDATE SET
+    quantity = EXCLUDED.quantity, avg_cost = EXCLUDED.avg_cost, cost_currency = EXCLUDED.cost_currency,
+    provider_price = EXCLUDED.provider_price, provider_price_currency = EXCLUDED.provider_price_currency,
+    provider_value = EXCLUDED.provider_value, provider_value_currency = EXCLUDED.provider_value_currency, updated_at = now();
+END $$;
+
+-- Hand-entered holding (Tavex gold, Revolut stocks...) in the "Ръчни активи" account. Added to one already held, it
+-- raises the quantity and the average cost covers both lots; without a cost (or a rate for it) the earlier average stays.
 CREATE OR REPLACE FUNCTION api.f_portfolio__manual_upsert(p jsonb) RETURNS jsonb
 LANGUAGE plpgsql AS $$
 DECLARE
@@ -1637,7 +2040,9 @@ BEGIN
     VALUES (acc_id, aid, api.req_num(p, 'quantity'), nullif(p->>'avg_cost', '')::numeric,
       CASE WHEN nullif(p->>'avg_cost', '') IS NULL THEN NULL ELSE api.currency(p, 'cost_currency') END, api.opt_text(p, 'note'))
     ON CONFLICT (account_id, asset_id) DO UPDATE SET quantity = holdings.quantity + EXCLUDED.quantity,
-      avg_cost = coalesce(EXCLUDED.avg_cost, holdings.avg_cost), cost_currency = coalesce(EXCLUDED.cost_currency, holdings.cost_currency),
+      (avg_cost, cost_currency) = (
+        SELECT coalesce(w.amount, holdings.avg_cost), CASE WHEN w.amount IS NULL THEN holdings.cost_currency ELSE w.currency END
+        FROM api.weighted_avg(holdings.quantity, holdings.avg_cost, holdings.cost_currency, EXCLUDED.quantity, EXCLUDED.avg_cost, EXCLUDED.cost_currency) w),
       note = coalesce(EXCLUDED.note, holdings.note), updated_at = now()
     RETURNING * INTO r;
   END IF;
@@ -1667,8 +2072,18 @@ BEGIN
   RETURN jsonb_build_object('ok', true);
 END $$;
 
--- Confirmed holdings from an import (Revolut stocks/crypto statement): replaces that platform's holdings.
--- { platform, rows: [{symbol, name, asset_class, quantity, avg_cost?, price?, currency}] }
+-- The positions a positions file still holds (for imports.undo): the ones written by it, or by a file saved with it.
+CREATE OR REPLACE FUNCTION api.file_holdings(f imported_files) RETURNS bigint[]
+LANGUAGE sql STABLE AS $$
+  SELECT coalesce(array_agg(h.id), '{}') FROM holdings h JOIN imported_files g ON g.id = h.import_id
+  WHERE g.kind = 'holdings' AND g.imported_at = f.imported_at AND g.account_id IS NOT DISTINCT FROM f.account_id
+$$;
+
+-- Confirmed holdings from an import (Revolut stocks/crypto statement). A positions file is the platform's whole state:
+-- what the platform had and the file doesn't list is removed, unless keep_missing (a platform with one file for stocks
+-- and one for crypto). portfolio.import_check tells beforehand what would go.
+-- { platform, rows: [{symbol, name, asset_class, quantity, avg_cost?, price?, currency}], files?, keep_missing? }
+--   → { ok, imported, account_id, removed: [{ id, asset_id, symbol, name, asset_class, quantity, value_eur }] }
 CREATE OR REPLACE FUNCTION api.f_portfolio__import_holdings(p jsonb) RETURNS jsonb
 LANGUAGE plpgsql AS $$
 DECLARE
@@ -1679,6 +2094,8 @@ DECLARE
   n int := 0;
   bad text;
   ids jsonb;
+  seen bigint[] := '{}';
+  removed jsonb := '[]';
 BEGIN
   IF jsonb_typeof(p->'rows') <> 'array' OR jsonb_array_length(p->'rows') = 0 THEN PERFORM api.fail('no_rows'); END IF;
   -- quantity > 0, prices not negative, all within 1e12, or nothing is saved: row_invalid:<n>.
@@ -1691,20 +2108,44 @@ BEGIN
   ids := api.record_import_files(p, 'holdings', platform);
   acc_id := api.import_account(platform, 'portfolio', api.tpl('portfolio.account', jsonb_build_object('platform', platform)), 'broker', 'EUR');
   UPDATE imported_files SET account_id = acc_id WHERE id IN (SELECT v::bigint FROM jsonb_each_text(ids) AS x(k, v));
-  DELETE FROM holdings WHERE account_id = acc_id;
   FOR r IN SELECT * FROM jsonb_array_elements(p->'rows') LOOP
     aid := api.resolve_asset(jsonb_build_object('asset', jsonb_build_object(
       'symbol', r->>'symbol', 'name', r->>'name', 'asset_class', coalesce(nullif(r->>'asset_class', ''), 'stock'),
       'currency', coalesce(nullif(r->>'currency', ''), 'EUR'), 'price_source', 'provider')));
-    INSERT INTO holdings (account_id, asset_id, quantity, avg_cost, cost_currency, provider_price, provider_price_currency)
-    VALUES (acc_id, aid, (r->>'quantity')::numeric, nullif(r->>'avg_cost', '')::numeric,
+    PERFORM api.store_holding(acc_id, aid, (r->>'quantity')::numeric, nullif(r->>'avg_cost', '')::numeric,
       CASE WHEN nullif(r->>'avg_cost', '') IS NULL THEN NULL ELSE upper(coalesce(nullif(r->>'currency', ''), 'EUR')) END,
-      nullif(r->>'price', '')::numeric, upper(coalesce(nullif(r->>'currency', ''), 'EUR')))
-    ON CONFLICT (account_id, asset_id) DO UPDATE SET quantity = holdings.quantity + EXCLUDED.quantity, updated_at = now();
+      nullif(r->>'price', '')::numeric, upper(coalesce(nullif(r->>'currency', ''), 'EUR')), NULL, NULL, aid = ANY (seen));
+    seen := seen || aid;
     n := n + 1;
   END LOOP;
+  UPDATE holdings SET import_id = api.first_file_id(ids) WHERE account_id = acc_id AND asset_id = ANY (seen);
+  IF NOT coalesce((p->>'keep_missing')::boolean, false) THEN
+    SELECT coalesce(jsonb_agg(jsonb_build_object('id', id, 'asset_id', asset_id, 'symbol', symbol, 'name', asset_name, 'asset_class', asset_class,
+      'quantity', quantity, 'value_eur', value_eur) ORDER BY value_eur DESC NULLS LAST, symbol), '[]') INTO removed
+    FROM api.v_positions WHERE account_id = acc_id AND NOT (asset_id = ANY (seen));
+    DELETE FROM holdings WHERE account_id = acc_id AND NOT (asset_id = ANY (seen));
+  END IF;
   UPDATE connections SET last_synced_at = now(), updated_at = now() WHERE id = (SELECT connection_id FROM accounts WHERE id = acc_id);
-  RETURN jsonb_build_object('ok', true, 'imported', n, 'account_id', acc_id);
+  RETURN jsonb_build_object('ok', true, 'imported', n, 'account_id', acc_id, 'removed', removed);
+END $$;
+
+-- What portfolio.import_holdings would do with the same { platform, rows }, without saving anything:
+--   → { held: positions the platform has now, positions: different assets in the file,
+--       missing: [as removed above]: the positions the file doesn't list, missing_eur: their value }
+CREATE OR REPLACE FUNCTION api.f_portfolio__import_check(p jsonb) RETURNS jsonb
+LANGUAGE plpgsql AS $$
+DECLARE
+  held int := (SELECT count(*) FROM holdings WHERE account_id = api.import_portfolio_account(p->>'platform'));
+  positions int; res jsonb;
+BEGIN
+  BEGIN
+    res := api.f_portfolio__import_holdings(p - ARRAY['files', 'keep_missing']);
+    positions := (SELECT count(*) FROM holdings WHERE account_id = (res->>'account_id')::bigint);
+    RAISE EXCEPTION 'only a check' USING ERRCODE = 'KM001'; -- takes the import back; the variables keep its answer
+  EXCEPTION WHEN SQLSTATE 'KM001' THEN NULL;
+  END;
+  RETURN jsonb_build_object('held', held, 'positions', positions, 'missing', res->'removed',
+    'missing_eur', (SELECT round(coalesce(sum((m->>'value_eur')::numeric), 0), 2) FROM jsonb_array_elements(res->'removed') m));
 END $$;
 
 CREATE OR REPLACE FUNCTION api.f_portfolio__income(p jsonb) RETURNS jsonb
@@ -1937,12 +2378,13 @@ BEGIN
 END $$;
 
 -- An imported account that holds nothing any more (no transactions, positions or files) is removed, and
--- its bank when no account is left. → true when it was removed.
+-- its bank when no account is left; one the user added by hand (accounts.add) stays. → true when it was removed.
 CREATE OR REPLACE FUNCTION api.drop_empty_import_account(p_acc bigint) RETURNS boolean
 LANGUAGE plpgsql AS $$
 DECLARE a accounts;
 BEGIN
-  SELECT a2.* INTO a FROM accounts a2 JOIN connections c ON c.id = a2.connection_id WHERE a2.id = p_acc AND c.provider = 'import';
+  SELECT a2.* INTO a FROM accounts a2 JOIN connections c ON c.id = a2.connection_id
+  WHERE a2.id = p_acc AND c.provider = 'import' AND a2.external_id NOT LIKE 'own-%';
   IF a.id IS NULL OR EXISTS (SELECT 1 FROM transactions WHERE account_id = a.id) OR EXISTS (SELECT 1 FROM holdings WHERE account_id = a.id)
      OR EXISTS (SELECT 1 FROM imported_files WHERE account_id = a.id) THEN
     RETURN false;
@@ -1987,22 +2429,25 @@ END $$;
 
 -- Undo an import (27.11.2026): { id, dry_run? }. Removes exactly what that file added (its transactions, its
 -- purchase lots, or the platform's positions when it is the latest positions file), then the file, so it can be
--- imported again. An imported account left empty goes too. dry_run only counts, for the confirmation.
--- → { transactions, purchases, positions, account_removed }
+-- imported again. Transactions another file has too stay and belong to that one (kept). An imported account left empty
+-- goes too. dry_run only counts, for the confirmation. → { transactions, purchases, positions, kept, account_removed }
 CREATE OR REPLACE FUNCTION api.f_imports__undo(p jsonb) RETURNS jsonb
 LANGUAGE plpgsql AS $$
 DECLARE
   f imported_files; r record; pid bigint; acc bigint; removed boolean := false;
   dry boolean := coalesce((p->>'dry_run')::boolean, false);
-  accs bigint[];
+  accs bigint[]; kept bigint[];
 BEGIN
   SELECT * INTO f FROM imported_files WHERE id = api.req_num(p, 'id')::bigint FOR UPDATE;
   IF f.id IS NULL THEN PERFORM api.fail('not_found'); END IF;
   SELECT * INTO r FROM api.import_rows(f);
+  kept := ARRAY(SELECT t.id FROM transactions t WHERE t.id = ANY(r.tx) AND EXISTS (SELECT 1 FROM imported_files g WHERE g.id = ANY(t.also_in) AND g.id <> f.id));
+  r.tx := ARRAY(SELECT unnest(r.tx) EXCEPT SELECT unnest(kept));
   IF dry THEN
     RETURN jsonb_build_object('ok', true, 'dry_run', true, 'file_name', f.file_name, 'kind', f.kind,
-      'transactions', cardinality(r.tx), 'purchases', cardinality(r.lots), 'positions', r.positions);
+      'transactions', cardinality(r.tx), 'purchases', cardinality(r.lots), 'positions', r.positions, 'kept', cardinality(kept));
   END IF;
+  UPDATE transactions t SET import_id = (SELECT min(g.id) FROM imported_files g WHERE g.id = ANY(t.also_in) AND g.id <> f.id) WHERE t.id = ANY(kept);
   accs := ARRAY(SELECT DISTINCT account_id FROM transactions WHERE id = ANY(r.tx));
   PERFORM api.drop_transactions(r.tx);
   FOREACH pid IN ARRAY r.lots LOOP
@@ -2012,11 +2457,16 @@ BEGIN
   IF r.positions > 0 THEN DELETE FROM holdings WHERE account_id = r.acc; END IF;
   DELETE FROM imported_files WHERE id = f.id;
   FOREACH acc IN ARRAY accs || CASE WHEN r.acc IS NULL THEN '{}'::bigint[] ELSE ARRAY[r.acc] END LOOP
+    -- The balances written since then counted this file. Rolled again from the balance known before it; when the
+    -- only one was the file's, the account has no balance any more.
+    IF f.closing_date IS NOT NULL OR (SELECT k.day FROM api.anchor(acc) k) IS NOT NULL THEN
+      DELETE FROM balance_snapshots WHERE account_id = acc AND as_of >= f.imported_at::date;
+    END IF;
     PERFORM api.roll_balance(acc);
     removed := api.drop_empty_import_account(acc) OR removed;
   END LOOP;
   RETURN jsonb_build_object('ok', true, 'transactions', cardinality(r.tx), 'purchases', cardinality(r.lots),
-    'positions', r.positions, 'account_removed', removed);
+    'positions', r.positions, 'kept', cardinality(kept), 'account_removed', removed);
 END $$;
 
 -- Delete an imported account or platform with everything it holds (27.11.2026): { id, dry_run? }. Only an
@@ -2065,7 +2515,7 @@ LANGUAGE sql STABLE AS $$
     'accounts', coalesce((
       SELECT jsonb_agg(jsonb_build_object(
         'id', a.id, 'bank', c.name, 'name', a.name, 'kind', a.kind, 'currency', a.currency, 'iban', a.iban,
-        'balance', b.amount, 'balance_as_of', b.as_of, 'anchor_date', a.anchor_date,
+        'balance', b.amount, 'balance_as_of', b.as_of, 'anchor_date', (SELECT k.day FROM api.anchor(a.id) k),
         'transactions', (SELECT count(*) FROM transactions t WHERE t.account_id = a.id),
         'first_date', (SELECT min(booked_at) FROM transactions t WHERE t.account_id = a.id),
         'last_date', (SELECT max(booked_at) FROM transactions t WHERE t.account_id = a.id),
@@ -2366,14 +2816,45 @@ LANGUAGE sql STABLE AS $$
   SELECT id FROM vehicles WHERE is_active ORDER BY is_default DESC, id LIMIT 1
 $$;
 
--- A cost of the same kind paid near a reminder's date (45 days either side) counts as that reminder done.
-CREATE OR REPLACE FUNCTION api.vehicle_cost_done(vid bigint, k text, d date) RETURNS void
-LANGUAGE sql AS $$
-  UPDATE vehicle_reminders SET last_done = d,
-    due_date = CASE WHEN every_months IS NULL THEN due_date ELSE (due_date + make_interval(months => every_months))::date END,
-    is_active = every_months IS NOT NULL
-  WHERE vehicle_id = vid AND kind = k AND is_active AND d BETWEEN due_date - 45 AND due_date + 45
+-- A reminder's next date, so many months on, on the day it was set for: the 31st is the 28th in February, then the 31st again.
+CREATE OR REPLACE FUNCTION api.next_due(due date, months int, due_day int) RETURNS date
+LANGUAGE sql IMMUTABLE AS $$
+  SELECT CASE WHEN months IS NULL THEN due
+    ELSE least(m + coalesce(due_day, extract(day FROM due)::int) - 1, (m + interval '1 month')::date - 1) END
+  FROM (SELECT date_trunc('month', due + make_interval(months => coalesce(months, 0)))::date AS m) x
 $$;
+
+-- A new cost ticks off one reminder of its kind: with several, the one with about that amount, then the nearest date.
+-- It has to be near the due date (half the interval, at most 45 days), so last month's rent isn't taken for this
+-- month's, and later than the last tick. "Other" can be anything, so there the amount or the title has to match.
+-- The reminder then goes on with the costs already there, so statements can come in any order.
+DROP FUNCTION IF EXISTS api.vehicle_cost_done(bigint, text, date);
+DROP FUNCTION IF EXISTS api.property_cost_done(bigint, text, date);
+CREATE OR REPLACE FUNCTION api.cost_done(car boolean, p_cost bigint) RETURNS void
+LANGUAGE plpgsql AS $$
+DECLARE
+  costs text := CASE WHEN car THEN 'vehicle_costs' ELSE 'property_costs' END;
+  reminders text := CASE WHEN car THEN 'vehicle_reminders' ELSE 'property_reminders' END;
+  owners text := CASE WHEN car THEN 'vehicles' ELSE 'properties' END;
+  owner_id text := CASE WHEN car THEN 'vehicle_id' ELSE 'property_id' END;
+  rid bigint; d date;
+BEGIN
+  LOOP  -- first the new cost (any reminder), then that reminder (any cost)
+    EXECUTE format($q$
+      SELECT x.rid, x.d FROM (
+        SELECT r.id AS rid, c.spent_at AS d, abs(c.spent_at - r.due_date) AS days, r.kind, coalesce(abs(api.to_eur(c.amount, c.currency)
+            - api.to_eur(r.amount, o.currency)) <= 0.1 * api.to_eur(r.amount, o.currency), false) AS same_amount,
+          length(r.title) >= 3 AND position(lower(r.title) IN lower(concat_ws(' ', c.note, t.counterparty, t.description))) > 0 AS same_title
+        FROM %1$I c JOIN %2$I r ON r.%4$I = c.%4$I AND r.kind = c.kind JOIN %3$I o ON o.id = r.%4$I LEFT JOIN transactions t ON t.id = c.transaction_id
+        WHERE CASE WHEN $2 IS NULL THEN c.id = $1 ELSE r.id = $2 END AND r.is_active
+          AND abs(c.spent_at - r.due_date) <= least(coalesce(r.every_months, 3), 3) * 15 AND (r.last_done IS NULL OR c.spent_at > r.last_done)
+      ) x WHERE x.kind <> 'other' OR x.same_amount OR x.same_title
+      ORDER BY x.same_amount DESC, x.days, x.rid LIMIT 1 $q$, costs, reminders, owners, owner_id) INTO rid, d USING p_cost, rid;
+    EXIT WHEN rid IS NULL;
+    EXECUTE format('UPDATE %I SET last_done = $2, is_active = every_months IS NOT NULL, due_date = api.next_due(due_date, every_months, due_day),
+      due_day = coalesce(due_day, extract(day FROM due_date)) WHERE id = $1', reminders) USING rid, d;
+  END LOOP;
+END $$;
 
 -- The car or property the owner chose for this payee's payments (cost_targets), if it is still active.
 CREATE OR REPLACE FUNCTION api.cost_target(mk text, car boolean) RETURNS bigint
@@ -2396,7 +2877,7 @@ END $$;
 -- Bank payments the categoriser marked as a car cost: [{id, car}] → costs of the payee's chosen car, else the default.
 CREATE OR REPLACE FUNCTION api.link_car_costs(items jsonb) RETURNS int
 LANGUAGE plpgsql AS $$
-DECLARE dflt bigint := api.default_vehicle(); vid bigint; r record; n int := 0;
+DECLARE dflt bigint := api.default_vehicle(); vid bigint; cid bigint; r record; n int := 0;
 BEGIN
   IF dflt IS NULL OR jsonb_typeof(items) <> 'array' THEN RETURN 0; END IF;
   FOR r IN
@@ -2407,8 +2888,8 @@ BEGIN
   LOOP
     vid := coalesce(api.cost_target(r.mk, true), dflt);
     INSERT INTO vehicle_costs (vehicle_id, kind, spent_at, amount, currency, transaction_id)
-    VALUES (vid, r.kind, r.booked_at, r.amount, r.currency, r.id);
-    PERFORM api.vehicle_cost_done(vid, r.kind, r.booked_at);
+    VALUES (vid, r.kind, r.booked_at, r.amount, r.currency, r.id) RETURNING id INTO cid;
+    PERFORM api.cost_done(true, cid);
     n := n + 1;
   END LOOP;
   RETURN n;
@@ -2526,7 +3007,7 @@ BEGIN
   IF r.id IS NULL THEN
     INSERT INTO vehicle_costs (vehicle_id, kind, spent_at, amount, currency, odometer, note)
     VALUES (vid, k, d, amt, api.currency(p, 'currency'), odo, api.opt_text(p, 'note', 300)) RETURNING * INTO r;
-    PERFORM api.vehicle_cost_done(vid, k, d);
+    PERFORM api.cost_done(true, r.id);
   ELSE
     UPDATE vehicle_costs SET vehicle_id = vid, kind = k, odometer = odo, note = api.opt_text(p, 'note', 300),
       spent_at = coalesce(d, spent_at), amount = coalesce(amt, amount),
@@ -2565,6 +3046,7 @@ BEGIN
     VALUES (vid, k, api.opt_text(p, 'title', 80), d, ev, days, amt, coalesce((p->>'is_active')::boolean, true)) RETURNING * INTO r;
   ELSE
     UPDATE vehicle_reminders SET vehicle_id = vid, kind = k, title = api.opt_text(p, 'title', 80), due_date = d, every_months = ev,
+      due_day = CASE WHEN due_date = d THEN due_day END,
       remind_days_before = days, amount = amt, is_active = coalesce((p->>'is_active')::boolean, is_active)
     WHERE id = (p->>'id')::bigint RETURNING * INTO r;
     IF r.id IS NULL THEN PERFORM api.fail('not_found'); END IF;
@@ -2586,7 +3068,7 @@ LANGUAGE plpgsql AS $$
 DECLARE r vehicle_reminders;
 BEGIN
   UPDATE vehicle_reminders SET last_done = current_date,
-    due_date = CASE WHEN every_months IS NULL THEN due_date ELSE (due_date + make_interval(months => every_months))::date END,
+    due_date = api.next_due(due_date, every_months, due_day), due_day = coalesce(due_day, extract(day FROM due_date)),
     is_active = every_months IS NOT NULL
   WHERE id = api.req_num(p, 'id')::bigint RETURNING * INTO r;
   IF r.id IS NULL THEN PERFORM api.fail('not_found'); END IF;
@@ -2612,18 +3094,10 @@ LANGUAGE sql STABLE AS $$
   ORDER BY CASE WHEN income THEN (usage = 'rental') ELSE is_default END DESC, is_default DESC, id LIMIT 1
 $$;
 
-CREATE OR REPLACE FUNCTION api.property_cost_done(pid bigint, k text, d date) RETURNS void
-LANGUAGE sql AS $$
-  UPDATE property_reminders SET last_done = d,
-    due_date = CASE WHEN every_months IS NULL THEN due_date ELSE (due_date + make_interval(months => every_months))::date END,
-    is_active = every_months IS NOT NULL
-  WHERE property_id = pid AND kind = k AND is_active AND d BETWEEN due_date - 45 AND due_date + 45
-$$;
-
 -- Bank payments the categoriser marked as a home cost or rent received: [{id, home}].
 CREATE OR REPLACE FUNCTION api.link_property_costs(items jsonb) RETURNS int
 LANGUAGE plpgsql AS $$
-DECLARE r record; pid bigint; n int := 0;
+DECLARE r record; pid bigint; cid bigint; n int := 0;
 BEGIN
   IF api.default_property() IS NULL OR jsonb_typeof(items) <> 'array' THEN RETURN 0; END IF;
   FOR r IN
@@ -2635,8 +3109,8 @@ BEGIN
   LOOP
     pid := coalesce(api.cost_target(r.mk, false), api.default_property(r.kind = 'rent_income'));
     INSERT INTO property_costs (property_id, kind, spent_at, amount, currency, transaction_id)
-    VALUES (pid, r.kind, r.booked_at, r.amount, r.currency, r.id);
-    PERFORM api.property_cost_done(pid, r.kind, r.booked_at);
+    VALUES (pid, r.kind, r.booked_at, r.amount, r.currency, r.id) RETURNING id INTO cid;
+    PERFORM api.cost_done(false, cid);
     n := n + 1;
   END LOOP;
   RETURN n;
@@ -2754,7 +3228,7 @@ BEGIN
   IF r.id IS NULL THEN
     INSERT INTO property_costs (property_id, kind, spent_at, amount, currency, note)
     VALUES (pid, k, d, amt, api.currency(p, 'currency'), api.opt_text(p, 'note', 300)) RETURNING * INTO r;
-    PERFORM api.property_cost_done(pid, k, d);
+    PERFORM api.cost_done(false, r.id);
   ELSE
     UPDATE property_costs SET property_id = pid, kind = k, note = api.opt_text(p, 'note', 300),
       spent_at = coalesce(d, spent_at), amount = coalesce(amt, amount),
@@ -2792,6 +3266,7 @@ BEGIN
     VALUES (pid, k, api.opt_text(p, 'title', 80), d, ev, days, amt, coalesce((p->>'is_active')::boolean, true)) RETURNING * INTO r;
   ELSE
     UPDATE property_reminders SET property_id = pid, kind = k, title = api.opt_text(p, 'title', 80), due_date = d, every_months = ev,
+      due_day = CASE WHEN due_date = d THEN due_day END,
       remind_days_before = days, amount = amt, is_active = coalesce((p->>'is_active')::boolean, is_active)
     WHERE id = (p->>'id')::bigint RETURNING * INTO r;
     IF r.id IS NULL THEN PERFORM api.fail('not_found'); END IF;
@@ -2812,7 +3287,7 @@ LANGUAGE plpgsql AS $$
 DECLARE r property_reminders;
 BEGIN
   UPDATE property_reminders SET last_done = current_date,
-    due_date = CASE WHEN every_months IS NULL THEN due_date ELSE (due_date + make_interval(months => every_months))::date END,
+    due_date = api.next_due(due_date, every_months, due_day), due_day = coalesce(due_day, extract(day FROM due_date)),
     is_active = every_months IS NOT NULL
   WHERE id = api.req_num(p, 'id')::bigint RETURNING * INTO r;
   IF r.id IS NULL THEN PERFORM api.fail('not_found'); END IF;
@@ -2823,30 +3298,30 @@ END $$;
 -- goals.*
 -- ===========================================================================
 
-CREATE OR REPLACE FUNCTION api.f_goals__list(p jsonb) RETURNS jsonb
+-- The goals with their progress; nw = api.net_worth_now(). A goal is measured by its own kind of money: a cash goal by
+-- cash, also for how fast it grows (monthly_growth_eur, the average of the last ~90 days) and so when it is reached (eta).
+CREATE OR REPLACE FUNCTION api.goals_now(nw jsonb) RETURNS jsonb
 LANGUAGE plpgsql STABLE AS $$
 DECLARE
-  nw jsonb := api.net_worth_now();
-  growth numeric;  -- average net-worth growth per month over the last ~90 days (EUR)
-  old_total numeric; old_date date;
+  growth jsonb := '{}';  -- metric → EUR a month
 BEGIN
-  SELECT total_eur, as_of INTO old_total, old_date FROM net_worth_snapshots
-  WHERE as_of <= current_date - 30 ORDER BY abs(current_date - 90 - as_of) LIMIT 1;
-  IF old_total IS NOT NULL AND current_date > old_date THEN
-    growth := ((nw->>'total_eur')::numeric - old_total) / ((current_date - old_date) / 30.44);
-  END IF;
+  SELECT jsonb_build_object('net_worth', ((nw->>'total_eur')::numeric - s.total_eur) / m, 'cash', ((nw->>'cash_eur')::numeric - s.cash_eur) / m,
+      'investments', ((nw->>'investments_eur')::numeric - s.investments_eur) / m)
+    INTO growth
+  FROM (SELECT *, (current_date - as_of) / 30.44 AS m FROM net_worth_snapshots
+        WHERE as_of <= current_date - 30 ORDER BY abs(current_date - 90 - as_of) LIMIT 1) s;
 
-  RETURN jsonb_build_object('monthly_growth_eur', round(growth, 2), 'items', coalesce((
+  RETURN jsonb_build_object('monthly_growth_eur', round((growth->>'net_worth')::numeric, 2), 'items', coalesce((
     SELECT jsonb_agg(x ORDER BY x->>'target_date' NULLS LAST) FROM (
       SELECT jsonb_build_object(
         'id', g.id, 'name', g.name, 'target_amount', g.target_amount, 'currency', g.currency,
         'target_date', g.target_date, 'metric', g.metric, 'manual_current', g.manual_current,
-        'current', cur.v,
+        'current', cur.v, 'monthly_growth_eur', round(cur.grows, 2),
         'progress_pct', CASE WHEN g.target_amount > 0 THEN least(round(cur.v / g.target_amount * 100, 1), 100) END,
+        -- no date beyond 50 years: at that pace it says nothing, and a tiny growth would leave the calendar
         'eta', CASE
           WHEN cur.v >= g.target_amount THEN current_date
-          WHEN g.metric IN ('net_worth', 'investments', 'cash') AND growth > 0
-            THEN (current_date + ((g.target_amount - cur.v) / growth * 30.44)::int)
+          WHEN cur.grows > 0 AND (g.target_amount - cur.v) / cur.grows <= 600 THEN current_date + ((g.target_amount - cur.v) / cur.grows * 30.44)::int
         END,
         'needed_per_month', CASE WHEN g.target_date IS NOT NULL AND g.target_date > current_date AND cur.v < g.target_amount
           THEN round((g.target_amount - cur.v) / greatest((g.target_date - current_date) / 30.44, 1), 2) END
@@ -2858,11 +3333,14 @@ BEGIN
           WHEN 'investments' THEN (nw->>'investments_eur')::numeric
           WHEN 'cash' THEN (nw->>'cash_eur')::numeric
           ELSE coalesce(g.manual_current, 0)
-        END, 2) AS v
+        END, 2) AS v, (growth->>g.metric)::numeric AS grows
       ) cur
     ) s
   ), '[]'));
 END $$;
+
+CREATE OR REPLACE FUNCTION api.f_goals__list(p jsonb) RETURNS jsonb
+LANGUAGE sql STABLE AS $$ SELECT api.goals_now(api.net_worth_now()) $$;
 
 CREATE OR REPLACE FUNCTION api.f_goals__upsert(p jsonb) RETURNS jsonb
 LANGUAGE plpgsql AS $$
@@ -3020,43 +3498,79 @@ BEGIN
   RETURN jsonb_build_object('ok', true);
 END $$;
 
--- Bills (26.11.2026): a bill is missed when the data already reaches 5 days past its expected date and no
--- charge from it came (from a week before that date on). Without later data (a statement not imported
--- yet) it is just expected.
-CREATE OR REPLACE FUNCTION api.bill_missed(next_expected date, merchant_key text) RETURNS boolean
-LANGUAGE sql STABLE AS $$
-  SELECT next_expected IS NOT NULL
-    AND next_expected + 5 <= (SELECT max(booked_at) FROM transactions WHERE NOT is_pending)
-    AND NOT EXISTS (SELECT 1 FROM transactions t WHERE t.amount < 0 AND t.booked_at >= next_expected - 7
-                    AND api.merchant_key(t.counterparty, t.description) = bill_missed.merchant_key)
+-- What a monthly charge is: a 'bill' (home, energy, phone, insurance, loan, fees), a 'subscription', or neither (NULL):
+-- groceries, eating out, fuel, shopping and travel, however regular. The category decides, by its seeded name or icon
+-- (so a renamed one counts too), and before it the kind of car or home cost and a payee that is plainly an insurer or lender.
+CREATE OR REPLACE FUNCTION api.recurring_kind(p_merchant_key text, p_category text, p_icon text, p_cost text) RETURNS text
+LANGUAGE sql IMMUTABLE AS $$
+  SELECT CASE
+    WHEN p_category = 'Абонаменти' OR p_icon = 'repeat' THEN 'subscription'
+    WHEN p_cost IN ('rent', 'mortgage', 'electricity', 'water', 'heating', 'gas', 'internet', 'fees', 'tax', 'insurance', 'casco')
+      OR p_merchant_key ~ '(insur|versicher|assuranc|assicura|seguros?\M|ubezpiecz|asigur|застрахов|mortgage|hypothe|hipote|ipotec|ипоте|darlehen|leasing|лизинг)' THEN 'bill'
+    WHEN p_category IN ('Храна и супермаркет', 'Ресторанти и кафе', 'Транспорт и гориво', 'Пазаруване', 'Пътувания')
+      OR p_icon IN ('shopping-cart', 'utensils', 'car', 'shopping-bag', 'plane') THEN NULL
+    WHEN p_category IN ('Жилище и наем', 'Сметки и комунални', 'Телефон и интернет', 'Такси и комисионни')
+      OR p_icon IN ('home', 'receipt', 'smartphone', 'percent')
+      OR p_merchant_key ~ '\m(rent|miete|loyer|alquiler|affitto|chirie|czynsz|наем|electric|elektr|électric|eléctric|elettric|energ|електр|енерг|strom|stadtwerke|топлоф|telecom|telekom|телеком)' THEN 'bill'
+    ELSE 'subscription' END
 $$;
 
--- Bills and subscriptions. amount = the latest charge (the average for rows from before 26.11.2026).
--- state: missed (the data reaches past the expected date and no charge came), upcoming (expected within
--- 30 days, or expected and the statement not imported yet), later. upcoming: the next 30 days by date.
+-- Subscriptions and bills with where they stand, judged by the data of the account that pays them (another bank's newer
+-- rows say nothing about it): its newest row, or the day a connected account was last read.
+--   status: ended when that data goes on for more than 35 days past the expected date without a charge.
+--   state: missed (for 5 days), upcoming (expected within 30 days, or expected and the statement not imported yet), later.
+DROP VIEW IF EXISTS api.v_subscriptions;
+CREATE VIEW api.v_subscriptions WITH (security_invoker = true) AS
+WITH tx AS MATERIALIZED (  -- once, not per row
+  SELECT account_id, max(booked_at) AS until FROM transactions WHERE NOT is_pending GROUP BY account_id
+), b AS MATERIALIZED (  -- not api.v_balances: that view is dropped at every start
+  SELECT account_id, max(as_of) AS as_of FROM balance_snapshots GROUP BY account_id
+), s AS (
+  SELECT s.id, s.merchant_key, s.display_name, s.kind, s.account_id, a.name AS account_name, s.currency, s.avg_amount, s.last_amount,
+    coalesce(s.last_amount, s.avg_amount) AS amount, s.prev_amount, s.price_changed_at, s.charges, s.first_seen, s.last_seen,
+    s.next_expected, s.status AS stored,
+    greatest(tx.until, CASE WHEN c.provider NOT IN ('manual', 'import') THEN b.as_of END) - s.next_expected AS late
+  FROM detected_subscriptions s
+  LEFT JOIN accounts a ON a.id = s.account_id
+  LEFT JOIN connections c ON c.id = a.connection_id
+  LEFT JOIN tx ON tx.account_id = s.account_id
+  LEFT JOIN b ON b.account_id = s.account_id
+)
+SELECT s.id, s.merchant_key, s.display_name, s.kind, s.account_id, s.account_name, s.currency, s.avg_amount, s.last_amount, s.amount,
+  s.prev_amount, s.price_changed_at, s.charges, s.first_seen, s.last_seen, s.next_expected,
+  CASE WHEN s.stored = 'active' AND s.late > 35 THEN 'ended' ELSE s.stored END AS status,
+  CASE WHEN s.stored <> 'active' OR s.next_expected IS NULL OR s.late > 35 THEN NULL
+       WHEN s.late >= 5 THEN 'missed'
+       WHEN s.next_expected <= current_date + 30 THEN 'upcoming' ELSE 'later' END AS state
+FROM s;
+
+-- Bills and subscriptions, found anew each time, so an import or a changed category shows at once. amount = the latest
+-- charge. status: active, ended or ignored (hidden by the owner). monthly_eur: the subscriptions that run, bills_monthly_eur:
+-- the bills, monthly_total_eur: both. upcoming: the next 30 days by date.
 CREATE OR REPLACE FUNCTION api.f_subscriptions__list(p jsonb) RETURNS jsonb
-LANGUAGE sql STABLE AS $$
+LANGUAGE plpgsql AS $$
+DECLARE res jsonb;
+BEGIN
+  PERFORM api.refresh_subscriptions();
   WITH s AS (
-    SELECT s.*, coalesce(s.last_amount, s.avg_amount) AS amount,
-      round(api.to_eur(coalesce(s.last_amount, s.avg_amount), s.currency), 2) AS amount_eur,
-      CASE WHEN s.status <> 'active' OR s.next_expected IS NULL THEN NULL
-           WHEN api.bill_missed(s.next_expected, s.merchant_key) THEN 'missed'
-           WHEN s.next_expected <= current_date + 30 THEN 'upcoming' ELSE 'later' END AS state
-    FROM detected_subscriptions s
+    SELECT v.*, round(api.to_eur(v.amount, v.currency), 2) AS amount_eur FROM api.v_subscriptions v
   )
   SELECT jsonb_build_object(
+    'monthly_eur', (SELECT round(coalesce(sum(amount_eur), 0), 2) FROM s WHERE status = 'active' AND kind = 'subscription'),
+    'bills_monthly_eur', (SELECT round(coalesce(sum(amount_eur), 0), 2) FROM s WHERE status = 'active' AND kind = 'bill'),
     'monthly_total_eur', (SELECT round(coalesce(sum(amount_eur), 0), 2) FROM s WHERE status = 'active'),
     'upcoming_total_eur', (SELECT round(coalesce(sum(amount_eur), 0), 2) FROM s WHERE state = 'upcoming'),
     'missed_count', (SELECT count(*) FROM s WHERE state = 'missed'),
     'items', coalesce(jsonb_agg(jsonb_build_object(
-      'id', s.id, 'display_name', s.display_name, 'avg_amount', s.avg_amount, 'currency', s.currency,
+      'id', s.id, 'display_name', s.display_name, 'kind', s.kind, 'account_id', s.account_id, 'account_name', s.account_name, 'avg_amount', s.avg_amount, 'currency', s.currency,
       'avg_amount_eur', round(api.to_eur(s.avg_amount, s.currency), 2), 'charges', s.charges,
       'amount', s.amount, 'amount_eur', s.amount_eur, 'last_amount', s.last_amount,
       'prev_amount', s.prev_amount, 'price_changed_at', s.price_changed_at, 'state', s.state,
       'first_seen', s.first_seen, 'last_seen', s.last_seen, 'next_expected', s.next_expected, 'status', s.status
     ) ORDER BY s.status, s.amount DESC), '[]'))
-  FROM s
-$$;
+  INTO res FROM s;
+  RETURN res;
+END $$;
 
 CREATE OR REPLACE FUNCTION api.f_subscriptions__update(p jsonb) RETURNS jsonb
 LANGUAGE plpgsql AS $$
@@ -3102,7 +3616,7 @@ CREATE OR REPLACE FUNCTION api.f_settings__set(p jsonb) RETURNS jsonb
 LANGUAGE plpgsql AS $$
 DECLARE k text := api.req_text(p, 'key', 60); v jsonb := p->'value';
 BEGIN
-  IF k NOT IN ('monthly_report_enabled', 'insights_enabled', 'language', 'onboarding', 'nav_show_all', 'mcp_writes') THEN
+  IF k NOT IN ('monthly_report_enabled', 'insights_enabled', 'language', 'onboarding', 'nav_show_all', 'mcp_writes', 'own_names') THEN
     PERFORM api.fail('unknown_setting');
   END IF;
   -- The welcome guide's place (onboarding, 08.11.2026): { step 0-3, tracks [...], done, checklist_hidden, reopened },
@@ -3120,6 +3634,11 @@ BEGIN
   END IF;
   IF k = 'language' AND (jsonb_typeof(v) IS DISTINCT FROM 'string' OR (v #>> '{}') NOT IN ('en', 'bg', 'de', 'es', 'fr', 'it', 'pl', 'ro')) THEN
     PERFORM api.fail('invalid_language');
+  END IF;
+  -- own_names (25.12.2026): how the user's name stands on their accounts, for transfers between them; first and last name.
+  IF k = 'own_names' AND (CASE WHEN jsonb_typeof(v) = 'array' THEN jsonb_array_length(v) > 5 OR EXISTS (SELECT 1 FROM jsonb_array_elements(v) n
+      WHERE jsonb_typeof(n) <> 'string' OR length(n #>> '{}') > 80 OR api.norm_text(n #>> '{}') !~ '[[:alpha:]]{2,} [[:alpha:]]{2,}') ELSE true END) THEN
+    PERFORM api.fail('own_names');
   END IF;
   -- mcp_writes (15.12.2026): AI apps connected over MCP may also add and change data (server/mcp/tools.ts).
   IF k IN ('monthly_report_enabled', 'insights_enabled', 'nav_show_all', 'mcp_writes') AND jsonb_typeof(v) IS DISTINCT FROM 'boolean' THEN
@@ -3218,71 +3737,305 @@ CREATE OR REPLACE FUNCTION api.f_chat__clear(p jsonb) RETURNS jsonb
 LANGUAGE plpgsql AS $$
 BEGIN
   DELETE FROM chat_messages;
+  DELETE FROM assistant_actions; -- what it proposed, with the details from the chat
   RETURN jsonb_build_object('ok', true);
 END $$;
 
--- Everything KontoMate stores about the user, as one JSON document (GDPR export).
+-- Everything KontoMate stores about the user, as one JSON document (GDPR export): every table of api.user_tables(), the
+-- settings by key, and the assets they refer to. Keys aren't in the database.
 CREATE OR REPLACE FUNCTION api.f_data__export(p jsonb) RETURNS jsonb
-LANGUAGE sql STABLE AS $$
-  SELECT jsonb_build_object(
-    'exported_at', now(),
-    'settings', (SELECT coalesce(jsonb_object_agg(key, value), '{}') FROM user_settings),
-    'connections', (SELECT coalesce(jsonb_agg(to_jsonb(x)), '[]') FROM connections x),
-    'accounts', (SELECT coalesce(jsonb_agg(to_jsonb(x)), '[]') FROM accounts x),
-    'balance_snapshots', (SELECT coalesce(jsonb_agg(to_jsonb(x)), '[]') FROM balance_snapshots x),
-    'transactions', (SELECT coalesce(jsonb_agg(to_jsonb(x)), '[]') FROM transactions x),
-    'categories', (SELECT coalesce(jsonb_agg(to_jsonb(x)), '[]') FROM categories x),
-    'category_rules', (SELECT coalesce(jsonb_agg(to_jsonb(x)), '[]') FROM category_rules x),
-    'assets', (SELECT coalesce(jsonb_agg(to_jsonb(x)), '[]') FROM assets x
-      WHERE x.owner_user_id IS NOT NULL OR x.id IN (SELECT asset_id FROM holdings UNION SELECT asset_id FROM watchlist)),
-    'holdings', (SELECT coalesce(jsonb_agg(to_jsonb(x)), '[]') FROM holdings x),
-    'investment_income', (SELECT coalesce(jsonb_agg(to_jsonb(x)), '[]') FROM investment_income x),
-    'net_worth_snapshots', (SELECT coalesce(jsonb_agg(to_jsonb(x)), '[]') FROM net_worth_snapshots x),
-    'income_sources', (SELECT coalesce(jsonb_agg(to_jsonb(x)), '[]') FROM income_sources x),
-    'planned_expenses', (SELECT coalesce(jsonb_agg(to_jsonb(x)), '[]') FROM planned_expenses x),
-    'recurring_investments', (SELECT coalesce(jsonb_agg(to_jsonb(x)), '[]') FROM recurring_investments x),
-    'recurring_investment_log', (SELECT coalesce(jsonb_agg(to_jsonb(x)), '[]') FROM recurring_investment_log x),
-    'purchases', (SELECT coalesce(jsonb_agg(to_jsonb(x)), '[]') FROM purchases x),
-    'imported_files', (SELECT coalesce(jsonb_agg(to_jsonb(x)), '[]') FROM imported_files x),
-    'vehicles', (SELECT coalesce(jsonb_agg(to_jsonb(x)), '[]') FROM vehicles x),
-    'vehicle_costs', (SELECT coalesce(jsonb_agg(to_jsonb(x)), '[]') FROM vehicle_costs x),
-    'vehicle_reminders', (SELECT coalesce(jsonb_agg(to_jsonb(x)), '[]') FROM vehicle_reminders x),
-    'properties', (SELECT coalesce(jsonb_agg(to_jsonb(x)), '[]') FROM properties x),
-    'property_costs', (SELECT coalesce(jsonb_agg(to_jsonb(x)), '[]') FROM property_costs x),
-    'property_reminders', (SELECT coalesce(jsonb_agg(to_jsonb(x)), '[]') FROM property_reminders x),
-    'goals', (SELECT coalesce(jsonb_agg(to_jsonb(x)), '[]') FROM goals x),
-    'watchlist', (SELECT coalesce(jsonb_agg(to_jsonb(x)), '[]') FROM watchlist x),
-    'alert_rules', (SELECT coalesce(jsonb_agg(to_jsonb(x)), '[]') FROM alert_rules x),
-    'notifications', (SELECT coalesce(jsonb_agg(to_jsonb(x)), '[]') FROM notifications x),
-    'detected_subscriptions', (SELECT coalesce(jsonb_agg(to_jsonb(x)), '[]') FROM detected_subscriptions x),
-    'transfer_rejections', (SELECT coalesce(jsonb_agg(to_jsonb(x)), '[]') FROM transfer_rejections x),
-    'monthly_reports', (SELECT coalesce(jsonb_agg(to_jsonb(x)), '[]') FROM monthly_reports x),
-    'chat_messages', (SELECT coalesce(jsonb_agg(to_jsonb(x)), '[]') FROM chat_messages x),
-    'user_facts', (SELECT coalesce(jsonb_agg(to_jsonb(x)), '[]') FROM user_facts x)
-  )
-$$;
+LANGUAGE plpgsql STABLE AS $$
+DECLARE t text; rows jsonb; res jsonb;
+BEGIN
+  SELECT jsonb_build_object('exported_at', now(), 'settings', coalesce(jsonb_object_agg(key, value), '{}')) INTO res FROM user_settings;
+  FOREACH t IN ARRAY array_remove(api.user_tables(), 'user_settings') LOOP
+    EXECUTE format('SELECT coalesce(jsonb_agg(to_jsonb(x)), ''[]'') FROM %I x', t) INTO rows;
+    res := res || jsonb_build_object(t, rows);
+  END LOOP;
+  RETURN res || jsonb_build_object('assets', (SELECT coalesce(jsonb_agg(to_jsonb(x)), '[]') FROM assets x
+    WHERE x.owner_user_id IS NOT NULL OR x.id IN (SELECT asset_id FROM holdings UNION SELECT asset_id FROM watchlist)));
+END $$;
 
--- Delete all personal finance data and the stored platform keys (keeps logins, categories, assets, prices).
+-- Delete all personal finance data and the stored platform keys: what is left is a new account that keeps its settings and
+-- categories (and the shared market assets with their prices).
 -- Only reachable through /api/data-delete, which first closes the bank consents.
 CREATE OR REPLACE FUNCTION api.i_data__delete_all(p jsonb) RETURNS jsonb
 LANGUAGE plpgsql AS $$
 BEGIN
-  IF p->>'confirm' <> 'ИЗТРИЙ' THEN PERFORM api.fail('confirm_delete'); END IF;
+  IF p->>'confirm' IS DISTINCT FROM 'ИЗТРИЙ' THEN PERFORM api.fail('confirm_delete'); END IF;
   DELETE FROM transactions; DELETE FROM balance_snapshots; DELETE FROM holdings; DELETE FROM investment_income;
   DELETE FROM accounts a USING connections c WHERE c.id = a.connection_id AND c.provider <> 'manual';
   DELETE FROM connections WHERE provider <> 'manual';
+  -- Cash and manual assets stay, without a known balance: the next entry would bring the old one back.
+  UPDATE accounts SET anchor_amount = NULL, anchor_date = NULL, anchor_seq = NULL, low_balance_threshold = NULL;
   DELETE FROM net_worth_snapshots; DELETE FROM income_sources; DELETE FROM planned_expenses;
   DELETE FROM purchases; DELETE FROM imported_files; DELETE FROM vehicles; DELETE FROM properties; DELETE FROM recurring_investments; DELETE FROM goals; DELETE FROM watchlist; DELETE FROM alert_rules;
   DELETE FROM notifications; DELETE FROM detected_subscriptions; DELETE FROM transfer_rejections;
   DELETE FROM monthly_reports; DELETE FROM category_rules; DELETE FROM user_facts;
   UPDATE categories SET monthly_budget = NULL;
-  PERFORM api.f_chat__clear('{}');
+  DELETE FROM assets WHERE owner_user_id = api.uid();
+  -- The owner's name, and the note about the demo: else "remove the demo" would later reset the owner's own limits.
+  DELETE FROM user_settings WHERE key IN ('own_names', 'demo_data');
+  PERFORM api.f_chat__clear('{}'), api.default_alerts();
   RETURN jsonb_build_object('ok', true);
 END $$;
 
 -- ===========================================================================
 -- internal: sync.* / connections.* / data.*  (the local server only, never the browser)
 -- ===========================================================================
+
+-- One payment of a bank's list, cleaned (api.store_bank_rows).
+DROP TYPE IF EXISTS api.bank_in;
+CREATE TYPE api.bank_in AS (ord int, ext text, ids text[], day date, amount numeric, currency text, descr text, cp text, pending boolean, known boolean);
+
+-- A stored row as the bank gave it: its own values lie under the fields the user edited.
+CREATE OR REPLACE FUNCTION api.bank_side(t transactions) RETURNS TABLE (day date, amount numeric, descr text, cp text, synced boolean)
+LANGUAGE sql STABLE ROWS 1 AS $$ -- a set of one row, which the planner inlines
+  SELECT coalesce((t.bank_values->>'booked_at')::date, t.booked_at), coalesce((t.bank_values->>'amount')::numeric, t.amount),
+    CASE WHEN t.bank_values ? 'description' THEN t.bank_values->>'description' ELSE t.description END,
+    CASE WHEN t.bank_values ? 'counterparty' THEN t.bank_values->>'counterparty' ELSE t.counterparty END,
+    t.import_id IS NULL AND t.external_id NOT LIKE 'merged-%' -- not a statement's row merged into this account
+$$;
+
+-- What a row says, for "the same payment": its text, or without one its other party.
+CREATE OR REPLACE FUNCTION api.row_text(descr text, cp text) RETURNS text
+LANGUAGE sql IMMUTABLE AS $$
+  SELECT lower(btrim(regexp_replace(coalesce(nullif(btrim(descr), ''), cp, ''), '\s+', ' ', 'g')))
+$$;
+
+-- Whether two texts name the same payee: one lies inside the other, or they share a word of 4+ letters that isn't
+-- one of those most bank lines have (payment words, Bulgarian cities).
+CREATE OR REPLACE FUNCTION api.similar_text(a text, b text) RETURNS boolean
+LANGUAGE sql IMMUTABLE AS $$
+  SELECT CASE WHEN least(length(x), length(y)) < 3 THEN x = y AND x <> ''
+    WHEN position(x IN y) > 0 OR position(y IN x) > 0 THEN true
+    ELSE EXISTS (SELECT 1 FROM unnest(string_to_array(x, ' ')) w WHERE length(w) >= 4 AND w = ANY(string_to_array(y, ' '))
+      AND w !~ '^(payment|purchase|card|debit|credit|visa|mastercard|contactless|transaction|transfer|withdrawal|deposit|плащане|покупка|карта|картова|картово|превод|транзакция|операция|дебитна|кредитна|теглене|сметка|kartenzahlung|lastschrift|überweisung|gutschrift|kauf|pago|compra|tarjeta|transferencia|paiement|achat|carte|virement|pagamento|acquisto|carta|bonifico|płatność|zakup|kartą|przelew|plata|plată|cumparare|cumpărare|bulgaria|българия|sofia|софия|plovdiv|пловдив|varna|варна|burgas|бургас)$') END
+  FROM (SELECT api.norm_text(a) AS x, api.norm_text(b) AS y) n
+$$;
+
+-- Moves what the user did with one row to another that stays: category, note, edited fields, transfer, turned-down
+-- transfers, car or home cost. What the staying row already has of its own wins.
+CREATE OR REPLACE FUNCTION api.hand_over(p_from bigint, p_to bigint) RETURNS void
+LANGUAGE plpgsql AS $$
+DECLARE a transactions; b transactions; peer transactions;
+BEGIN
+  SELECT * INTO a FROM transactions WHERE id = p_from;
+  SELECT * INTO b FROM transactions WHERE id = p_to;
+  IF a.id IS NULL OR b.id IS NULL OR a.id = b.id THEN RETURN; END IF;
+  SELECT * INTO peer FROM transactions WHERE id = a.transfer_peer_id AND id <> b.id AND amount * b.amount < 0;
+  IF peer.id IS NOT NULL AND b.transfer_peer_id IS NULL AND b.category_source IS DISTINCT FROM 'user' THEN
+    UPDATE transactions SET transfer_peer_id = NULL WHERE id = a.id;
+    UPDATE transactions SET transfer_peer_id = b.id WHERE id = peer.id;
+    UPDATE transactions SET transfer_peer_id = peer.id, category_id = a.category_id, category_source = a.category_source WHERE id = b.id;
+  ELSIF a.transfer_peer_id IS NULL AND b.transfer_peer_id IS NULL
+    AND ((a.category_source = 'user' AND b.category_source IS DISTINCT FROM 'user') OR (a.category_source IS NOT NULL AND b.category_source IS NULL)) THEN
+    UPDATE transactions SET category_id = a.category_id, category_source = a.category_source WHERE id = b.id;
+  END IF;
+  IF a.note IS NOT NULL AND a.note IS DISTINCT FROM b.note THEN
+    UPDATE transactions SET note = left(concat_ws(' · ', note, a.note), 500) WHERE id = b.id;
+  END IF;
+  IF a.edited <> '{}' AND b.edited = '{}' THEN
+    UPDATE transactions t SET edited = a.edited,
+      bank_values = (SELECT jsonb_object_agg(f, to_jsonb(t) -> f) FROM unnest(a.edited) f),
+      booked_at = CASE WHEN 'booked_at' = ANY(a.edited) THEN a.booked_at ELSE t.booked_at END,
+      amount = CASE WHEN 'amount' = ANY(a.edited) THEN a.amount ELSE t.amount END,
+      description = CASE WHEN 'description' = ANY(a.edited) THEN a.description ELSE t.description END,
+      counterparty = CASE WHEN 'counterparty' = ANY(a.edited) THEN a.counterparty ELSE t.counterparty END,
+      direction_unknown = t.direction_unknown AND NOT 'amount' = ANY(a.edited)
+    WHERE t.id = b.id;
+  END IF;
+  -- The file of a repeated statement row has the staying one too (imports.undo).
+  UPDATE transactions SET also_in = array_remove(also_in || a.also_in || a.import_id, NULL) WHERE id = b.id AND (a.import_id IS NOT NULL OR a.also_in <> '{}');
+  UPDATE vehicle_costs SET transaction_id = b.id WHERE transaction_id = a.id AND NOT EXISTS (SELECT 1 FROM vehicle_costs WHERE transaction_id = b.id);
+  UPDATE property_costs SET transaction_id = b.id WHERE transaction_id = a.id AND NOT EXISTS (SELECT 1 FROM property_costs WHERE transaction_id = b.id);
+  PERFORM api.costs_follow(ARRAY[b.id]);
+  INSERT INTO transfer_rejections (out_id, in_id)
+  SELECT CASE WHEN out_id = a.id THEN b.id ELSE out_id END, CASE WHEN in_id = a.id THEN b.id ELSE in_id END
+  FROM transfer_rejections WHERE a.id IN (out_id, in_id) AND b.id NOT IN (out_id, in_id) ON CONFLICT DO NOTHING;
+END $$;
+
+-- Car and home costs made from transactions follow their day and amount.
+CREATE OR REPLACE FUNCTION api.costs_follow(ids bigint[]) RETURNS void
+LANGUAGE plpgsql AS $$
+BEGIN
+  UPDATE vehicle_costs c SET spent_at = t.booked_at, amount = abs(t.amount), currency = t.currency FROM transactions t
+  WHERE t.id = ANY(ids) AND c.transaction_id = t.id AND (c.spent_at, c.amount, c.currency) IS DISTINCT FROM (t.booked_at, round(abs(t.amount), 2), t.currency);
+  UPDATE property_costs c SET spent_at = t.booked_at, amount = abs(t.amount), currency = t.currency FROM transactions t
+  WHERE t.id = ANY(ids) AND c.transaction_id = t.id AND (c.spent_at, c.amount, c.currency) IS DISTINCT FROM (t.booked_at, round(abs(t.amount), 2), t.currency);
+END $$;
+
+-- Rows whose money turned from out to in or back: what a rule or the AI chose, a linked transfer and car or home costs
+-- were for the other direction. The rules see them, and the other side of the transfer, again.
+CREATE OR REPLACE FUNCTION api.sign_changed(ids bigint[]) RETURNS void
+LANGUAGE plpgsql AS $$
+DECLARE peers bigint[] := ARRAY(SELECT id FROM transactions WHERE transfer_peer_id = ANY(ids));
+BEGIN
+  UPDATE transactions SET transfer_peer_id = NULL, category_id = NULL, category_source = NULL
+  WHERE id = ANY(peers) OR (id = ANY(ids) AND (transfer_peer_id IS NOT NULL OR category_source <> 'user'));
+  DELETE FROM vehicle_costs WHERE transaction_id = ANY(ids);
+  DELETE FROM property_costs WHERE transaction_id = ANY(ids);
+  PERFORM api.apply_category_rules(ids || peers);
+END $$;
+
+-- Stores the payments of one bank account: { transactions, complete_from?, sync_version? } (shape: i_sync__store).
+-- complete_from: the list holds every payment the bank has from this day on. → how many of them are stored.
+-- Banks give one payment changing ids, days and texts, so every listed payment first looks for the row it already
+-- is, one to one and the surest sign first. That row takes the bank's id and values and keeps what the user did with
+-- it (category, note, links, edited fields). A payment is lost only if a row is taken for another one, so anything
+-- less than the same day, text and amount counts only where a complete list no longer has the stored row.
+CREATE OR REPLACE FUNCTION api.store_bank_rows(p_acc bigint, acc jsonb, hide text[]) RETURNS int
+LANGUAGE plpgsql AS $$
+DECLARE
+  full_from date := api.try_date(acc->>'complete_from');
+  old_rows boolean := (SELECT sync_version = 0 FROM accounts WHERE id = p_acc); -- may hold rows of 0.1.2
+  inc api.bank_in[]; lo date; hi date;
+  got bigint[];             -- per listed payment: its row; 0 when the user deleted it
+  used bigint[] := '{}';    -- the rows found so far
+  extra bigint[] := '{}';   -- rows to remove
+  flipped bigint[]; tomb bigint[] := '{}';
+  k int; m record; n int;
+BEGIN
+  -- The bank's own name as "payee" on its card lines (Postbank: Eurobank Bulgaria AD) says nothing and made one
+  -- "remember" rule catch every card payment: cleared, also on rows stored before.
+  UPDATE transactions SET counterparty = NULL WHERE account_id = p_acc AND lower(counterparty) = ANY(hide) AND NOT 'counterparty' = ANY(edited);
+  -- The list with every payment once: a pending twin gives way to the booked one.
+  SELECT array_agg(ROW(u.ord, u.ext, u.ids, u.day, u.amount, u.currency, u.descr, u.cp, u.pending, u.known)::api.bank_in ORDER BY u.ord), min(u.day), max(u.day)
+  INTO inc, lo, hi
+  FROM (
+    SELECT d.*, row_number() OVER (ORDER BY d.o)::int AS ord FROM (
+      SELECT DISTINCT ON (x.ext, x.day, abs(x.amount), x.currency, x.descr) x.*, bool_or(NOT x.pending) OVER (PARTITION BY x.ext) AS booked FROM (
+        SELECT e.o, left(e.v->>'external_id', 200) AS ext,
+          ARRAY(SELECT left(i, 200) FROM jsonb_array_elements_text(CASE WHEN jsonb_typeof(e.v->'old_ids') = 'array' THEN e.v->'old_ids' ELSE '[]' END) i) AS ids,
+          (e.v->>'booked_at')::date AS day, round((e.v->>'amount')::numeric, 4) AS amount, upper(coalesce(e.v->>'currency', acc->>'currency')) AS currency,
+          left(e.v->>'description', 500) AS descr, CASE WHEN lower(e.v->>'counterparty') = ANY(hide) THEN NULL ELSE left(nullif(e.v->>'counterparty', ''), 200) END AS cp,
+          coalesce((e.v->>'is_pending')::boolean, false) AS pending, coalesce((e.v->>'direction_known')::boolean, true) AS known
+        FROM jsonb_array_elements(acc->'transactions') WITH ORDINALITY AS e(v, o) WHERE nullif(e.v->>'external_id', '') IS NOT NULL
+      ) x ORDER BY x.ext, x.day, abs(x.amount), x.currency, x.descr, x.pending, x.o
+    ) d WHERE NOT (d.pending AND d.booked)
+  ) u;
+  n := coalesce(cardinality(inc), 0);
+  got := array_fill(NULL::bigint, ARRAY[n]);
+
+  -- 1 the same id, 2 an older id, 3 the same text: each with the same day and amount. 4: the same but for the sign,
+  -- which 0.1.2 could store wrong and which isn't known yet where the bank didn't say it.
+  FOR k IN 1..4 LOOP
+    FOR m IN
+      WITH i AS (
+        SELECT x.ord, x.day, x.currency, x.known, q.v, q.a, row_number() OVER (PARTITION BY q.v, x.day, x.currency, q.a ORDER BY x.ord) AS n
+        FROM unnest(inc) x CROSS JOIN LATERAL (
+          SELECT v, CASE WHEN k = 3 THEN x.amount ELSE abs(x.amount) END AS a
+          FROM unnest(CASE k WHEN 1 THEN ARRAY[x.ext] WHEN 2 THEN x.ids WHEN 3 THEN ARRAY[api.row_text(x.descr, x.cp)] ELSE ARRAY[api.row_text(x.descr, NULL)] END) v) q
+        WHERE got[x.ord] IS NULL
+      ), s AS (
+        SELECT t.id, b.day, t.currency, t.direction_unknown, q.v, q.a, row_number() OVER (PARTITION BY q.v, b.day, t.currency, q.a
+          ORDER BY (t.category_source = 'user' OR t.note IS NOT NULL OR t.edited <> '{}') DESC NULLS LAST, t.id) AS n
+        FROM transactions t CROSS JOIN LATERAL api.bank_side(t) b CROSS JOIN LATERAL (
+          SELECT CASE k WHEN 1 THEN t.external_id WHEN 2 THEN t.external_id WHEN 3 THEN api.row_text(b.descr, b.cp) ELSE api.row_text(b.descr, NULL) END AS v,
+            CASE WHEN k = 3 THEN b.amount ELSE abs(b.amount) END AS a) q
+        WHERE t.account_id = p_acc AND t.id <> ALL(used) AND (t.booked_at BETWEEN lo AND hi OR t.bank_values IS NOT NULL)
+      )
+      SELECT DISTINCT ON (i.ord) i.ord, s.id FROM i JOIN s USING (v, day, currency, a, n)
+      WHERE k < 4 OR (old_rows AND full_from IS NOT NULL) OR s.direction_unknown OR NOT i.known
+      ORDER BY i.ord, s.id
+    LOOP
+      got[m.ord] := m.id; used := used || m.id;
+    END LOOP;
+  END LOOP;
+
+  -- The rest by likeness, the likeliest pair first: 5 a pending payment under its id (day and amount may change),
+  -- 6 the bank reworded or moved a payment: its complete list no longer has the old version (its first day may be
+  -- listed in part, and some banks give fewer days than asked for, but never less than two weeks), 7 a pending payment that booked, 8 and 9 the row of a statement merged into this account.
+  FOR m IN
+    SELECT i.ord, s.id FROM (SELECT * FROM unnest(inc) x WHERE got[x.ord] IS NULL) i
+    JOIN (SELECT t.id, t.external_id, t.currency, t.is_pending, b.*, f.period_to FROM transactions t CROSS JOIN LATERAL api.bank_side(t) b
+          LEFT JOIN imported_files f ON f.id = t.import_id
+          WHERE t.account_id = p_acc AND t.id <> ALL(used) AND (t.booked_at BETWEEN lo - 30 AND hi + 5 OR t.bank_values IS NOT NULL)) s
+      ON s.currency = i.currency AND (s.amount = i.amount OR (old_rows AND s.amount = -i.amount AND s.synced) OR (s.is_pending AND s.external_id = ANY(i.ids || i.ext)))
+    CROSS JOIN LATERAL (SELECT api.similar_text(concat_ws(' ', i.descr, i.cp), concat_ws(' ', s.descr, s.cp)) AS alike,
+      api.row_text(i.descr, i.cp) AS i_txt, api.row_text(s.descr, s.cp) AS s_txt) w
+    CROSS JOIN LATERAL (SELECT CASE
+      WHEN s.is_pending AND s.external_id = ANY(i.ids || i.ext) THEN 5
+      WHEN s.synced AND s.day > full_from AND s.day >= least(lo, current_date - 14) AND NOT s.is_pending AND NOT i.pending
+        AND ((s.day = i.day AND (w.alike OR w.i_txt = '' OR w.s_txt = '')) OR (w.i_txt = w.s_txt AND w.i_txt <> '' AND s.amount = i.amount AND abs(s.day - i.day) <= 5)) THEN 6
+      WHEN s.is_pending AND w.alike AND i.day - s.day BETWEEN -1 AND 7 THEN 7
+      WHEN NOT s.synced AND NOT i.pending AND s.day = i.day THEN 8
+      WHEN NOT s.synced AND NOT i.pending AND w.alike AND abs(s.day - i.day) <= 3 AND i.day <= coalesce(s.period_to, s.day) THEN 9 END AS rank) r
+    WHERE r.rank IS NOT NULL ORDER BY r.rank, s.amount = i.amount DESC, api.similar_text(i.descr, s.descr) IS TRUE DESC, abs(s.day - i.day), s.id, i.ord
+  LOOP
+    CONTINUE WHEN got[m.ord] IS NOT NULL OR m.id = ANY(used);
+    got[m.ord] := m.id; used := used || m.id;
+  END LOOP;
+
+  -- What the user deleted stays deleted: one listed payment for each, after every row found its own.
+  FOR m IN
+    SELECT i.ord, i.ext, i.day, d.id FROM unnest(inc) i JOIN deleted_transactions d ON d.account_id = p_acc AND d.currency = i.currency AND abs(d.amount) = abs(i.amount)
+      AND ((d.external_id = ANY(i.ids || i.ext) AND abs(d.booked_at - i.day) <= 5) OR (d.booked_at = i.day AND d.txt = md5(api.row_text(i.descr, i.cp))))
+    WHERE got[i.ord] IS NULL ORDER BY d.external_id = i.ext DESC, abs(d.booked_at - i.day), d.id, i.ord
+  LOOP
+    CONTINUE WHEN got[m.ord] IS NOT NULL OR m.id = ANY(tomb);
+    got[m.ord] := 0; tomb := tomb || m.id;
+    UPDATE deleted_transactions SET external_id = m.ext, booked_at = m.day WHERE id = m.id;
+  END LOOP;
+
+  -- 0.1.2 stored a payment again whenever the bank changed its id. On the first complete list a row left over is such
+  -- a repeat when it says the same as a listed payment that has its row, or as that row did; any other row stays.
+  IF old_rows AND full_from IS NOT NULL THEN
+    FOR m IN
+      SELECT t.id, (SELECT got[i.ord] FROM unnest(inc) i JOIN transactions o ON o.id = got[i.ord] CROSS JOIN LATERAL api.bank_side(o) w
+          CROSS JOIN LATERAL (VALUES (i.descr, i.cp), (w.descr, w.cp)) x(descr, cp)
+          WHERE i.day = b.day AND i.currency = t.currency AND abs(i.amount) = abs(b.amount) AND api.norm_text(x.descr) = api.norm_text(b.descr)
+            AND (api.norm_text(x.descr) <> '' OR i.amount <> b.amount OR api.norm_text(x.cp) = api.norm_text(b.cp))
+          ORDER BY i.amount = b.amount DESC, i.ord LIMIT 1) AS stays
+      FROM transactions t CROSS JOIN LATERAL api.bank_side(t) b
+      WHERE t.account_id = p_acc AND b.synced AND b.day > full_from AND t.id <> ALL(used)
+    LOOP
+      CONTINUE WHEN m.stays IS NULL;
+      PERFORM api.hand_over(m.id, m.stays);
+      extra := extra || m.id;
+    END LOOP;
+  END IF;
+  -- A pending payment the bank no longer lists was cancelled, or booked as something else.
+  extra := extra || ARRAY(SELECT id FROM transactions WHERE account_id = p_acc AND is_pending AND id <> ALL(used || extra) AND booked_at >= least(lo, full_from));
+  PERFORM api.drop_transactions(extra);
+
+  -- An id another payment holds (a bank that repeats its references) gets an ending of its own; the next list finds
+  -- the row by its text.
+  SELECT array_agg(ROW(y.ord, y.id, y.ids, y.day, y.amount, y.currency, y.descr, y.cp, y.pending, y.known)::api.bank_in ORDER BY y.ord) INTO inc FROM (
+    SELECT x.*, CASE WHEN starts_with(t.external_id, x.ext || '~') THEN t.external_id
+      WHEN row_number() OVER (PARTITION BY x.ext ORDER BY coalesce(t.external_id = x.ext, false) DESC, x.ord) > 1
+        OR EXISTS (SELECT 1 FROM transactions h WHERE h.account_id = p_acc AND h.external_id = x.ext AND h.id <> ALL(used)) THEN x.ext || '~' || gen_random_uuid()
+      ELSE x.ext END AS id
+    FROM unnest(inc) x LEFT JOIN transactions t ON t.id = got[x.ord]) y;
+  flipped := ARRAY(SELECT t.id FROM unnest(inc) x JOIN transactions t ON t.id = got[x.ord] WHERE x.known AND t.amount * x.amount < 0 AND NOT 'amount' = ANY(t.edited));
+  -- Freed first, so two rows can swap their ids.
+  UPDATE transactions t SET external_id = 'sync-' || t.id FROM unnest(inc) x WHERE t.id = got[x.ord] AND t.external_id <> x.ext;
+  UPDATE transactions t SET external_id = v.ext, is_pending = v.pending, import_id = NULL, booked_at = v.day, amount = v.amount,
+    description = v.descr, counterparty = v.cp, direction_unknown = v.unknown, bank_values = v.bank
+  FROM (
+    SELECT o.id, x.ext, x.pending, s.amount AS listed,
+      CASE WHEN 'booked_at' = ANY(o.edited) THEN o.booked_at ELSE x.day END AS day,
+      CASE WHEN 'amount' = ANY(o.edited) THEN o.amount ELSE s.amount END AS amount,
+      CASE WHEN 'description' = ANY(o.edited) THEN o.description ELSE coalesce(x.descr, o.description) END AS descr,
+      CASE WHEN 'counterparty' = ANY(o.edited) THEN o.counterparty ELSE coalesce(x.cp, o.counterparty) END AS cp,
+      NOT x.known AND NOT 'amount' = ANY(o.edited) AND o.amount > 0 AND (o.direction_unknown OR old_rows) AS unknown,
+      CASE WHEN o.edited <> '{}' THEN (SELECT jsonb_object_agg(f, CASE f WHEN 'booked_at' THEN to_jsonb(x.day) WHEN 'amount' THEN to_jsonb(s.amount)
+        WHEN 'description' THEN to_jsonb(coalesce(x.descr, b.descr)) ELSE to_jsonb(coalesce(x.cp, b.cp)) END) FROM unnest(o.edited) f) END AS bank
+    FROM unnest(inc) x JOIN transactions o ON o.id = got[x.ord] CROSS JOIN LATERAL api.bank_side(o) b
+    -- A direction known before stays when the bank doesn't say it this time.
+    CROSS JOIN LATERAL (SELECT CASE WHEN x.known OR b.amount > 0 THEN x.amount ELSE -abs(x.amount) END AS amount) s
+  ) v
+  WHERE t.id = v.id AND (t.external_id, t.is_pending, t.import_id, t.booked_at, t.amount, t.description, t.counterparty, t.direction_unknown, t.bank_values)
+    IS DISTINCT FROM (v.ext, v.pending, NULL::bigint, v.day, v.amount, v.descr, v.cp, v.unknown, v.bank);
+  IF cardinality(flipped) > 0 THEN PERFORM api.sign_changed(flipped); END IF;
+  PERFORM api.costs_follow(used);
+  INSERT INTO transactions (account_id, external_id, booked_at, amount, currency, description, counterparty, is_pending, direction_unknown)
+  SELECT p_acc, x.ext, x.day, x.amount, x.currency, x.descr, x.cp, x.pending, NOT x.known FROM unnest(inc) x WHERE got[x.ord] IS NULL;
+
+  IF full_from IS NOT NULL AND (acc->>'sync_version')::int >= 2 THEN UPDATE accounts SET sync_version = 2 WHERE id = p_acc AND sync_version <> 2;
+  ELSIF (acc->>'sync_version')::int = 1 THEN UPDATE accounts SET sync_version = 1 WHERE id = p_acc AND sync_version = 2; END IF;
+  RETURN n - cardinality(tomb);
+END $$;
 
 -- Store one sync batch from a bank (Enable Banking) or a platform (the user's own read-only keys, server/connections/).
 -- Also the batch writer of the test fixtures. Shape:
@@ -3292,7 +4045,9 @@ END $$;
 --                replace_holdings?: bool, holdings?: [{ asset: {symbol, name, asset_class, currency, isin?, price_source?, price_symbol?},
 --                                                      quantity, avg_cost?, cost_currency?, provider_price?, provider_price_currency?,
 --                                                      provider_value?, provider_value_currency? }],
---                transactions?: [{external_id, booked_at, amount, currency, description?, counterparty?, is_pending?}],
+--                transactions?: [{external_id, old_ids?, booked_at, amount, currency, description?, counterparty?, is_pending?, direction_known?}],
+--                complete_from?: the day from which transactions is every payment the bank has,
+--                sync_version?: 2 = read to the end, 1 = cut short (api.store_bank_rows),
 --                income?: [{external_id, kind, amount, currency, paid_at, symbol?, asset_class?}] }],
 --   prices?: [{ symbol, asset_class, price, currency, change_24h_pct? }],
 --   hidden_accounts?: [external_id], ignore_counterparties?: [name] }
@@ -3331,8 +4086,10 @@ BEGIN
 
   FOR acc IN SELECT * FROM jsonb_array_elements(coalesce(p->'accounts', '[]')) LOOP
     -- A bank reconnected after its consent expired comes back as a new session with new account ids.
-    -- The same account (same IBAN; without one: same bank, name and currency on an old consent) moves
-    -- to the new consent and keeps its history, so nothing is fetched or counted twice.
+    -- The same account (same bank, currency and IBAN; without an IBAN: same name on an old consent) moves
+    -- to the new consent and keeps its history, so nothing is fetched or counted twice. Only the IBAN's last 4
+    -- characters are kept, and one IBAN can hold several currencies (Revolut): hence bank and currency. An account
+    -- in leva comes back in euro.
     IF prov = 'enable_banking' AND NOT EXISTS (SELECT 1 FROM accounts WHERE connection_id = conn_id AND external_id = acc->>'external_id') THEN
       -- Disconnect hid the accounts; connecting the bank again shows them again.
       UPDATE accounts SET connection_id = conn_id, external_id = acc->>'external_id', updated_at = now(),
@@ -3340,11 +4097,12 @@ BEGIN
       WHERE id = (
         SELECT a2.id FROM accounts a2 JOIN connections c2 ON c2.id = a2.connection_id
         WHERE c2.provider = 'enable_banking' AND c2.id <> conn_id
+          AND (a2.currency = api.currency(acc, 'currency') OR (a2.currency = 'BGN' AND api.currency(acc, 'currency') = 'EUR'))
+          AND lower(coalesce(c2.institution, c2.name)) = lower(coalesce(conn->>'institution', conn->>'name'))
           AND CASE WHEN nullif(acc->>'iban', '') IS NOT NULL
                 THEN a2.iban = api.short_iban(acc->>'iban')
-                ELSE a2.iban IS NULL AND c2.status <> 'active' AND a2.name = acc->>'name' AND a2.currency = upper(acc->>'currency')
-                  AND lower(coalesce(c2.institution, c2.name)) = lower(coalesce(conn->>'institution', conn->>'name')) END
-        ORDER BY a2.id LIMIT 1);
+                ELSE a2.iban IS NULL AND c2.status <> 'active' AND a2.name = acc->>'name' END
+        ORDER BY a2.currency = 'BGN', a2.name = acc->>'name' DESC, a2.id LIMIT 1);
     END IF;
     INSERT INTO accounts (connection_id, external_id, name, kind, currency, iban)
     VALUES (conn_id, api.req_text(acc, 'external_id', 200), api.req_text(acc, 'name', 120), coalesce(nullif(acc->>'kind', ''), 'bank'),
@@ -3354,6 +4112,7 @@ BEGIN
     RETURNING id INTO acc_id;
 
     IF acc ? 'balance' AND acc->'balance' IS NOT NULL AND jsonb_typeof(acc->'balance') = 'object' THEN
+      DELETE FROM balance_snapshots WHERE account_id = acc_id AND as_of > current_date; -- as in roll_balance
       INSERT INTO balance_snapshots (account_id, as_of, amount, currency)
       VALUES (acc_id, coalesce(nullif(acc->'balance'->>'as_of', '')::date, current_date), (acc->'balance'->>'amount')::numeric,
         upper(coalesce(acc->'balance'->>'currency', acc->>'currency')))
@@ -3364,16 +4123,10 @@ BEGIN
       keep_ids := ARRAY[]::bigint[];
       FOR h IN SELECT * FROM jsonb_array_elements(acc->'holdings') LOOP
         aid := api.resolve_asset(jsonb_build_object('asset', h->'asset'), true); -- the platform's own data
-        keep_ids := keep_ids || aid;
-        INSERT INTO holdings (account_id, asset_id, quantity, avg_cost, cost_currency, provider_price, provider_price_currency,
-          provider_value, provider_value_currency, updated_at)
-        VALUES (acc_id, aid, (h->>'quantity')::numeric, nullif(h->>'avg_cost', '')::numeric, upper(nullif(h->>'cost_currency', '')),
+        PERFORM api.store_holding(acc_id, aid, (h->>'quantity')::numeric, nullif(h->>'avg_cost', '')::numeric, upper(nullif(h->>'cost_currency', '')),
           nullif(h->>'provider_price', '')::numeric, upper(nullif(h->>'provider_price_currency', '')),
-          nullif(h->>'provider_value', '')::numeric, upper(nullif(h->>'provider_value_currency', '')), now())
-        ON CONFLICT (account_id, asset_id) DO UPDATE SET
-          quantity = EXCLUDED.quantity, avg_cost = EXCLUDED.avg_cost, cost_currency = EXCLUDED.cost_currency,
-          provider_price = EXCLUDED.provider_price, provider_price_currency = EXCLUDED.provider_price_currency,
-          provider_value = EXCLUDED.provider_value, provider_value_currency = EXCLUDED.provider_value_currency, updated_at = now();
+          nullif(h->>'provider_value', '')::numeric, upper(nullif(h->>'provider_value_currency', '')), aid = ANY (keep_ids));
+        keep_ids := keep_ids || aid;
         -- ETFs and stocks have no free price feed (Twelve Data is off): the platform's live price
         -- (Trading 212, IBKR) is their market price, so Markets, alerts and history see it too.
         -- Only a real market quote goes into a shared asset's price (security audit, 04.11.2026): Trading 212
@@ -3403,36 +4156,7 @@ BEGIN
     END IF;
 
     IF jsonb_typeof(acc->'transactions') = 'array' THEN
-      -- One row per id: a batch repeating an id (a bank without ids) would otherwise fail the whole insert
-      -- ("ON CONFLICT DO UPDATE command cannot affect row a second time"); the booked version wins.
-      WITH src AS (
-        SELECT DISTINCT ON (left(x->>'external_id', 200)) x FROM jsonb_array_elements(acc->'transactions') WITH ORDINALITY AS e(x, ord)
-        ORDER BY left(x->>'external_id', 200), coalesce((x->>'is_pending')::boolean, false), ord
-      ), up AS (
-        INSERT INTO transactions (account_id, external_id, booked_at, amount, currency, description, counterparty, is_pending)
-        SELECT acc_id, left(x->>'external_id', 200), (x->>'booked_at')::date, (x->>'amount')::numeric,
-          upper(coalesce(x->>'currency', acc->>'currency')), left(x->>'description', 500),
-          CASE WHEN lower(x->>'counterparty') IN (SELECT lower(jsonb_array_elements_text(coalesce(p->'ignore_counterparties', '[]')))) THEN NULL
-               ELSE left(nullif(x->>'counterparty', ''), 200) END,
-          coalesce((x->>'is_pending')::boolean, false)
-        FROM src
-        WHERE nullif(x->>'external_id', '') IS NOT NULL
-        ON CONFLICT (account_id, external_id) DO UPDATE SET
-          booked_at = EXCLUDED.booked_at, amount = EXCLUDED.amount, is_pending = EXCLUDED.is_pending,
-          description = coalesce(EXCLUDED.description, transactions.description),
-          counterparty = coalesce(EXCLUDED.counterparty, transactions.counterparty)
-        RETURNING 1
-      )
-      SELECT count(*) INTO tmp FROM up;
-      n_tx := n_tx + tmp;
-      -- The bank's own name as "payee" on its card lines (Postbank: Eurobank Bulgaria AD) says nothing and
-      -- made one "remember" rule catch every card payment: cleared, also on rows stored before.
-      UPDATE transactions SET counterparty = NULL
-      WHERE account_id = acc_id AND lower(counterparty) IN (SELECT lower(jsonb_array_elements_text(coalesce(p->'ignore_counterparties', '[]'))));
-      -- A pending booking that later books gets a new id from the bank: drop stale pending rows.
-      DELETE FROM transactions WHERE account_id = acc_id AND is_pending AND created_at < now()
-        AND booked_at >= (SELECT min((x->>'booked_at')::date) FROM jsonb_array_elements(acc->'transactions') x)
-        AND external_id NOT IN (SELECT x->>'external_id' FROM jsonb_array_elements(acc->'transactions') x);
+      n_tx := n_tx + api.store_bank_rows(acc_id, acc, ARRAY(SELECT lower(x) FROM jsonb_array_elements_text(coalesce(p->'ignore_counterparties', '[]')) x));
     END IF;
 
     IF jsonb_typeof(acc->'income') = 'array' THEN
@@ -3499,15 +4223,18 @@ BEGIN
   RETURN jsonb_build_object('ok', true);
 END $$;
 
--- Active bank consents with each account's last booked date (for incremental fetches). Hidden accounts
--- are skipped: the user hid them, or the bank does not share them (un-hide one to fetch it again).
+-- Active bank consents with each account's last booked date (for incremental fetches): the bank's own day, not one the
+-- user typed or a merged statement brought. needs_full_read: read everything the bank has once (accounts.sync_version).
+-- Hidden accounts are skipped: the user hid them, or the bank does not share them (un-hide one to fetch it again).
 CREATE OR REPLACE FUNCTION api.i_connections__bank_sessions(p jsonb) RETURNS jsonb
 LANGUAGE sql STABLE AS $$
   SELECT jsonb_build_object('days_back', 90, 'items', coalesce(jsonb_agg(jsonb_build_object(
     'id', c.id, 'session_id', c.external_id, 'name', c.name, 'institution', c.institution, 'country', c.country,
     'status', c.status, 'consent_expires_at', c.consent_expires_at, 'retry_after', c.retry_after,
     'accounts', coalesce((SELECT jsonb_agg(jsonb_build_object('uid', a.external_id, 'name', a.name, 'currency', a.currency, 'iban', a.iban,
-        'last_booked', (SELECT max(booked_at) FROM transactions t WHERE t.account_id = a.id AND NOT t.is_pending),
+        'last_booked', (SELECT max(b.day) FROM transactions t CROSS JOIN LATERAL api.bank_side(t) b
+          WHERE t.account_id = a.id AND NOT t.is_pending AND b.synced AND b.day <= current_date),
+        'needs_full_read', a.sync_version < 2,
         -- read successfully before: a later "unknown account" from the bank is a temporary refusal, not "not shared"
         'synced_before', EXISTS (SELECT 1 FROM balance_snapshots b WHERE b.account_id = a.id)
           OR EXISTS (SELECT 1 FROM transactions t WHERE t.account_id = a.id)))
@@ -3678,9 +4405,10 @@ $$;
 CREATE OR REPLACE FUNCTION api.demo_category(nm text) RETURNS bigint
 LANGUAGE sql STABLE AS $$ SELECT id FROM categories WHERE name = nm LIMIT 1 $$;
 
--- The demo's monthly report: the sections the real one has (Monthly Report's prompt), written from the month's
--- stats and the detected subscriptions without an AI call, in the owner's language.
-CREATE OR REPLACE FUNCTION api.demo_report(st jsonb) RETURNS text
+-- The monthly report without an AI: the sections the real one has (Monthly Report's prompt), written from the month's
+-- stats and the detected subscriptions, in the owner's language. For the demo data (sample) its last line says so.
+DROP FUNCTION IF EXISTS api.demo_report(jsonb);
+CREATE OR REPLACE FUNCTION api.demo_report(st jsonb, sample boolean DEFAULT false) RETURNS text
 LANGUAGE plpgsql STABLE AS $$
 DECLARE
   per text := st->>'period';
@@ -3691,7 +4419,7 @@ DECLARE
   pexp numeric := (st->'previous_cashflow'->>'expenses_eur')::numeric;
   nw0 numeric := (st->>'net_worth_start_eur')::numeric;
   nw1 numeric := (st->>'net_worth_end_eur')::numeric;
-  md text; r jsonb; over boolean := false; lines text := ''; amt numeric; pamt numeric; s record;
+  md text; r jsonb; limits int; over int; lines text := ''; amt numeric; pamt numeric; s record;
 BEGIN
   md := api.tpl('demo.r.summary') || E'\n'
     || api.tpl('demo.r.income', jsonb_build_object('amount', api.fmt_money(inc))) || E'\n'
@@ -3706,18 +4434,22 @@ BEGIN
         || api.fmt_num(abs(round((nw1 - nw0) / nw0 * 100, 1)), 1) || '%' END));
   END IF;
 
-  -- Top expense categories with their budgets
+  -- Top expense categories with their budgets, and every other one that went over its limit
   md := md || E'\n\n' || api.tpl('demo.r.where') || E'\n' || api.tpl('demo.r.tableHead') || E'\n|---|---:|---:|';
-  FOR r IN SELECT x FROM jsonb_array_elements(coalesce(st->'by_category', '[]')) x
-           WHERE x->>'kind' = 'expense' AND (x->>'spent_eur')::numeric > 0 ORDER BY (x->>'spent_eur')::numeric DESC LIMIT 6 LOOP
+  FOR r IN SELECT q.x FROM (
+      SELECT x, row_number() OVER (ORDER BY (x->>'spent_eur')::numeric DESC) AS rn FROM jsonb_array_elements(coalesce(st->'by_category', '[]')) x
+      WHERE x->>'kind' = 'expense' AND (x->>'spent_eur')::numeric > 0) q
+    WHERE q.rn <= 6 OR (q.x->>'spent_eur')::numeric > nullif((q.x->>'budget_eur')::numeric, 0) ORDER BY q.rn LOOP
     md := md || E'\n| ' || api.seed_name(r->>'name') || ' | ' || api.fmt_money((r->>'spent_eur')::numeric) || ' | '
-      || CASE WHEN (r->>'budget_eur') IS NULL THEN '-'
+      || CASE WHEN coalesce((r->>'budget_eur')::numeric, 0) = 0 THEN '-'
               WHEN (r->>'spent_eur')::numeric > (r->>'budget_eur')::numeric
                 THEN api.tpl('demo.r.over', jsonb_build_object('budget', api.fmt_money((r->>'budget_eur')::numeric)))
               ELSE api.fmt_money((r->>'budget_eur')::numeric) END || ' |';
-    over := over OR ((r->>'budget_eur') IS NOT NULL AND (r->>'spent_eur')::numeric > (r->>'budget_eur')::numeric);
   END LOOP;
-  IF NOT over THEN md := md || E'\n\n' || api.tpl('demo.r.budgetsKept'); END IF;
+  SELECT count(*) FILTER (WHERE lim > 0), count(*) FILTER (WHERE lim > 0 AND spent > lim) INTO limits, over FROM (
+    SELECT (x->>'budget_eur')::numeric AS lim, (x->>'spent_eur')::numeric AS spent
+    FROM jsonb_array_elements(coalesce(st->'by_category', '[]')) x WHERE x->>'kind' = 'expense') q;
+  IF limits > 0 AND over = 0 THEN md := md || E'\n\n' || api.tpl('demo.r.budgetsKept'); END IF;
 
   -- Investments
   IF jsonb_array_length(coalesce(st->'invested', '[]')) + jsonb_array_length(coalesce(st->'missed_investments', '[]')) > 0 THEN
@@ -3749,18 +4481,18 @@ BEGIN
     lines := lines || E'\n' || api.tpl('demo.r.priceUp', jsonb_build_object('name', s.display_name,
       'new', api.fmt_money(s.last_amount), 'old', api.fmt_money(s.prev_amount), 'year', api.fmt_money((s.last_amount - s.prev_amount) * 12)));
   END LOOP;
-  SELECT round(-sum(t.amount_eur), 2) INTO amt FROM api.v_transactions t
-  WHERE t.amount < 0 AND t.booked_at >= api.month_start(per) AND t.booked_at < m_end
+  SELECT round(sum(t.flow_eur), 2) INTO amt FROM api.v_transactions t
+  WHERE t.flow = 'expense' AND NOT t.is_pending AND t.booked_at >= api.month_start(per) AND t.booked_at < m_end
     AND api.merchant_key(t.counterparty, t.description) IN (SELECT merchant_key FROM detected_subscriptions);
   IF coalesce(amt, 0) > 0 THEN
     lines := lines || E'\n' || api.tpl('demo.r.subsTotal', jsonb_build_object('amount', api.fmt_money(amt)));
   END IF;
   SELECT c.name, x.a, x.b INTO s FROM (
     SELECT t.category_id,
-      -sum(t.amount_eur) FILTER (WHERE t.booked_at >= api.month_start(per)) a,
-      -sum(t.amount_eur) FILTER (WHERE t.booked_at < api.month_start(per)) b
+      sum(t.flow_eur) FILTER (WHERE t.booked_at >= api.month_start(per)) a,
+      sum(t.flow_eur) FILTER (WHERE t.booked_at < api.month_start(per)) b
     FROM api.v_transactions t
-    WHERE t.amount < 0 AND t.booked_at >= api.month_start(prev) AND t.booked_at < m_end AND t.category_kind = 'expense'
+    WHERE NOT t.is_pending AND t.booked_at >= api.month_start(prev) AND t.booked_at < m_end AND t.category_kind = 'expense'
     GROUP BY 1) x JOIN categories c ON c.id = x.category_id
   WHERE x.a > 0 AND x.b > 0 AND abs(x.a - x.b) >= 1
   ORDER BY abs(x.a - x.b) DESC LIMIT 1;
@@ -3775,7 +4507,7 @@ BEGIN
   END IF;
   IF lines <> '' THEN md := md || E'\n\n' || api.tpl('demo.r.look') || lines; END IF;
 
-  RETURN md || E'\n\n' || api.tpl('demo.r.footer');
+  RETURN md || E'\n\n' || api.tpl(CASE WHEN sample THEN 'demo.r.footer' ELSE 'demo.r.footerOwn' END);
 END $$;
 
 CREATE OR REPLACE FUNCTION api.f_demo__load(p jsonb) RETURNS jsonb
@@ -3785,7 +4517,7 @@ DECLARE
   etf bigint; btc bigint; eth bigint; gold bigint; sol bigint;
   car bigint; home bigint; studio bigint; pid bigint; per text; st jsonb;
   d date; i int; n int := 0; cnt int;
-  ids jsonb := '{}'; budgets jsonb := '{}'; r jsonb; cat bigint; old numeric; nw jsonb;
+  ids jsonb := '{}'; budgets jsonb := '{}'; limits jsonb; r jsonb; cat bigint; old numeric; nw jsonb;
   lots jsonb := '[]'; watched jsonb := '[]'; alerts jsonb := '[]'; periods jsonb := '[]';
   groceries bigint := api.demo_category('Храна и супермаркет');
   food bigint := api.demo_category('Ресторанти и кафе');
@@ -3808,7 +4540,6 @@ BEGIN
   VALUES (c_bank, 'demo-current', api.tpl('demo.current'), 'bank', 'EUR', 'BG…0001') RETURNING id INTO a_cur;
   INSERT INTO accounts (connection_id, external_id, name, kind, currency, iban)
   VALUES (c_bank, 'demo-savings', api.tpl('demo.savings'), 'bank', 'EUR', 'BG…0002') RETURNING id INTO a_sav;
-  INSERT INTO balance_snapshots (account_id, as_of, amount, currency) VALUES (a_cur, current_date, 3240.55, 'EUR'), (a_sav, current_date, 8500, 'EUR');
 
   -- Three months of transactions (fixed pattern, so every demo looks the same)
   FOR i IN 0..2 LOOP
@@ -3823,7 +4554,7 @@ BEGIN
       ('salary', 4, 2800.00, api.tpl('demo.salary'), 'ACME Ltd.', salary),
       ('rent', 2, -650.00, api.tpl('demo.rent'), api.tpl('demo.landlord'), housing),
       ('power', 12, -64.30 - i * 3, 'Electricity', 'Energo-Pro', bills),
-      ('phone', 15, -24.99, 'Mobile + internet', 'A1', phone),
+      ('phone', 1, -24.99, 'Mobile + internet', 'A1', phone),
       ('netflix', 17, -15.99, 'Netflix', 'Netflix', subs),
       ('spotify', 19, CASE WHEN i = 2 THEN -9.99 ELSE -10.99 END, 'Spotify', 'Spotify', subs),
       ('etf', 10, -200.00, api.tpl('demo.recurring'), api.tpl('demo.broker'), invest),
@@ -3835,7 +4566,7 @@ BEGIN
       ('f2', 21, -22.80 - i * 5, 'Coffee', 'Costa Coffee', food),
       ('t1', 6, -62.00, 'Fuel', 'Shell', transport),
       ('t2', 20, -58.40 + i * 2, 'Fuel', 'OMV', transport),
-      ('cinema', 25, -24.00, 'Cinema', 'Cinema City', fun)
+      ('cinema', 25, -18.00 - i * 7, 'Cinema', 'Cinema City', fun)
     ) AS x(k, day, amt, descr, who, cat)
     WHERE d + x.day <= current_date OR (i = 0 AND x.k IN ('salary', 'rent', 'phone', 'g1', 'f1'));
     GET DIAGNOSTICS cnt = ROW_COUNT;
@@ -3847,17 +4578,20 @@ BEGIN
   VALUES (a_cur, 'demo-move-out', d, -300, 'EUR', api.tpl('demo.toSavings'), NULL),
          (a_sav, 'demo-move-in', d + 1, 300, 'EUR', api.tpl('demo.toSavings'), NULL);
   n := n + 2;
-  -- A credit card: purchases, what was owed 4 weeks ago (the balance follows from there) and its top-up from
-  -- the current account, already linked as a transfer.
-  INSERT INTO accounts (connection_id, external_id, name, kind, currency, anchor_amount, anchor_date)
-  VALUES (c_bank, 'demo-card', api.tpl('demo.card'), 'credit_card', 'EUR', -310.40, current_date - 28) RETURNING id INTO a_card;
+  -- A credit card: purchases, what was owed 4 weeks ago and its top-up from the current account, already linked as a
+  -- transfer.
+  INSERT INTO accounts (connection_id, external_id, name, kind, currency)
+  VALUES (c_bank, 'demo-card', api.tpl('demo.card'), 'credit_card', 'EUR') RETURNING id INTO a_card;
   INSERT INTO transactions (account_id, external_id, booked_at, amount, currency, description, counterparty, category_id, category_source) VALUES
     (a_card, 'demo-card-1', current_date - 26, -129.90, 'EUR', 'Amazon', 'Amazon', api.demo_category('Пазаруване'), 'rule'),
     (a_card, 'demo-card-2', current_date - 14, -38.20, 'EUR', 'Booking.com', 'Booking.com', api.demo_category('Пътувания'), 'rule'),
     (a_card, 'demo-card-pay', current_date - 9, 232.60, 'EUR', api.tpl('demo.cardTopUp'), NULL, NULL, NULL),
     (a_cur, 'demo-card-topup', current_date - 10, -232.60, 'EUR', api.tpl('demo.cardTopUp'), NULL, NULL, NULL);
   n := n + 4;
-  PERFORM api.roll_balance(a_card);
+  -- The balances after the rows they include: whatever is typed in later moves them.
+  PERFORM api.f_accounts__set_balance(jsonb_build_object('id', a_cur, 'amount', 3240.55)),
+    api.f_accounts__set_balance(jsonb_build_object('id', a_sav, 'amount', 8500)),
+    api.f_accounts__set_balance(jsonb_build_object('id', a_card, 'amount', -310.40, 'as_of', current_date - 28));
   PERFORM api.f_transfers__link(jsonb_build_object(
     'out_id', (SELECT id FROM transactions WHERE account_id = a_cur AND external_id = 'demo-card-topup'),
     'in_id', (SELECT id FROM transactions WHERE account_id = a_card AND external_id = 'demo-card-pay')));
@@ -3904,6 +4638,7 @@ BEGIN
   UPDATE categories SET monthly_budget = CASE id WHEN groceries THEN 400 WHEN food THEN 120 WHEN transport THEN 150
     WHEN housing THEN 650 WHEN bills THEN 90 WHEN phone THEN 30 ELSE 30 END
   WHERE id IN (groceries, food, transport, housing, bills, phone, subs);
+  limits := (SELECT jsonb_object_agg(id, monthly_budget) FROM categories WHERE id IN (groceries, food, transport, housing, bills, phone, subs));
 
   -- 1 g of gold a month (a quantity-based recurring investment) with its last three bought lots (Portfolio → Purchases)
   IF gold IS NOT NULL THEN
@@ -3966,16 +4701,15 @@ BEGIN
   INSERT INTO alert_rules (kind, asset_id, threshold) VALUES ('price_below', eth, 2500) RETURNING to_jsonb(id) INTO r;
   alerts := alerts || r;
 
-  -- Subscriptions (what the daily job finds after three monthly charges)
+  -- Subscriptions and bills, known from the start: this month's charge of some is still to come, and a new one needs three
   INSERT INTO detected_subscriptions (merchant_key, display_name, avg_amount, currency, charges, first_seen, last_seen, next_expected)
   SELECT api.merchant_key(t.counterparty, t.description), max(t.counterparty), round(avg(-t.amount), 2), 'EUR', count(*), min(t.booked_at),
     max(t.booked_at), max(t.booked_at) + 30
-  FROM transactions t WHERE t.account_id = a_cur AND t.external_id ~ '^demo-[0-9]+-(netflix|spotify|phone)$'
+  FROM transactions t WHERE t.account_id = a_cur AND t.external_id ~ '^demo-[0-9]+-(netflix|spotify|phone|rent|power)$'
   GROUP BY 1
   ON CONFLICT (user_id, merchant_key) DO NOTHING;
-  -- The latest charge of each; Spotify went from 9.99 to 10.99 two charges ago (as the daily job finds it).
-  UPDATE detected_subscriptions s SET last_amount = (SELECT -t.amount FROM transactions t WHERE t.account_id = a_cur
-    AND api.merchant_key(t.counterparty, t.description) = s.merchant_key ORDER BY t.booked_at DESC LIMIT 1);
+  PERFORM api.refresh_subscriptions();
+  -- Spotify went from 9.99 to 10.99 two charges ago (found by itself only after a fourth charge)
   UPDATE detected_subscriptions s SET prev_amount = 9.99, price_changed_at = (SELECT min(t.booked_at) FROM transactions t
     WHERE t.account_id = a_cur AND t.external_id ~ '^demo-[0-9]+-spotify$' AND t.amount = -10.99)
   WHERE s.display_name = 'Spotify';
@@ -3995,7 +4729,7 @@ BEGIN
     per := to_char(date_trunc('month', current_date) - make_interval(months => i), 'YYYY-MM');
     CONTINUE WHEN EXISTS (SELECT 1 FROM monthly_reports WHERE period = per);
     st := api.job_monthly_stats(per, api.uid());
-    INSERT INTO monthly_reports (period, stats, content) VALUES (per, st, api.demo_report(st));
+    INSERT INTO monthly_reports (period, stats, content) VALUES (per, st, api.demo_report(st, true));
     PERFORM api.notify('report', api.tpl('report.title', jsonb_build_object('period', api.fmt_period(per))), api.tpl('report.body'),
       '/reports?period=' || per, 'report:' || per);
     periods := periods || to_jsonb(per);
@@ -4007,15 +4741,17 @@ BEGIN
   ids := ids || jsonb_build_object('vehicles', jsonb_build_array(car), 'properties', jsonb_build_array(home, studio),
     'purchases', lots, 'watchlist', watched, 'alerts', alerts, 'reports', periods);
   INSERT INTO user_settings (key, value)
-  VALUES ('demo_data', jsonb_build_object('loaded_at', now(), 'ids', ids, 'budgets', budgets, 'assets', jsonb_build_array(etf)))
+  VALUES ('demo_data', jsonb_build_object('loaded_at', now(), 'ids', ids, 'budgets', budgets, 'limits', limits, 'assets', jsonb_build_array(etf)))
   ON CONFLICT (user_id, key) DO UPDATE SET value = EXCLUDED.value;
   RETURN jsonb_build_object('ok', true, 'transactions', (SELECT count(*) FROM transactions WHERE account_id = a_cur));
 END $$;
 
--- Removes exactly what f_demo__load added (the user's own entries made since then stay).
+-- Removes what f_demo__load added and what the app worked out from it since (net worth, notifications, reports, which all
+-- have demo money in them). The user's own entries made since then stay.
 CREATE OR REPLACE FUNCTION api.f_demo__clear(p jsonb) RETURNS jsonb
 LANGUAGE plpgsql AS $$
 DECLARE d jsonb := api.setting('demo_data'); k text; v jsonb;
+  since timestamptz := (d->>'loaded_at')::timestamptz - interval '1 minute';
 BEGIN
   IF d IS NULL OR d = 'null'::jsonb THEN PERFORM api.fail('demo_not_loaded'); END IF;
   FOR v IN SELECT jsonb_array_elements(coalesce(d->'ids'->'purchases', '[]')) LOOP
@@ -4026,21 +4762,21 @@ BEGIN
   DELETE FROM properties WHERE id IN (SELECT (jsonb_array_elements_text(coalesce(d->'ids'->'properties', '[]')))::bigint);
   DELETE FROM watchlist WHERE asset_id IN (SELECT (jsonb_array_elements_text(coalesce(d->'ids'->'watchlist', '[]')))::bigint);
   DELETE FROM alert_rules WHERE id IN (SELECT (jsonb_array_elements_text(coalesce(d->'ids'->'alerts', '[]')))::bigint);
-  DELETE FROM monthly_reports WHERE period IN (SELECT jsonb_array_elements_text(coalesce(d->'ids'->'reports', '[]')));
-  -- The subscriptions and notifications the demo made (written within a minute of loading it)
-  DELETE FROM detected_subscriptions
-    WHERE updated_at BETWEEN (d->>'loaded_at')::timestamptz - interval '1 minute' AND (d->>'loaded_at')::timestamptz + interval '1 minute';
-  DELETE FROM notifications
-    WHERE created_at BETWEEN (d->>'loaded_at')::timestamptz - interval '1 minute' AND (d->>'loaded_at')::timestamptz + interval '1 minute';
+  DELETE FROM monthly_reports WHERE created_at >= since OR period IN (SELECT jsonb_array_elements_text(coalesce(d->'ids'->'reports', '[]')));
+  DELETE FROM detected_subscriptions WHERE merchant_key NOT IN (SELECT api.merchant_key(counterparty, description) FROM transactions WHERE amount < 0);
+  PERFORM api.refresh_subscriptions();
+  DELETE FROM notifications WHERE created_at >= since AND kind <> 'sync_error'; -- the demo has nothing to sync
   DELETE FROM income_sources WHERE id IN (SELECT (jsonb_array_elements_text(coalesce(d->'ids'->'income', '[]')))::bigint);
   DELETE FROM planned_expenses WHERE id IN (SELECT (jsonb_array_elements_text(coalesce(d->'ids'->'expenses', '[]')))::bigint);
   DELETE FROM recurring_investments WHERE id IN (SELECT (jsonb_array_elements_text(coalesce(d->'ids'->'recurring', '[]')))::bigint);
   DELETE FROM goals WHERE id IN (SELECT (jsonb_array_elements_text(coalesce(d->'ids'->'goals', '[]')))::bigint);
+  -- A limit goes back to what it was, unless the owner has set another one since (up to 0.1.2 the demo's weren't noted: by name)
   FOR k, v IN SELECT * FROM jsonb_each(coalesce(d->'budgets', '{}')) LOOP
-    UPDATE categories SET monthly_budget = CASE WHEN jsonb_typeof(v) = 'number' THEN (v #>> '{}')::numeric END WHERE id = k::bigint;
+    UPDATE categories SET monthly_budget = CASE WHEN jsonb_typeof(v) = 'number' THEN (v #>> '{}')::numeric END
+    WHERE id = k::bigint AND monthly_budget = coalesce((d->'limits'->>k)::numeric, CASE name WHEN 'Храна и супермаркет' THEN 400
+      WHEN 'Ресторанти и кафе' THEN 120 WHEN 'Транспорт и гориво' THEN 150 WHEN 'Жилище и наем' THEN 650 WHEN 'Сметки и комунални' THEN 90 ELSE 30 END);
   END LOOP;
-  DELETE FROM net_worth_snapshots WHERE as_of < current_date AND created_at <= (d->>'loaded_at')::timestamptz + interval '1 minute'
-    AND created_at >= (d->>'loaded_at')::timestamptz - interval '1 minute';
+  DELETE FROM net_worth_snapshots WHERE created_at >= since OR as_of >= since::date;
   DELETE FROM assets a WHERE a.owner_user_id = api.uid() AND a.id IN (SELECT (jsonb_array_elements_text(coalesce(d->'assets', '[]')))::bigint)
     AND NOT EXISTS (SELECT 1 FROM holdings h WHERE h.asset_id = a.id);
   DELETE FROM user_settings WHERE key = 'demo_data';
@@ -4116,6 +4852,8 @@ $$;
 -- each outflow's possible dates to the inflows' dates (a hash join), not by comparing every row with every other;
 -- the cross-currency branch used to have no equality key at all, so one owner could make the hourly alert job
 -- time out for everyone.
+-- One name on both sides, or the user's own (setting own_names) on one, says it too: a statement shows who sent the
+-- money, and between own accounts that is the user. So a pair is still suggested after a rule or the AI filed one side.
 -- Text that points at a transfer between own accounts: one side names the other side's bank, or a transfer
 -- word appears (several languages). Fees and commissions are never evidence.
 CREATE OR REPLACE FUNCTION api.transfer_evidence(out_txt text, in_txt text, out_bank text, in_bank text) RETURNS boolean
@@ -4127,11 +4865,20 @@ LANGUAGE sql IMMUTABLE AS $$
       OR (out_txt || ' ' || in_txt) ~ '(transfer|top.?up|превод|захранване|погасяване|repayment|own account|собствена сметка|between accounts|überweisung|umbuchung|virement|transferencia|przelew|bonifico|giroconto|transfer intern)')
 $$;
 
+-- The user's own name as the banks write it, up to 5 spellings (setting own_names; none until the user gives it).
+CREATE OR REPLACE FUNCTION api.own_names() RETURNS jsonb
+LANGUAGE sql STABLE AS $$ SELECT coalesce((SELECT value FROM user_settings WHERE key = 'own_names'), '[]') $$;
+
 CREATE OR REPLACE FUNCTION api.transfer_candidates(p_days int DEFAULT 5) RETURNS TABLE (out_id bigint, in_id bigint, days int)
 LANGUAGE sql STABLE AS $$
-  WITH t AS MATERIALIZED (
-    SELECT * FROM (
+  WITH own AS MATERIALIZED (SELECT string_to_array(api.norm_text(n), ' ') AS name FROM jsonb_array_elements_text(api.own_names()) n),
+  t AS MATERIALIZED (
+    SELECT x.*, string_to_array(api.norm_text(x.txt), ' ') AS words,
+      -- Two to four words, as a name has: the other party, or without one the text.
+      CASE WHEN api.norm_text(x.who) ~ '^[[:alpha:]]{2,}( [[:alpha:]]{2,}){1,3}$' THEN string_to_array(api.norm_text(x.who), ' ') END AS name
+    FROM (
       SELECT t.id, t.account_id, t.booked_at, t.amount, upper(t.currency) AS currency, api.to_eur(t.amount, t.currency) AS eur,
+        coalesce(nullif(btrim(t.counterparty), ''), t.description) AS who,
         CASE WHEN a.kind = 'credit_card' THEN greatest(p_days, 10) ELSE p_days END AS window_days,
         coalesce(t.category_kind, 'transfer') = 'transfer' AS cat_ok,
         lower(coalesce(t.description, '') || ' ' || coalesce(t.counterparty, '')) AS txt,
@@ -4152,7 +4899,8 @@ LANGUAGE sql STABLE AS $$
     WHERE abs(i.booked_at - o.booked_at) <= greatest(o.window_days, i.window_days)
       AND CASE WHEN i.currency = o.currency THEN i.amount = -o.amount
                ELSE abs(i.eur + o.eur) <= greatest(0.02 * abs(i.eur), 0.5) END
-      AND ((o.cat_ok AND i.cat_ok) OR api.transfer_evidence(o.txt, i.txt, o.bank, i.bank))
+      AND ((o.cat_ok AND i.cat_ok) OR api.transfer_evidence(o.txt || CASE WHEN i.words @> o.name OR o.words @> i.name
+        OR EXISTS (SELECT 1 FROM own WHERE o.words @> own.name OR i.words @> own.name) THEN ' own account' ELSE '' END, i.txt, o.bank, i.bank))
   ), ranked AS (
     SELECT p.*, row_number() OVER (PARTITION BY p.out_id ORDER BY p.days, p.in_id) AS ro,
       row_number() OVER (PARTITION BY p.in_id ORDER BY p.days, p.out_id) AS ri
@@ -4305,10 +5053,13 @@ $$;
 -- ===========================================================================
 -- Cash flow chart (26.11.2026): where the money came from and where it went, for the Dashboard's Sankey
 -- ===========================================================================
--- { days: 30|90|365 } → { from, to, income_eur, expenses_eur, net_eur, income: [{name, eur}], expenses: [{name, eur}] }.
+-- { days: 30|90|365 } → { from, to, income_eur, expenses_eur, net_eur, income: [{name, eur}], expenses: [{name, eur}],
+-- refunds_eur, returned_eur }.
 -- Transfers (own accounts, investments, friends) are left out. The biggest 5 income and 8 expense categories,
 -- the rest as "other"; name null = uncategorised. Names are as stored (seed names in Bulgarian, shown with
 -- the app's translation).
+-- A category that got back more than was spent in it has no bar: refunds_eur is what such categories got back, so
+-- expenses = expenses_eur + refunds_eur. returned_eur is the same for income (income = income_eur + returned_eur).
 CREATE OR REPLACE FUNCTION api.f_dashboard__cashflow(p jsonb) RETURNS jsonb
 LANGUAGE plpgsql STABLE AS $$
 DECLARE
@@ -4319,32 +5070,28 @@ DECLARE
 BEGIN
   IF days NOT IN (30, 90, 365) THEN PERFORM api.fail('invalid_period'); END IF;
   d_from := current_date - days + 1;
-  -- A category is netted on its own side: a refund in an expense category lowers that category's spending, a
-  -- correction in an income category lowers that income. Uncategorised money goes by its sign.
-  WITH x AS (
-    SELECT t.category_name AS name, t.amount_eur,
-      CASE WHEN t.category_kind = 'expense' THEN 'out' WHEN t.category_kind = 'income' THEN 'in'
-           WHEN t.amount > 0 THEN 'in' ELSE 'out' END AS dir
+  WITH net AS (
+    SELECT t.flow AS dir, t.category_name AS name, sum(t.flow_eur) AS eur
     FROM api.v_transactions t
-    WHERE t.booked_at BETWEEN d_from AND d_to AND NOT t.is_pending AND coalesce(t.category_kind, '') <> 'transfer'
-      AND t.amount_eur IS NOT NULL AND t.amount <> 0
-  ), net AS (
-    SELECT dir, name, CASE dir WHEN 'in' THEN sum(amount_eur) ELSE -sum(amount_eur) END AS eur FROM x GROUP BY dir, name
+    WHERE t.booked_at BETWEEN d_from AND d_to AND NOT t.is_pending AND t.flow <> 'transfer'
+    GROUP BY 1, 2
   ), t AS (SELECT * FROM net WHERE eur > 0),
   g AS (
     SELECT dir, name, eur, row_number() OVER (PARTITION BY dir ORDER BY eur DESC, name) AS rn FROM t
   ), top AS (
-    SELECT dir, CASE WHEN rn <= CASE dir WHEN 'in' THEN 5 ELSE 8 END THEN name ELSE '__other' END AS name,
+    SELECT dir, CASE WHEN rn <= CASE dir WHEN 'income' THEN 5 ELSE 8 END THEN name ELSE '__other' END AS name,
       sum(eur) AS eur, min(rn) AS rn
     FROM g GROUP BY 1, 2
   )
   SELECT jsonb_build_object(
     'from', d_from, 'to', d_to,
-    'income_eur', round(coalesce((SELECT sum(eur) FROM t WHERE dir = 'in'), 0), 2),
-    'expenses_eur', round(coalesce((SELECT sum(eur) FROM t WHERE dir = 'out'), 0), 2),
-    'net_eur', round(coalesce((SELECT sum(CASE dir WHEN 'in' THEN eur ELSE -eur END) FROM t), 0), 2),
-    'income', coalesce((SELECT jsonb_agg(jsonb_build_object('name', name, 'eur', round(eur, 2)) ORDER BY rn) FROM top WHERE dir = 'in'), '[]'),
-    'expenses', coalesce((SELECT jsonb_agg(jsonb_build_object('name', name, 'eur', round(eur, 2)) ORDER BY rn) FROM top WHERE dir = 'out'), '[]')
+    'income_eur', round(coalesce((SELECT sum(eur) FROM net WHERE dir = 'income'), 0), 2),
+    'expenses_eur', round(coalesce((SELECT sum(eur) FROM net WHERE dir = 'expense'), 0), 2),
+    'net_eur', round(coalesce((SELECT sum(CASE dir WHEN 'income' THEN eur ELSE -eur END) FROM net), 0), 2),
+    'income', coalesce((SELECT jsonb_agg(jsonb_build_object('name', name, 'eur', round(eur, 2)) ORDER BY rn) FROM top WHERE dir = 'income'), '[]'),
+    'expenses', coalesce((SELECT jsonb_agg(jsonb_build_object('name', name, 'eur', round(eur, 2)) ORDER BY rn) FROM top WHERE dir = 'expense'), '[]'),
+    'refunds_eur', round(coalesce(-(SELECT sum(eur) FROM net WHERE dir = 'expense' AND eur < 0), 0), 2),
+    'returned_eur', round(coalesce(-(SELECT sum(eur) FROM net WHERE dir = 'income' AND eur < 0), 0), 2)
   ) INTO res;
   RETURN res;
 END $$;
@@ -4379,9 +5126,9 @@ BEGIN
   IF first_tx IS NOT NULL AND dom >= 10 AND first_tx <= (m_start - interval '3 months')::date + 7 THEN
     FOR r IN
       WITH x AS (
-        SELECT t.category_id, t.category_name, t.booked_at, -t.amount_eur AS eur
+        SELECT t.category_id, t.category_name, t.booked_at, t.flow_eur AS eur
         FROM api.v_transactions t
-        WHERE t.amount < 0 AND NOT t.is_pending AND t.category_kind = 'expense'
+        WHERE NOT t.is_pending AND t.category_kind = 'expense'
           AND t.booked_at >= (m_start - interval '3 months')::date AND t.booked_at <= p_today
           AND extract(day FROM t.booked_at) <= dom
           AND NOT EXISTS (SELECT 1 FROM detected_subscriptions s WHERE s.status = 'active'
@@ -4410,10 +5157,9 @@ BEGIN
   IF prev_complete AND dom >= 3 AND first_tx <= (prev_start - interval '3 months')::date + 7 THEN
     WITH mon AS (
       SELECT date_trunc('month', booked_at)::date AS m,
-        sum(amount_eur) FILTER (WHERE amount > 0) AS inc, coalesce(-sum(amount_eur) FILTER (WHERE amount < 0), 0) AS outg
+        sum(flow_eur) FILTER (WHERE flow = 'income') AS inc, coalesce(sum(flow_eur) FILTER (WHERE flow = 'expense'), 0) AS outg
       FROM api.v_transactions
-      WHERE NOT is_pending AND coalesce(category_kind, '') <> 'transfer'
-        AND booked_at >= (prev_start - interval '3 months')::date AND booked_at < m_start
+      WHERE NOT is_pending AND booked_at >= (prev_start - interval '3 months')::date AND booked_at < m_start
       GROUP BY 1
     ), rate AS (SELECT m, (inc - outg) / inc AS saved FROM mon WHERE inc > 0)
     SELECT (SELECT saved FROM rate WHERE m = prev_start), (SELECT avg(saved) FROM rate WHERE m < prev_start),
@@ -4447,10 +5193,10 @@ BEGIN
 
   -- Bank fees and commissions last month (the seeded fees category)
   IF prev_complete AND dom >= 3 THEN
-    SELECT coalesce(-sum(amount_eur) FILTER (WHERE booked_at >= prev_start), 0), coalesce(-sum(amount_eur), 0)
+    SELECT coalesce(sum(flow_eur) FILTER (WHERE booked_at >= prev_start), 0), coalesce(sum(flow_eur), 0)
     INTO fees, fees_year
     FROM api.v_transactions
-    WHERE amount < 0 AND NOT is_pending AND category_name = 'Такси и комисионни'
+    WHERE flow = 'expense' AND NOT is_pending AND category_name = 'Такси и комисионни'
       AND booked_at >= (m_start - interval '12 months')::date AND booked_at < m_start;
     IF fees >= 5 THEN
       n := api.notify('insight', api.tpl('insight.fees.title', jsonb_build_object('amount', api.fmt_money(round(fees, 2)), 'month', api.fmt_period(prev_per))),
@@ -4502,9 +5248,9 @@ END $$;
 -- The price ids to fetch, for shared and private assets alike. SECURITY DEFINER (the owner of this file,
 -- not kontomate_app) so it sees every user's private assets past row-level security: it returns only
 -- price-feed ids, never who holds what.
--- search_path = pg_catalog, pg_temp (security audit run-2, 26.11.2026): kontomate_app may create objects in
--- schema public (see the grants below), so public is never on a definer's path, or an operator or function planted
--- there (e.g. >(numeric, integer)) would run with the owner's rights. Tables and api.* calls are qualified.
+-- search_path = pg_catalog, pg_temp (security audit run-2, 26.11.2026): public is never on a definer's path, or an
+-- operator or function planted there (e.g. >(numeric, integer)) would run with the owner's rights. Tables and api.*
+-- calls are qualified.
 CREATE OR REPLACE FUNCTION api.job_price_targets() RETURNS jsonb
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
   SELECT jsonb_build_object(
@@ -4543,7 +5289,8 @@ DECLARE r jsonb; a public.assets; pr numeric; cur text; n int := 0; k text; v js
 BEGIN
   IF jsonb_typeof(p->'fx') = 'object' THEN
     FOR k, v IN SELECT * FROM jsonb_each(p->'fx') LOOP
-      IF k ~ '^[A-Z]{3}$' AND (v #>> '{}')::numeric > 0::numeric THEN
+      -- not the euro itself, nor the lev, whose rate is fixed
+      IF k ~ '^[A-Z]{3}$' AND k NOT IN ('EUR', 'BGN') AND (v #>> '{}')::numeric > 0::numeric THEN
         INSERT INTO public.fx_rates (currency, per_eur, updated_at) VALUES (k, (v #>> '{}')::numeric, now())
         ON CONFLICT (currency) DO UPDATE SET per_eur = EXCLUDED.per_eur, updated_at = now();
       END IF;
@@ -4599,55 +5346,97 @@ BEGIN
   RETURN jsonb_build_object('ok', true, 'users', n);
 END $$;
 
--- Recurring charges: ≥3 charges in ≥3 different months, ~monthly spacing, stable amount.
+-- The user's recurring charges. New ones: at least 3 charges in 3 different months, each 20 to 40 days after the one
+-- before, of a stable amount. A known one stays, unless most of its charges come closer together than that: a statement
+-- that is missing or one charge too many is no reason to drop it. Whether it has ended: api.v_subscriptions.
+CREATE OR REPLACE FUNCTION api.refresh_subscriptions() RETURNS int
+LANGUAGE plpgsql AS $$
+DECLARE
+  v_n int;
+  -- 0.1.2 went by the average distance, so fuel stops 2 and 57 days apart looked monthly: its rows (still without a kind)
+  -- are checked once from their first charge on
+  old_keys text[] := ARRAY(SELECT merchant_key FROM detected_subscriptions WHERE kind IS NULL);
+  d_from date := least(current_date - 200, (SELECT min(first_seen) FROM detected_subscriptions WHERE kind IS NULL));
+BEGIN
+  -- Price change (bills, 26.11.2026): the last two charges agree on an amount that differs from the
+  -- usual one before them (at least 2% and 0.50). One odd charge is never enough. A bill that changed
+  -- price stays detected although the change widens the spread of its amounts.
+  WITH tx AS (
+    SELECT x.*, row_number() OVER w AS rn, x.booked_at - lead(x.booked_at) OVER w AS gap
+    FROM (SELECT t.id, t.account_id, t.booked_at, t.amount, t.currency, t.category_id,
+            coalesce(nullif(t.counterparty, ''), t.description) AS who, api.merchant_key(t.counterparty, t.description) AS mk
+          FROM api.v_transactions t
+          WHERE t.amount < 0 AND t.booked_at >= d_from AND NOT t.is_pending AND t.flow <> 'transfer') x
+    WHERE x.mk <> '' AND (x.booked_at >= current_date - 200 OR x.mk = ANY (old_keys))  -- one letter is a name too: A1, O2
+    WINDOW w AS (PARTITION BY x.mk ORDER BY x.booked_at DESC, x.id DESC)
+  ), g AS (
+    SELECT mk, count(*) AS cnt, avg(-amount) AS avg_amt, stddev_pop(-amount) AS sd,
+      min(booked_at) AS first_seen, max(booked_at) AS last_seen, max(currency) AS cur,
+      count(DISTINCT date_trunc('month', booked_at)) AS months,
+      count(gap) AS gaps, count(*) FILTER (WHERE gap < 20) AS short, count(*) FILTER (WHERE gap > 40) AS long,
+      avg(gap) FILTER (WHERE gap BETWEEN 20 AND 40) AS usual_gap,
+      max(who) AS display, max(id) FILTER (WHERE rn = 1) AS last_id, max(account_id) FILTER (WHERE rn = 1) AS account_id,
+      (array_agg(category_id ORDER BY rn) FILTER (WHERE category_id IS NOT NULL))[1] AS category_id,
+      max(-amount) FILTER (WHERE rn = 1) AS last1, max(-amount) FILTER (WHERE rn = 2) AS last2,
+      max(booked_at) FILTER (WHERE rn = 2) AS last2_at,
+      percentile_cont(0.5) WITHIN GROUP (ORDER BY -amount) FILTER (WHERE rn > 2) AS earlier,
+      stddev_pop(-amount) FILTER (WHERE rn > 2) AS earlier_sd
+    FROM tx GROUP BY mk
+  ), c AS (
+    SELECT g.*, (cnt >= 4 AND abs(last1 - last2) <= 0.01 * last1 + 0.01
+      AND coalesce(earlier_sd, 0) <= earlier * 0.15
+      AND abs(last1 - earlier) >= greatest(0.5, 0.02 * earlier)) AS changed,
+      s.id IS NOT NULL AS known,
+      api.recurring_kind(g.mk, cat.name, cat.icon, coalesce((SELECT kind FROM property_costs WHERE transaction_id = g.last_id),
+        (SELECT kind FROM vehicle_costs WHERE transaction_id = g.last_id))) AS kind
+    FROM g
+    LEFT JOIN detected_subscriptions s ON s.merchant_key = g.mk
+    LEFT JOIN categories cat ON cat.id = g.category_id
+    WHERE g.cnt >= 3 OR s.id IS NOT NULL
+  ), q AS MATERIALIZED (
+    SELECT * FROM c
+    WHERE kind IS NOT NULL AND CASE WHEN known THEN short * 2 < greatest(gaps, 1)
+      ELSE cnt >= 3 AND months >= 3 AND short + long = 0 AND (coalesce(sd, 0) <= avg_amt * 0.15 OR changed) END
+  ), gone AS (
+    -- no longer one, or its last payment isn't there any more (a file undone, a transaction deleted)
+    DELETE FROM detected_subscriptions s
+    WHERE s.status = 'active' AND NOT EXISTS (SELECT 1 FROM q WHERE q.mk = s.merchant_key)
+      AND (EXISTS (SELECT 1 FROM g WHERE g.mk = s.merchant_key)
+        OR NOT EXISTS (SELECT 1 FROM transactions t WHERE t.booked_at = s.last_seen AND t.amount < 0
+                       AND api.merchant_key(t.counterparty, t.description) = s.merchant_key))
+  )
+  INSERT INTO detected_subscriptions AS s (merchant_key, display_name, kind, account_id, avg_amount, currency, charges, first_seen, last_seen,
+    next_expected, last_amount, prev_amount, price_changed_at, updated_at)
+  SELECT mk, left(display, 120), kind, account_id, round(avg_amt, 2), cur, cnt, first_seen, last_seen, last_seen + round(coalesce(usual_gap, 30))::int,
+    round(last1, 2), CASE WHEN changed THEN round(earlier::numeric, 2) END, CASE WHEN changed THEN last2_at END, now()
+  FROM q
+  ON CONFLICT (user_id, merchant_key) DO UPDATE SET kind = EXCLUDED.kind, account_id = EXCLUDED.account_id,
+    avg_amount = EXCLUDED.avg_amount, last_amount = EXCLUDED.last_amount, last_seen = EXCLUDED.last_seen,
+    -- without a new charge the date stays (one alert for one missing payment) and older charges still count
+    next_expected = CASE WHEN EXCLUDED.last_seen = s.last_seen THEN s.next_expected ELSE EXCLUDED.next_expected END,
+    charges = CASE WHEN EXCLUDED.last_seen = s.last_seen THEN greatest(EXCLUDED.charges, s.charges) ELSE EXCLUDED.charges END,
+    -- a change found once stays (later charges at the new price make it the usual amount)
+    prev_amount = coalesce(EXCLUDED.prev_amount, s.prev_amount),
+    price_changed_at = coalesce(EXCLUDED.price_changed_at, s.price_changed_at),
+    updated_at = now()
+  WHERE (s.kind, s.account_id, s.avg_amount, s.last_amount, s.last_seen) IS DISTINCT FROM
+      (EXCLUDED.kind, EXCLUDED.account_id, EXCLUDED.avg_amount, EXCLUDED.last_amount, EXCLUDED.last_seen)
+    OR EXCLUDED.charges > s.charges OR EXCLUDED.price_changed_at IS DISTINCT FROM coalesce(s.price_changed_at, EXCLUDED.price_changed_at);
+  GET DIAGNOSTICS v_n = ROW_COUNT;
+  -- one the owner hid and that wouldn't be found today: kept as it is, not checked again
+  UPDATE detected_subscriptions SET kind = 'subscription' WHERE kind IS NULL;
+  RETURN v_n;
+END $$;
+
 CREATE OR REPLACE FUNCTION api.job_detect_subscriptions() RETURNS jsonb
 LANGUAGE plpgsql AS $$
-DECLARE v_n int; total int := 0; u bigint;
+DECLARE total int := 0; u bigint;
 BEGIN
   PERFORM api.assert_isolated();
   FOR u IN SELECT id FROM users WHERE role = 'owner' AND (email IS NULL OR email_verified_at IS NOT NULL) ORDER BY id LOOP
   BEGIN
   PERFORM api.as_user(u);
-  -- Price change (bills, 26.11.2026): the last two charges agree on an amount that differs from the
-  -- usual one before them (at least 2% and 0.50). One odd charge is never enough. A bill that changed
-  -- price stays detected although the change widens the spread of its amounts.
-  WITH tx AS (
-    SELECT x.*, row_number() OVER (PARTITION BY x.mk ORDER BY x.booked_at DESC, x.id DESC) AS rn
-    FROM (SELECT t.*, api.merchant_key(t.counterparty, t.description) AS mk
-          FROM api.v_transactions t
-          WHERE t.amount < 0 AND t.booked_at >= current_date - 200 AND NOT t.is_pending
-            AND coalesce(t.category_kind, '') <> 'transfer') x
-  ), g AS (
-    SELECT mk, count(*) AS cnt, avg(-amount) AS avg_amt, stddev_pop(-amount) AS sd,
-      min(booked_at) AS first_seen, max(booked_at) AS last_seen, max(currency) AS cur,
-      count(DISTINCT date_trunc('month', booked_at)) AS months,
-      (max(booked_at) - min(booked_at))::numeric / NULLIF(count(*) - 1, 0) AS avg_gap,
-      max(coalesce(nullif(counterparty, ''), description)) AS display,
-      max(-amount) FILTER (WHERE rn = 1) AS last1, max(-amount) FILTER (WHERE rn = 2) AS last2,
-      max(booked_at) FILTER (WHERE rn = 2) AS last2_at,
-      percentile_cont(0.5) WITHIN GROUP (ORDER BY -amount) FILTER (WHERE rn > 2) AS earlier,
-      stddev_pop(-amount) FILTER (WHERE rn > 2) AS earlier_sd
-    FROM tx WHERE length(mk) >= 3 GROUP BY mk
-  ), c AS (
-    SELECT g.*, (cnt >= 4 AND abs(last1 - last2) <= 0.01 * last1 + 0.01
-      AND coalesce(earlier_sd, 0) <= earlier * 0.15
-      AND abs(last1 - earlier) >= greatest(0.5, 0.02 * earlier)) AS changed
-    FROM g
-  )
-  INSERT INTO detected_subscriptions (merchant_key, display_name, avg_amount, currency, charges, first_seen, last_seen, next_expected,
-    last_amount, prev_amount, price_changed_at, updated_at)
-  SELECT mk, left(display, 120), round(avg_amt, 2), cur, cnt, first_seen, last_seen, last_seen + round(avg_gap)::int,
-    round(last1, 2), CASE WHEN changed THEN round(earlier::numeric, 2) END, CASE WHEN changed THEN last2_at END, now()
-  FROM c
-  WHERE cnt >= 3 AND months >= 3 AND avg_gap BETWEEN 25 AND 35 AND (coalesce(sd, 0) <= avg_amt * 0.15 OR changed)
-  ON CONFLICT (user_id, merchant_key) DO UPDATE SET avg_amount = EXCLUDED.avg_amount, charges = EXCLUDED.charges,
-    last_seen = EXCLUDED.last_seen, next_expected = EXCLUDED.next_expected, last_amount = EXCLUDED.last_amount,
-    -- a change found once stays (later charges at the new price make it the usual amount)
-    prev_amount = coalesce(EXCLUDED.prev_amount, detected_subscriptions.prev_amount),
-    price_changed_at = coalesce(EXCLUDED.price_changed_at, detected_subscriptions.price_changed_at),
-    updated_at = now();
-  GET DIAGNOSTICS v_n = ROW_COUNT;
-  total := total + v_n;
+  total := total + api.refresh_subscriptions();
   EXCEPTION
     -- PL/pgSQL's OTHERS doesn't catch query_canceled (statement timeout): named, so one user's timeout skips
     -- only that user (security audit run-2, leads #5 and #6).
@@ -4671,8 +5460,8 @@ BEGIN
   RETURN jsonb_build_object(
     'categories', (SELECT jsonb_agg(jsonb_build_object('name', name, 'kind', kind) ORDER BY sort_order) FROM categories WHERE NOT is_archived),
     'user_id', p_user,
-    -- The user's own name: a transfer to/from it is between own accounts, not to a friend.
-    'owner', (SELECT jsonb_agg(name) FROM users WHERE id = p_user),
+    -- The user's own name (setting own_names): a transfer to/from it is between own accounts, not to a friend.
+    'owner', coalesce(nullif(api.own_names(), '[]'), (SELECT jsonb_agg(name) FROM users WHERE id = p_user)),
     -- Car cost kinds, only while there is a car: the AI also marks car payments with one of them.
     -- Home cost kinds, only while there is a property (rent_income: rent received from a tenant).
     'home_kinds', CASE WHEN api.default_property() IS NOT NULL THEN to_jsonb(ARRAY['rent', 'mortgage', 'electricity', 'water', 'heating', 'gas', 'internet', 'fees', 'tax', 'insurance', 'repair', 'furnishing', 'cleaning', 'other', 'rent_income']) ELSE '[]'::jsonb END,
@@ -4768,7 +5557,7 @@ DECLARE
   r record;
   per text := api.current_period();
   m_start date := date_trunc('month', current_date)::date;
-  spent numeric; budget numeric;
+  spent numeric; budget numeric; tot jsonb;
 BEGIN
   -- Price alerts
   FOR r IN
@@ -4794,19 +5583,24 @@ BEGIN
     IF n IS NOT NULL THEN res := res || n; END IF;
   END LOOP;
 
-  -- Budget (one category, or the whole budget when category_id is NULL)
+  -- Budget: one category, or with category_id NULL all the limits together (against what was spent in their categories)
   FOR r IN SELECT ar.*, c.name AS category_name FROM alert_rules ar LEFT JOIN categories c ON c.id = ar.category_id
            WHERE ar.is_active AND ar.kind = 'budget_exceeded' LOOP
-    SELECT coalesce(-sum(t.amount_eur), 0) INTO spent FROM api.v_transactions t
-    WHERE t.amount < 0 AND t.booked_at >= m_start AND NOT t.is_pending AND coalesce(t.category_kind, '') <> 'transfer'
-      AND (r.category_id IS NULL OR t.category_id = r.category_id);
-    SELECT CASE WHEN r.category_id IS NULL THEN sum(monthly_budget) ELSE max(monthly_budget) FILTER (WHERE id = r.category_id) END
-      INTO budget FROM categories WHERE kind = 'expense';
+    IF r.category_id IS NULL THEN
+      tot := api.budget_totals(m_start, (m_start + interval '1 month')::date);
+      spent := (tot->>'limited_spent_eur')::numeric;
+      budget := (tot->>'budget_eur')::numeric;
+    ELSE
+      SELECT monthly_budget INTO budget FROM categories WHERE id = r.category_id AND kind = 'expense' AND NOT is_archived;
+      SELECT coalesce(sum(t.flow_eur), 0) INTO spent FROM api.v_transactions t
+      WHERE t.category_id = r.category_id AND t.flow = 'expense' AND NOT t.is_pending
+        AND t.booked_at >= m_start AND t.booked_at < (m_start + interval '1 month')::date;
+    END IF;
     IF budget > 0 AND spent >= budget * r.threshold / 100 THEN
       n := api.notify('budget',
         CASE WHEN r.category_id IS NULL THEN api.tpl('budget.whole')
              ELSE api.tpl('budget.category', jsonb_build_object('category', api.seed_name(r.category_name))) END,
-        api.tpl('budget.body', jsonb_build_object('spent', api.fmt_money(spent), 'budget', api.fmt_money(budget), 'pct', round(spent / budget * 100))),
+        api.tpl(CASE WHEN r.category_id IS NULL THEN 'budget.bodyWhole' ELSE 'budget.body' END, jsonb_build_object('spent', api.fmt_money(spent), 'budget', api.fmt_money(budget), 'pct', round(spent / budget * 100))),
         '/budget', 'budget:' || r.id || ':' || per);
       IF n IS NOT NULL THEN res := res || n; END IF;
     END IF;
@@ -4815,8 +5609,8 @@ BEGIN
   -- Large single expense (new transactions in the last 3 days)
   FOR r IN
     SELECT t.*, ar.id AS rule_id, ar.threshold FROM alert_rules ar
-    JOIN api.v_transactions t ON t.amount < 0 AND -t.amount_eur >= ar.threshold AND t.created_at >= now() - interval '3 days'
-      AND t.booked_at >= current_date - 7 AND coalesce(t.category_kind, '') <> 'transfer'
+    JOIN api.v_transactions t ON t.flow = 'expense' AND t.flow_eur >= ar.threshold AND t.created_at >= now() - interval '3 days'
+      AND t.booked_at >= current_date - 7
     WHERE ar.is_active AND ar.kind = 'large_expense'
   LOOP
     n := api.notify('large_expense', api.tpl('large.title', jsonb_build_object('amount', api.fmt_money(-r.amount, r.currency))),
@@ -4896,7 +5690,8 @@ BEGIN
   END LOOP;
 
   -- Bills: a new price (the last two charges), and a charge that didn't come although later days are in the data
-  FOR r IN SELECT * FROM detected_subscriptions WHERE status = 'active' AND prev_amount IS NOT NULL AND last_amount IS NOT NULL
+  PERFORM api.refresh_subscriptions();
+  FOR r IN SELECT * FROM api.v_subscriptions WHERE status = 'active' AND prev_amount IS NOT NULL AND last_amount IS NOT NULL
            AND price_changed_at >= current_date - 45 LOOP
     n := api.notify('bill', api.tpl('bill.price.title', jsonb_build_object('name', r.display_name,
         'old', api.fmt_money(r.prev_amount, r.currency), 'new', api.fmt_money(r.last_amount, r.currency))),
@@ -4905,17 +5700,16 @@ BEGIN
       '/subscriptions', 'bill_price:' || r.id || ':' || r.price_changed_at);
     IF n IS NOT NULL THEN res := res || n; END IF;
   END LOOP;
-  FOR r IN SELECT * FROM detected_subscriptions WHERE status = 'active' AND next_expected >= current_date - 40
-           AND api.bill_missed(next_expected, merchant_key) LOOP
+  FOR r IN SELECT * FROM api.v_subscriptions WHERE state = 'missed' AND next_expected >= current_date - 40 LOOP
     n := api.notify('bill', api.tpl('bill.missed.title', jsonb_build_object('name', r.display_name)),
       api.tpl('bill.missed.body', jsonb_build_object('date', api.fmt_date(r.next_expected, false),
-        'amount', api.fmt_money(coalesce(r.last_amount, r.avg_amount), r.currency))),
+        'amount', api.fmt_money(r.amount, r.currency))),
       '/subscriptions', 'bill_missed:' || r.id || ':' || r.next_expected);
     IF n IS NOT NULL THEN res := res || n; END IF;
   END LOOP;
 
   -- Possible transfers between own accounts: again whenever a newer pair turns up
-  SELECT count(*) AS cnt, max(out_id) AS newest INTO r FROM api.transfer_candidates();
+  SELECT * INTO r FROM api.transfers_waiting();
   IF r.cnt > 0 THEN
     n := api.notify('transfer', api.tpl('transfer.title', jsonb_build_object('count', r.cnt)), api.tpl('transfer.body'),
       '/accounts', 'transfers:' || r.newest);
@@ -4950,6 +5744,7 @@ DECLARE
   m_start date;
   m_end date;
   nw_start numeric; nw_end numeric;
+  tot jsonb;
 BEGIN
   PERFORM api.enter(p_user);
   IF p_period IS NULL OR p_period = '' THEN
@@ -4958,8 +5753,10 @@ BEGIN
     m_start := api.month_start(p_period);
   END IF;
   m_end := (m_start + interval '1 month')::date;
-  SELECT total_eur INTO nw_start FROM net_worth_snapshots WHERE as_of <= m_start ORDER BY as_of DESC LIMIT 1;
-  SELECT total_eur INTO nw_end FROM net_worth_snapshots WHERE as_of < m_end ORDER BY as_of DESC LIMIT 1;
+  -- Only from snapshots near the first and the last day (the app isn't opened every day)
+  SELECT total_eur INTO nw_start FROM net_worth_snapshots WHERE as_of BETWEEN m_start - 10 AND m_start ORDER BY as_of DESC LIMIT 1;
+  SELECT total_eur INTO nw_end FROM net_worth_snapshots WHERE as_of >= least(m_end, current_date) - 10 AND as_of < m_end ORDER BY as_of DESC LIMIT 1;
+  tot := api.budget_totals(m_start, m_end);
   RETURN jsonb_build_object(
     'user_id', p_user,
     'language', api.lang(),
@@ -4969,12 +5766,14 @@ BEGIN
       OR EXISTS (SELECT 1 FROM recurring_investment_log WHERE period = to_char(m_start, 'YYYY-MM')),
     'cashflow', api.cashflow(m_start, m_end),
     'previous_cashflow', api.cashflow((m_start - interval '1 month')::date, m_start),
+    'budget', tot - ARRAY['income_eur', 'expenses_eur', 'unvalued'],
+    'unvalued', tot->'unvalued',
     'net_worth_start_eur', nw_start, 'net_worth_end_eur', nw_end,
     'by_category', (api.f_budget__month(jsonb_build_object('month', to_char(m_start, 'YYYY-MM')))->'categories'),
     'top_merchants', coalesce((SELECT jsonb_agg(jsonb_build_object('name', nm, 'spent_eur', s) ORDER BY s DESC) FROM (
-      SELECT coalesce(nullif(counterparty, ''), left(description, 60)) nm, round(-sum(amount_eur), 2) s
-      FROM api.v_transactions WHERE amount < 0 AND booked_at >= m_start AND booked_at < m_end AND coalesce(category_kind, '') <> 'transfer'
-      GROUP BY 1 ORDER BY 2 DESC LIMIT 8) x), '[]'),
+      SELECT coalesce(nullif(counterparty, ''), left(description, 60)) nm, round(sum(flow_eur), 2) s
+      FROM api.v_transactions WHERE flow = 'expense' AND NOT is_pending AND booked_at >= m_start AND booked_at < m_end
+      GROUP BY 1 HAVING sum(flow_eur) > 0 ORDER BY 2 DESC LIMIT 8) x), '[]'),
     'invested', coalesce((SELECT jsonb_agg(jsonb_build_object('name', ri.name, 'amount', l.amount, 'currency', ri.currency))
       FROM recurring_investment_log l JOIN recurring_investments ri ON ri.id = l.recurring_investment_id
       WHERE l.period = to_char(m_start, 'YYYY-MM')), '[]'),
@@ -5042,9 +5841,8 @@ DO $$ BEGIN
   END IF;
 END $$;
 GRANT USAGE ON SCHEMA public, api TO kontomate_app;
--- CREATE dates from the hosted version (its chat memory made its own table). Because of this grant, no SECURITY DEFINER function may have public on
--- its search_path (see api.job_price_targets).
-GRANT CREATE ON SCHEMA public TO kontomate_app;
+-- The role works with data only; up to 0.1.2 it could also create objects in public (from the hosted version).
+REVOKE CREATE ON SCHEMA public FROM kontomate_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO kontomate_app;
 GRANT USAGE, SELECT, UPDATE ON ALL SEQUENCES IN SCHEMA public TO kontomate_app;
 GRANT SELECT ON ALL TABLES IN SCHEMA api TO kontomate_app;
@@ -5062,3 +5860,6 @@ ALTER ROLE kontomate_app SET temp_file_limit = '1GB';
 -- when the schema file runs after this one.
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO kontomate_app;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT, UPDATE ON SEQUENCES TO kontomate_app;
+-- Table statistics, at every start: nothing else collects them here (no autovacuum), and without them queries over many
+-- transactions take up to ten times as long.
+ANALYZE transactions, balance_snapshots, net_worth_snapshots, holdings, purchases, imported_files, accounts, categories;
