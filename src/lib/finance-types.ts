@@ -41,7 +41,7 @@ export interface Overview {
   change_30d_eur: number | null;
   change_30d_pct: number | null;
   history: { date: string; total: number; cash: number; investments: number }[];
-  month: { period: string; income_eur: number; expenses_eur: number; budget_eur: number };
+  month: { period: string; income_eur: number; expenses_eur: number } & BudgetLimits;
   upcoming_investments: { id: number; name: string; platform: string; amount: number | null; quantity: number | null; currency: string; due_date: string; done: boolean }[];
   notifications_unread: number;
   latest_notifications: NotificationItem[];
@@ -144,9 +144,19 @@ export interface Category {
   month_total_eur: number;
 }
 
+/** The month's limits. Compare budget_eur (all limits together, 0 = none set) with limited_spent_eur, never with all spending. */
+export interface BudgetLimits {
+  budget_eur: number;
+  /** Spent in categories that have a limit and aren't archived. */
+  limited_spent_eur: number;
+  /** The rest of the spending: no limit, archived or without a category. */
+  unlimited_spent_eur: number;
+}
+
 export interface BudgetMonth {
   period: string;
-  totals: { income_eur: number; expenses_eur: number; budget_eur: number; uncategorized_eur: number };
+  totals: { income_eur: number; expenses_eur: number; uncategorized_eur: number } & BudgetLimits;
+  /** spent_eur is below 0 when a category got back more than was spent in it. */
   categories: { id: number; name: string; kind: string; icon: string | null; color: string | null; budget_eur: number | null; spent_eur: number; count: number }[];
   daily: { date: string; spent: number; count?: number }[];
   last_months: { period: string; income_eur: number; expenses_eur: number }[];
