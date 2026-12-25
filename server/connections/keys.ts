@@ -8,6 +8,7 @@
  */
 import fs from "node:fs";
 import { PLAIN_CODEC, type KeyCodec } from "../ai/config";
+import { writeFileSafe } from "../files";
 import type { PlatformProvider } from "./sync";
 import type { Env } from "./types";
 
@@ -52,7 +53,7 @@ export function createKeyStore(file: string, codec: KeyCodec = PLAIN_CODEC, redi
       return empty();
     }
   };
-  const write = (s: Stored) => fs.writeFileSync(file, JSON.stringify({ ...s, secure: codec.secure }, null, 2), { mode: 0o600 });
+  const write = (s: Stored) => writeFileSafe(file, JSON.stringify({ ...s, secure: codec.secure }, null, 2));
   // A file written with the OS key store can't be read without it (and the other way round): those keys count as missing.
   const open = (s: Stored, v: string): string | null => {
     if (s.secure !== codec.secure) return null;

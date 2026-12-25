@@ -7,6 +7,7 @@
  * Settings page says so. The key never goes back to the browser: only its last 4 characters.
  */
 import fs from "node:fs";
+import { writeFileSafe } from "../files";
 
 export type Provider = "openrouter" | "custom";
 
@@ -82,7 +83,7 @@ export function createAiSettings(file: string, codec: KeyCodec = PLAIN_CODEC): A
     try { return stored.secure ? codec.decrypt(stored.key) : stored.key; } catch { return ""; }
   };
   const save = () => {
-    if (stored) fs.writeFileSync(file, JSON.stringify(stored, null, 2), { mode: 0o600 });
+    if (stored) writeFileSafe(file, JSON.stringify(stored, null, 2));
     else fs.rmSync(file, { force: true });
   };
   const status = (): AiStatus => {
