@@ -642,17 +642,17 @@ BEGIN
   );
 END $$;
 
--- How many transfers between own accounts are suggested, and the newest one. The full search only when it can find any: the
--- same amount out of one account and into another, or more than one currency. Without nested loops, which take seconds
+-- How many transfers between own accounts are suggested, and the newest one. The full search only when it can find any: more
+-- than one currency, or the same amount out of one account and into another. Without nested loops, which take seconds
 -- with many transactions imported since the last start (no statistics yet).
 CREATE OR REPLACE FUNCTION api.transfers_waiting(OUT cnt int, OUT newest bigint)
 LANGUAGE plpgsql STABLE SET enable_nestloop = off AS $$
 BEGIN
   cnt := 0;
-  IF EXISTS (SELECT 1 FROM transactions o JOIN transactions i ON i.amount = -o.amount AND i.currency = o.currency
-             WHERE o.amount < 0 AND o.booked_at >= current_date - 400 AND i.booked_at >= current_date - 400 AND i.account_id <> o.account_id
-               AND o.transfer_peer_id IS NULL AND i.transfer_peer_id IS NULL AND abs(i.booked_at - o.booked_at) <= 10)
-    OR (SELECT count(DISTINCT currency) FROM transactions WHERE booked_at >= current_date - 400) > 1 THEN
+  IF (SELECT count(DISTINCT currency) FROM transactions WHERE booked_at >= current_date - 400) > 1
+    OR EXISTS (SELECT 1 FROM transactions o JOIN transactions i ON i.amount = -o.amount AND i.currency = o.currency
+               WHERE o.amount < 0 AND o.booked_at >= current_date - 400 AND i.booked_at >= current_date - 400 AND i.account_id <> o.account_id
+                 AND o.transfer_peer_id IS NULL AND i.transfer_peer_id IS NULL AND abs(i.booked_at - o.booked_at) <= 10) THEN
     SELECT count(*), max(out_id) INTO cnt, newest FROM api.transfer_candidates();
   END IF;
 END $$;
