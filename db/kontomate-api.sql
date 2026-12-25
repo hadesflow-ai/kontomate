@@ -2583,14 +2583,45 @@ LANGUAGE sql STABLE AS $$
   SELECT id FROM vehicles WHERE is_active ORDER BY is_default DESC, id LIMIT 1
 $$;
 
--- A cost of the same kind paid near a reminder's date (45 days either side) counts as that reminder done.
-CREATE OR REPLACE FUNCTION api.vehicle_cost_done(vid bigint, k text, d date) RETURNS void
-LANGUAGE sql AS $$
-  UPDATE vehicle_reminders SET last_done = d,
-    due_date = CASE WHEN every_months IS NULL THEN due_date ELSE (due_date + make_interval(months => every_months))::date END,
-    is_active = every_months IS NOT NULL
-  WHERE vehicle_id = vid AND kind = k AND is_active AND d BETWEEN due_date - 45 AND due_date + 45
+-- A reminder's next date, so many months on, on the day it was set for: the 31st is the 28th in February, then the 31st again.
+CREATE OR REPLACE FUNCTION api.next_due(due date, months int, due_day int) RETURNS date
+LANGUAGE sql IMMUTABLE AS $$
+  SELECT CASE WHEN months IS NULL THEN due
+    ELSE least(m + coalesce(due_day, extract(day FROM due)::int) - 1, (m + interval '1 month')::date - 1) END
+  FROM (SELECT date_trunc('month', due + make_interval(months => coalesce(months, 0)))::date AS m) x
 $$;
+
+-- A new cost ticks off one reminder of its kind: with several, the one with about that amount, then the nearest date.
+-- It has to be near the due date (half the interval, at most 45 days), so last month's rent isn't taken for this
+-- month's, and later than the last tick. "Other" can be anything, so there the amount or the title has to match.
+-- The reminder then goes on with the costs already there, so statements can come in any order.
+DROP FUNCTION IF EXISTS api.vehicle_cost_done(bigint, text, date);
+DROP FUNCTION IF EXISTS api.property_cost_done(bigint, text, date);
+CREATE OR REPLACE FUNCTION api.cost_done(car boolean, p_cost bigint) RETURNS void
+LANGUAGE plpgsql AS $$
+DECLARE
+  costs text := CASE WHEN car THEN 'vehicle_costs' ELSE 'property_costs' END;
+  reminders text := CASE WHEN car THEN 'vehicle_reminders' ELSE 'property_reminders' END;
+  owners text := CASE WHEN car THEN 'vehicles' ELSE 'properties' END;
+  owner_id text := CASE WHEN car THEN 'vehicle_id' ELSE 'property_id' END;
+  rid bigint; d date;
+BEGIN
+  LOOP  -- first the new cost (any reminder), then that reminder (any cost)
+    EXECUTE format($q$
+      SELECT x.rid, x.d FROM (
+        SELECT r.id AS rid, c.spent_at AS d, abs(c.spent_at - r.due_date) AS days, r.kind, coalesce(abs(api.to_eur(c.amount, c.currency)
+            - api.to_eur(r.amount, o.currency)) <= 0.1 * api.to_eur(r.amount, o.currency), false) AS same_amount,
+          length(r.title) >= 3 AND position(lower(r.title) IN lower(concat_ws(' ', c.note, t.counterparty, t.description))) > 0 AS same_title
+        FROM %1$I c JOIN %2$I r ON r.%4$I = c.%4$I AND r.kind = c.kind JOIN %3$I o ON o.id = r.%4$I LEFT JOIN transactions t ON t.id = c.transaction_id
+        WHERE CASE WHEN $2 IS NULL THEN c.id = $1 ELSE r.id = $2 END AND r.is_active
+          AND abs(c.spent_at - r.due_date) <= least(coalesce(r.every_months, 3), 3) * 15 AND (r.last_done IS NULL OR c.spent_at > r.last_done)
+      ) x WHERE x.kind <> 'other' OR x.same_amount OR x.same_title
+      ORDER BY x.same_amount DESC, x.days, x.rid LIMIT 1 $q$, costs, reminders, owners, owner_id) INTO rid, d USING p_cost, rid;
+    EXIT WHEN rid IS NULL;
+    EXECUTE format('UPDATE %I SET last_done = $2, is_active = every_months IS NOT NULL, due_date = api.next_due(due_date, every_months, due_day),
+      due_day = coalesce(due_day, extract(day FROM due_date)) WHERE id = $1', reminders) USING rid, d;
+  END LOOP;
+END $$;
 
 -- The car or property the owner chose for this payee's payments (cost_targets), if it is still active.
 CREATE OR REPLACE FUNCTION api.cost_target(mk text, car boolean) RETURNS bigint
@@ -2613,7 +2644,7 @@ END $$;
 -- Bank payments the categoriser marked as a car cost: [{id, car}] → costs of the payee's chosen car, else the default.
 CREATE OR REPLACE FUNCTION api.link_car_costs(items jsonb) RETURNS int
 LANGUAGE plpgsql AS $$
-DECLARE dflt bigint := api.default_vehicle(); vid bigint; r record; n int := 0;
+DECLARE dflt bigint := api.default_vehicle(); vid bigint; cid bigint; r record; n int := 0;
 BEGIN
   IF dflt IS NULL OR jsonb_typeof(items) <> 'array' THEN RETURN 0; END IF;
   FOR r IN
@@ -2624,8 +2655,8 @@ BEGIN
   LOOP
     vid := coalesce(api.cost_target(r.mk, true), dflt);
     INSERT INTO vehicle_costs (vehicle_id, kind, spent_at, amount, currency, transaction_id)
-    VALUES (vid, r.kind, r.booked_at, r.amount, r.currency, r.id);
-    PERFORM api.vehicle_cost_done(vid, r.kind, r.booked_at);
+    VALUES (vid, r.kind, r.booked_at, r.amount, r.currency, r.id) RETURNING id INTO cid;
+    PERFORM api.cost_done(true, cid);
     n := n + 1;
   END LOOP;
   RETURN n;
@@ -2743,7 +2774,7 @@ BEGIN
   IF r.id IS NULL THEN
     INSERT INTO vehicle_costs (vehicle_id, kind, spent_at, amount, currency, odometer, note)
     VALUES (vid, k, d, amt, api.currency(p, 'currency'), odo, api.opt_text(p, 'note', 300)) RETURNING * INTO r;
-    PERFORM api.vehicle_cost_done(vid, k, d);
+    PERFORM api.cost_done(true, r.id);
   ELSE
     UPDATE vehicle_costs SET vehicle_id = vid, kind = k, odometer = odo, note = api.opt_text(p, 'note', 300),
       spent_at = coalesce(d, spent_at), amount = coalesce(amt, amount),
@@ -2782,6 +2813,7 @@ BEGIN
     VALUES (vid, k, api.opt_text(p, 'title', 80), d, ev, days, amt, coalesce((p->>'is_active')::boolean, true)) RETURNING * INTO r;
   ELSE
     UPDATE vehicle_reminders SET vehicle_id = vid, kind = k, title = api.opt_text(p, 'title', 80), due_date = d, every_months = ev,
+      due_day = CASE WHEN due_date = d THEN due_day END,
       remind_days_before = days, amount = amt, is_active = coalesce((p->>'is_active')::boolean, is_active)
     WHERE id = (p->>'id')::bigint RETURNING * INTO r;
     IF r.id IS NULL THEN PERFORM api.fail('not_found'); END IF;
@@ -2803,7 +2835,7 @@ LANGUAGE plpgsql AS $$
 DECLARE r vehicle_reminders;
 BEGIN
   UPDATE vehicle_reminders SET last_done = current_date,
-    due_date = CASE WHEN every_months IS NULL THEN due_date ELSE (due_date + make_interval(months => every_months))::date END,
+    due_date = api.next_due(due_date, every_months, due_day), due_day = coalesce(due_day, extract(day FROM due_date)),
     is_active = every_months IS NOT NULL
   WHERE id = api.req_num(p, 'id')::bigint RETURNING * INTO r;
   IF r.id IS NULL THEN PERFORM api.fail('not_found'); END IF;
@@ -2829,18 +2861,10 @@ LANGUAGE sql STABLE AS $$
   ORDER BY CASE WHEN income THEN (usage = 'rental') ELSE is_default END DESC, is_default DESC, id LIMIT 1
 $$;
 
-CREATE OR REPLACE FUNCTION api.property_cost_done(pid bigint, k text, d date) RETURNS void
-LANGUAGE sql AS $$
-  UPDATE property_reminders SET last_done = d,
-    due_date = CASE WHEN every_months IS NULL THEN due_date ELSE (due_date + make_interval(months => every_months))::date END,
-    is_active = every_months IS NOT NULL
-  WHERE property_id = pid AND kind = k AND is_active AND d BETWEEN due_date - 45 AND due_date + 45
-$$;
-
 -- Bank payments the categoriser marked as a home cost or rent received: [{id, home}].
 CREATE OR REPLACE FUNCTION api.link_property_costs(items jsonb) RETURNS int
 LANGUAGE plpgsql AS $$
-DECLARE r record; pid bigint; n int := 0;
+DECLARE r record; pid bigint; cid bigint; n int := 0;
 BEGIN
   IF api.default_property() IS NULL OR jsonb_typeof(items) <> 'array' THEN RETURN 0; END IF;
   FOR r IN
@@ -2852,8 +2876,8 @@ BEGIN
   LOOP
     pid := coalesce(api.cost_target(r.mk, false), api.default_property(r.kind = 'rent_income'));
     INSERT INTO property_costs (property_id, kind, spent_at, amount, currency, transaction_id)
-    VALUES (pid, r.kind, r.booked_at, r.amount, r.currency, r.id);
-    PERFORM api.property_cost_done(pid, r.kind, r.booked_at);
+    VALUES (pid, r.kind, r.booked_at, r.amount, r.currency, r.id) RETURNING id INTO cid;
+    PERFORM api.cost_done(false, cid);
     n := n + 1;
   END LOOP;
   RETURN n;
@@ -2971,7 +2995,7 @@ BEGIN
   IF r.id IS NULL THEN
     INSERT INTO property_costs (property_id, kind, spent_at, amount, currency, note)
     VALUES (pid, k, d, amt, api.currency(p, 'currency'), api.opt_text(p, 'note', 300)) RETURNING * INTO r;
-    PERFORM api.property_cost_done(pid, k, d);
+    PERFORM api.cost_done(false, r.id);
   ELSE
     UPDATE property_costs SET property_id = pid, kind = k, note = api.opt_text(p, 'note', 300),
       spent_at = coalesce(d, spent_at), amount = coalesce(amt, amount),
@@ -3009,6 +3033,7 @@ BEGIN
     VALUES (pid, k, api.opt_text(p, 'title', 80), d, ev, days, amt, coalesce((p->>'is_active')::boolean, true)) RETURNING * INTO r;
   ELSE
     UPDATE property_reminders SET property_id = pid, kind = k, title = api.opt_text(p, 'title', 80), due_date = d, every_months = ev,
+      due_day = CASE WHEN due_date = d THEN due_day END,
       remind_days_before = days, amount = amt, is_active = coalesce((p->>'is_active')::boolean, is_active)
     WHERE id = (p->>'id')::bigint RETURNING * INTO r;
     IF r.id IS NULL THEN PERFORM api.fail('not_found'); END IF;
@@ -3029,7 +3054,7 @@ LANGUAGE plpgsql AS $$
 DECLARE r property_reminders;
 BEGIN
   UPDATE property_reminders SET last_done = current_date,
-    due_date = CASE WHEN every_months IS NULL THEN due_date ELSE (due_date + make_interval(months => every_months))::date END,
+    due_date = api.next_due(due_date, every_months, due_day), due_day = coalesce(due_day, extract(day FROM due_date)),
     is_active = every_months IS NOT NULL
   WHERE id = api.req_num(p, 'id')::bigint RETURNING * INTO r;
   IF r.id IS NULL THEN PERFORM api.fail('not_found'); END IF;
