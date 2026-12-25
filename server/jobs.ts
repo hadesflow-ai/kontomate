@@ -9,15 +9,19 @@
  *   sync     every 6 hours  banks and platforms with the user's own keys (a bank allows about 4 unattended reads a day)
  *   daily    once a day     net-worth snapshot, subscriptions (api.job_net_worth_snapshot, job_detect_subscriptions)
  *   monthly  from the 1st   last month's report (by the user's AI; without a key, written from the month's figures)
+ *   upkeep   once a day     the database's housekeeping (server/upkeep.ts), a minute after the start at the earliest
  */
 import fs from "node:fs";
+import path from "node:path";
 import type { Ai } from "./ai/client";
 import { categorizeNow } from "./ai/categorize";
 import { writeMonthlyReport } from "./ai/report";
 import type { Db } from "./db";
+import { freeBytes } from "./files";
 import { lastMonth, localDay, readZone } from "./time";
+import { tidy } from "./upkeep";
 
-type JobName = "prices" | "hourly" | "sync" | "daily" | "monthly";
+type JobName = "prices" | "hourly" | "sync" | "daily" | "monthly" | "upkeep";
 type State = Partial<Record<JobName, string>>; // ISO time of the last successful run, or "YYYY-MM" for monthly
 
 export interface JobOptions {
@@ -34,7 +38,7 @@ export interface JobOptions {
 }
 
 const MIN = 60_000;
-const EVERY: Record<Exclude<JobName, "monthly">, number> = { prices: 15 * MIN, hourly: 60 * MIN, sync: 6 * 60 * MIN, daily: 24 * 60 * MIN };
+const EVERY = { prices: 15 * MIN, hourly: 60 * MIN, sync: 6 * 60 * MIN };
 
 type Json = Record<string, unknown>;
 interface CoinPrice { eur?: number; eur_24h_change?: number | null }
@@ -49,6 +53,7 @@ export function startJobs({ db, stateFile, onNotify, log = console.log, fetch: f
   let state: State = {};
   try { state = JSON.parse(fs.readFileSync(stateFile, "utf8")); } catch { /* first start */ }
   const save = () => { try { fs.writeFileSync(stateFile, JSON.stringify(state, null, 2)); } catch (e) { log(`jobs: can't save state: ${e}`); } };
+  const started = Date.now();
   let lastNotified = -1;
   let running = false;
   let stopped = false;
@@ -99,11 +104,13 @@ export function startJobs({ db, stateFile, onNotify, log = console.log, fetch: f
       await db.one("SELECT api.job_detect_subscriptions()");
     },
     monthly: async () => { await writeMonthlyReport(db, getAi(), lastMonth(), log); },
+    upkeep: () => tidy(db, { stopped: () => stopped, compact: (freeBytes(path.dirname(stateFile)) ?? Infinity) > 200e6 }),
   };
 
   const due = (name: JobName, now: Date): boolean => {
     if (name === "monthly") return state.monthly !== lastMonth(now);
-    if (name === "daily") return !state.daily || localDay(new Date(state.daily)) !== localDay(now);
+    if (name === "upkeep" && now.getTime() - started < MIN) return false;
+    if (name === "daily" || name === "upkeep") return !state[name] || localDay(new Date(state[name]!)) !== localDay(now);
     return !state[name] || now.getTime() - Date.parse(state[name]!) >= EVERY[name] - 30_000;
   };
 

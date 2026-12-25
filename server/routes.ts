@@ -51,12 +51,12 @@ export interface RouteDeps {
   update?: { current: UpdateHooks | null };
   /** This app's version: a backup from a newer one is refused. */
   version?: string;
-  /** The user picked another language (recovery.ts keeps it outside the database). */
-  onLanguage?: () => Promise<void>;
+  /** After the page has called a method of api.finance. */
+  onCall?: (method: string, params: Body) => Promise<void>;
   log?: (msg: string) => void;
 }
 
-export function createRoutes({ db, files, lock, ai: aiSettings, connections, mcp, update, version = "", onLanguage, makeAi = createAi, log = () => {} }: RouteDeps): Record<string, Handler> {
+export function createRoutes({ db, files, lock, ai: aiSettings, connections, mcp, update, version = "", onCall, makeAi = createAi, log = () => {} }: RouteDeps): Record<string, Handler> {
   const ok = (body: unknown = { ok: true }): Result => [200, body];
   const fail = (code: string, status = 400): Result => [status, { error: code }];
   /** The AI client, or ai_not_configured. Errors from the provider become their codes (502). */
@@ -108,7 +108,7 @@ export function createRoutes({ db, files, lock, ai: aiSettings, connections, mcp
       const params = b.params ?? {};
       if (typeof params !== "object" || params === null || Array.isArray(params)) return fail("invalid_params");
       const result = await db.finance(b.method, params as Body);
-      if (b.method === "settings.set" && (params as Body).key === "language") await onLanguage?.();
+      await onCall?.(b.method, params as Body);
       return ok(result);
     },
     // --- MCP (server/mcp/): AI apps on this computer, through the bridge (`--mcp`). Only the fixed tools of

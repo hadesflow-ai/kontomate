@@ -34,6 +34,7 @@ import { holdFolder } from "./in-use";
 import { readText, rememberLanguage, StartError, toStartError } from "./recovery";
 import { applyPendingRestore, markUnreadable, requestRestore, VERSION_FILE } from "./restore";
 import { DiskFiles } from "./storage";
+import { analyze } from "./upkeep";
 export type { DesktopHooks, StartNote };
 import type { UpdateHooks } from "./update";
 import baseSchema from "../db/base-schema.sql";
@@ -202,11 +203,20 @@ async function start(
   if (readText(path.join(dataDir, VERSION_FILE)) !== version) writeFileSafe(path.join(dataDir, VERSION_FILE), version);
   const saveLanguage = async () => rememberLanguage([appDir, base], (await db.one<{ l: unknown }>("SELECT value #>> '{}' AS l FROM user_settings WHERE key = 'language'"))?.l);
   await saveLanguage();
+  // Imports come in a row, month after month: one look at the tables a moment after the last one is enough.
+  let closed = false;
+  let statistics: ReturnType<typeof setTimeout> | undefined;
+  const onCall = async (method: string, params: Record<string, unknown>) => {
+    if (method === "settings.set" && params.key === "language") await saveLanguage();
+    if (method !== "transactions.import") return;
+    clearTimeout(statistics);
+    statistics = setTimeout(() => { analyze(db, () => closed).catch((e) => log(`statistics: ${(e as Error).message}`)); }, 3_000);
+  };
 
   const ai = createAiSettings(path.join(appDir, "ai.json"), keyCodec);
   const connections = createConnections({ db, log, keys: createKeyStore(path.join(appDir, "connections.json"), keyCodec, REDIRECT_URL) });
   undo.push(() => connections.stop());
-  const routes = createRoutes({ db, log, version, onLanguage: saveLanguage, files: { appDir, backupDir: backups, reveal, desktop, note }, lock: createLock(path.join(appDir, "lock.json")), ai, connections, mcp, update });
+  const routes = createRoutes({ db, log, version, onCall, files: { appDir, backupDir: backups, reveal, desktop, note }, lock: createLock(path.join(appDir, "lock.json")), ai, connections, mcp, update });
   const server = await startServer({ routes, staticDir, token: localToken(appDir), port, devOrigin, log });
   undo.push(() => server.close());
   const serverFile = path.join(appDir, "server.json");
@@ -225,6 +235,8 @@ async function start(
   return {
     db, server, appDir, log,
     close: (after) => (closing ??= (async () => {
+      closed = true;
+      clearTimeout(statistics);
       clearTimeout(firstBackup);
       clearInterval(backupTimer);
       await jobs.stop();

@@ -2,15 +2,16 @@
  * The local database: PGlite (Postgres compiled to WebAssembly) running the same db/*.sql as the old hosted
  * server, with its data in a folder on this computer.
  *
- * - The schema files are idempotent, so every start runs them all: a newer app version upgrades the data in place
- *   (a backup is taken first, see backup.ts).
+ * - The schema files are idempotent. A start runs them all when they differ from what this database had last (a new
+ *   app version, an older backup put back), in one transaction; a copy is taken first, see app.ts. Otherwise it skips
+ *   them: each run leaves old versions of every function behind and takes time.
  * - One user: id 1, always. Row-level security stays on (the SQL expects it), so every query runs as the restricted
  *   role kontomate_app with app.user_id = 1, exactly as the hosted API did.
  * - "Today" and "this month" are the user's: the database counts in the computer's time zone (online demo: the
  *   browser's), not in UTC.
  * - Business logic stays in SQL: api.finance(method, params, user) for the app, api.internal() for the server side.
  */
-import { PGlite, type PGliteOptions } from "@electric-sql/pglite";
+import { PGlite, protocol, type PGliteOptions } from "@electric-sql/pglite";
 
 export const USER_ID = 1;
 
@@ -24,6 +25,8 @@ export interface Db {
   all<T = Record<string, unknown>>(sql: string, params?: unknown[]): Promise<T[]>;
   finance(method: string, params?: Record<string, unknown>): Promise<unknown>;
   internal(method: string, params?: Record<string, unknown>): Promise<unknown>;
+  /** One statement as the owner of the tables, on its own (VACUUM needs both) and with no other query in between. */
+  asOwner(sql: string): Promise<void>;
   /** Follows the computer's time zone, which may have changed since the start. */
   followZone(): Promise<void>;
   close(): Promise<void>;
@@ -50,6 +53,12 @@ export class OpenError extends Error {
 }
 /** Postgres' codes for broken files (XX…, 58…), or no code at all: Postgres itself gave up. */
 const isDamage = (e: unknown) => /^(XX|58|$)/.test(String((e as { code?: unknown })?.code ?? ""));
+
+/** Changes whenever the SQL files do. */
+async function idOf(schema: SchemaSql): Promise<string> {
+  const hash = await globalThis.crypto.subtle.digest("SHA-256", new TextEncoder().encode(schema.join("\0")));
+  return Array.from(new Uint8Array(hash), (b) => b.toString(16).padStart(2, "0")).join("");
+}
 
 async function setLocalZone(pg: PGlite): Promise<void> {
   const minutes = -new Date().getTimezoneOffset(), size = Math.abs(minutes);
@@ -80,8 +89,12 @@ export async function openDb({ dataDir, loadDataDir, files, mustHaveData, schema
       throw new Error("restore_invalid_file");
     }
     await setLocalZone(pg);
+    // Only for data on disk: a database in memory is always new, and the online demo may have no crypto.subtle.
+    const id = dataDir && schema.length ? await idOf(schema) : null;
+    const applied = id && (await pg.query<{ id: string }>("SELECT value #>> '{}' AS id FROM app_settings WHERE key = 'schema_applied'")
+      .catch(() => null))?.rows[0]?.id; // a new database has no such table
     // All or nothing: after a failed upgrade the data is as it was, and the version before still opens it.
-    await pg.transaction(async (tx) => {
+    if (schema.length && (!id || applied !== id)) await pg.transaction(async (tx) => {
       for (const sql of schema) await tx.exec(sql);
       // The one local user. The password columns are unused (no login); the app lock has its own setting.
       await tx.query(
@@ -90,6 +103,8 @@ export async function openDb({ dataDir, loadDataDir, files, mustHaveData, schema
         [USER_ID],
       );
       await tx.query("SELECT setval(pg_get_serial_sequence('users', 'id'), GREATEST((SELECT max(id) FROM users), 1))");
+      if (id) await tx.query(`INSERT INTO app_settings (key, value) VALUES ('schema_applied', to_jsonb($1::text))
+        ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = now()`, [id]);
     });
   } catch (e) {
     await pg.close().catch(() => {});
@@ -109,6 +124,11 @@ export async function openDb({ dataDir, loadDataDir, files, mustHaveData, schema
       (await one<{ r: unknown }>("SELECT api.finance($1, $2::jsonb, $3) AS r", [method, JSON.stringify(params), USER_ID]))?.r,
     internal: async (method, params = {}) =>
       (await one<{ r: unknown }>("SELECT api.internal($1, $2::jsonb, $3) AS r", [method, JSON.stringify(params), USER_ID]))?.r,
+    asOwner: (sql) => pg._runExclusiveTransaction(() => pg._runExclusiveQuery(async () => {
+      const run = async (q: string) => { await pg.execProtocol(protocol.serialize.query(q)); };
+      await run("RESET ROLE");
+      try { await run(sql); } finally { await run("SET ROLE kontomate_app"); }
+    })),
     followZone: () => setLocalZone(pg),
     close: () => pg.close(),
   };
