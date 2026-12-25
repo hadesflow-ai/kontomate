@@ -1421,6 +1421,7 @@ const fr: Messages = {
   "error.report_not_found": "Le rapport est introuvable",
   "error.unknown_setting": "Paramètre inconnu",
   "error.invalid_setting": "Cette valeur n’est pas autorisée pour {param}",
+  "error.own_names": "Indiquez votre prénom et votre nom tels que votre banque les affiche (5 variantes au plus)",
   "error.invalid_cooldown": "Le délai entre deux alertes doit être de 1 à 720 heures",
   "error.invalid_input": "Certaines valeurs saisies ne sont pas valides. Vérifiez-les et réessayez.",
   "error.quota_reached": "Vous avez atteint la limite pour le moment. Réessayez plus tard : les limites sont remises à zéro chaque heure ou chaque jour.",
@@ -1684,6 +1685,7 @@ const fr: Messages = {
   "error.invalid_account_kind": "Type de compte non valide",
   "error.account_exists": "Vous avez déjà ce compte",
   "error.owed_missing": "Indiquez d’abord si vous devez ce solde, puis marquez le compte comme carte de crédit",
+  "error.to_euro_lev_only": "Seul un compte en levs peut passer à l’euro",
   "error.invalid_period": "Période non valide",
   // Transfers, statement coverage, bills, insights (26.11.2026)
   "bills.next30": "À payer dans les 30 prochains jours",

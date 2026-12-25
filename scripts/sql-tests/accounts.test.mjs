@@ -108,4 +108,30 @@ const texts = async (id) => (await list(id)).items.map((r) => `${r.booked_at.sli
   check("the car cost stays", (await db.one("SELECT sum(amount)::float8 AS s FROM vehicle_costs WHERE vehicle_id = $1", [car])).s, 60);
 }
 
+// From leva to euro.
+{
+  const lev = await statement({ bank: "DSK", name: "Current (BGN)", currency: "BGN", iban: "BG11STSA93000000007777" }, [row("2026-01-05", -195.58, "RENT"), row("2026-01-06", 391.17, "SALARY")], { closing_balance: { amount: 1955.83, date: "2026-01-06" } });
+  const id = lev.account_id;
+  await db.finance("accounts.update", { id, low_balance_threshold: 195.58 });
+  await db.finance("transactions.add", { account_id: id, amount: -19.56, booked_at: "2026-01-08", description: "TAXI" });
+  const before = await list(id);
+  check("an account in leva", [await balance(db, id), (await account(db, id)).balance_eur], [1936.27, 990]);
+  check("turns into euro", await db.finance("accounts.to_euro", { id }).then((r) => [r.currency, Math.round(r.balance * 100) / 100]), ["EUR", 990]);
+  const a = await account(db, id);
+  check("with its known balance and limit", [a.name, a.currency, a.anchor_amount, a.low_balance_threshold, a.balance_eur], ["Current (EUR)", "EUR", 1000, 100, 990]);
+  const after = await list(id);
+  check("its transactions keep their currency and sums", [after.items.map((r) => r.currency), after.in_eur, after.out_eur], [["BGN", "BGN", "BGN"], before.in_eur, before.out_eur]);
+  await db.finance("transactions.add", { account_id: id, amount: -90, currency: "EUR", booked_at: "2026-01-09", description: "SHOES" });
+  check("rows in euro and in leva add up", Math.round((await balance(db, id)) * 100) / 100, 900);
+  check("only leva can", await db.failsWith("accounts.to_euro", { id }), "to_euro_lev_only");
+  const euro = await statement({ bank: "DSK", name: "Current", iban: "BG11STSA93000000007777" }, [row("2026-02-05", -100, "RENT")], { closing_balance: { amount: 800, date: "2026-02-05" } });
+  check("a new statement of the same IBAN goes into it", [euro.account_id, await balance(db, id)], [id, 800]);
+  // A connected account whose bank switched while it was disconnected.
+  const old = await connect("Tokuda", { currency: "BGN", iban: "BG11CREX93000000008888" }, [{ ...tx("t1", "2026-12-01", -10, "TEA"), currency: "BGN" }]);
+  check("a connected account follows its bank", await db.failsWith("accounts.to_euro", { id: old }), "account_not_found");
+  await db.internal("sync.store", { provider: "enable_banking", connection: { external_id: "consent-Tokuda-2", name: "Tokuda", institution: "Tokuda" },
+    accounts: [{ external_id: "uid-Tokuda-2", name: "Tokuda", kind: "bank", currency: "EUR", iban: "BG11CREX93000000008888", transactions: [] }] });
+  check("and comes back in euro with its history", [(await account(db, old)).currency, (await list(old)).total], ["EUR", 1]);
+}
+
 finish("accounts");

@@ -700,6 +700,12 @@ CREATE TABLE IF NOT EXISTS transfer_rejections (
 -- The later files that have this row too (overlapping statements): when the file that brought it is undone, it goes to one of them.
 ALTER TABLE transactions ADD COLUMN IF NOT EXISTS also_in BIGINT[] NOT NULL DEFAULT '{}';
 
+-- Until 25.12.2026 a deleted category left its rows marked as categorised, so no rule and no AI looked at them again,
+-- and a linked transfer without its category counted as income and spending.
+UPDATE transactions t SET category_id = (SELECT c.id FROM categories c WHERE c.user_id = t.user_id AND c.kind = 'transfer'
+  ORDER BY c.name = 'Вътрешен превод' DESC, c.is_archived, c.sort_order, c.id LIMIT 1) WHERE t.category_id IS NULL AND t.transfer_peer_id IS NOT NULL;
+UPDATE transactions SET category_source = NULL WHERE category_id IS NULL AND category_source IS NOT NULL AND transfer_peer_id IS NULL;
+
 -- Bank rows and the user's own changes (25.12.2026). edited: the fields the user changed, which a sync leaves alone;
 -- bank_values: what the bank says for those fields, so the row is still recognised as its payment.
 -- direction_unknown: the bank didn't say whether it is money in or out (stored as in, until the user or the bank says).

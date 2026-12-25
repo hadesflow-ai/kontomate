@@ -1421,6 +1421,7 @@ const es: Messages = {
   "error.report_not_found": "No se encontró el informe",
   "error.unknown_setting": "Ajuste desconocido",
   "error.invalid_setting": "Este valor no está permitido para {param}",
+  "error.own_names": "Escribe tu nombre y apellido como los muestra tu banco (hasta 5 variantes)",
   "error.invalid_cooldown": "El tiempo entre dos alertas debe ser de 1 a 720 horas",
   "error.invalid_input": "Algunos de los valores introducidos no son válidos. Revísalos e inténtalo de nuevo.",
   "error.quota_reached": "Has alcanzado el límite por ahora. Inténtalo más tarde: los límites se reinician cada hora o cada día.",
@@ -1684,6 +1685,7 @@ const es: Messages = {
   "error.invalid_account_kind": "Tipo de cuenta no válido",
   "error.account_exists": "Ya tienes esta cuenta",
   "error.owed_missing": "Indica primero si debes este saldo y después marca la cuenta como tarjeta de crédito",
+  "error.to_euro_lev_only": "Solo una cuenta en levas se puede pasar a euros",
   "error.invalid_period": "Periodo no válido",
   // Transfers, statement coverage, bills, insights (26.11.2026)
   "bills.next30": "A pagar en los próximos 30 días",

@@ -1421,6 +1421,7 @@ const bg: Messages = {
   "error.report_not_found": "Отчетът не е намерен",
   "error.unknown_setting": "Непозната настройка",
   "error.invalid_setting": "Тази стойност не е позволена за {param}",
+  "error.own_names": "Напишете името и фамилията си така, както ги показва банката (до 5 варианта)",
   "error.invalid_cooldown": "Времето между две аларми трябва да е от 1 до 720 часа",
   "error.invalid_input": "Някои от въведените стойности не са валидни. Проверете ги и опитайте отново.",
   "error.quota_reached": "Достигнахте лимита за това засега. Опитайте по-късно – лимитите се нулират всеки час или ден.",
@@ -1684,6 +1685,7 @@ const bg: Messages = {
   "error.invalid_account_kind": "Невалиден вид сметка",
   "error.account_exists": "Вече имате тази сметка",
   "error.owed_missing": "Първо посочете дали дължите това салдо, после отбележете сметката като кредитна карта",
+  "error.to_euro_lev_only": "Само сметка в левове може да се превърне в евро",
   "error.invalid_period": "Невалиден период",
   // Transfers, statement coverage, bills, insights (26.11.2026)
   "bills.next30": "Предстоящи за 30 дни",

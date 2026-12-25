@@ -1420,6 +1420,7 @@ const en = {
   "error.report_not_found": "The report wasn't found",
   "error.unknown_setting": "Unknown setting",
   "error.invalid_setting": "This value isn't allowed for {param}",
+  "error.own_names": "Write your first and last name the way your bank shows them (up to 5 spellings)",
   "error.invalid_cooldown": "The time between two alerts must be 1 to 720 hours",
   "error.invalid_input": "Some of the entered values aren't valid. Check them and try again.",
   "error.quota_reached": "You've reached the limit for this for now. Try again later: limits reset every hour or day.",
@@ -1683,6 +1684,7 @@ const en = {
   "error.invalid_account_kind": "Not a valid account type",
   "error.account_exists": "You already have this account",
   "error.owed_missing": "Say first whether you owe this balance, then mark the account as a credit card",
+  "error.to_euro_lev_only": "Only an account in leva can be switched to euros",
   "error.invalid_period": "Not a valid period",
   // Transfers, statement coverage, bills, insights (26.11.2026)
   "bills.next30": "Due in the next 30 days",

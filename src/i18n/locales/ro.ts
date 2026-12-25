@@ -1421,6 +1421,7 @@ const ro: Messages = {
   "error.report_not_found": "Raportul nu a fost găsit",
   "error.unknown_setting": "Setare necunoscută",
   "error.invalid_setting": "Această valoare nu este permisă pentru {param}",
+  "error.own_names": "Scrie prenumele și numele așa cum le afișează banca (cel mult 5 variante)",
   "error.invalid_cooldown": "Timpul dintre două alerte trebuie să fie între 1 și 720 de ore",
   "error.invalid_input": "Unele dintre valorile introduse nu sunt valide. Verifică-le și încearcă din nou.",
   "error.quota_reached": "Ai atins limita deocamdată. Încearcă mai târziu: limitele se resetează în fiecare oră sau zi.",
@@ -1684,6 +1685,7 @@ const ro: Messages = {
   "error.invalid_account_kind": "Tip de cont nevalid",
   "error.account_exists": "Ai deja acest cont",
   "error.owed_missing": "Spune mai întâi dacă datorezi acest sold, apoi marchează contul drept card de credit",
+  "error.to_euro_lev_only": "Doar un cont în leva poate fi trecut la euro",
   "error.invalid_period": "Perioadă nevalidă",
   // Transfers, statement coverage, bills, insights (26.11.2026)
   "bills.next30": "De plătit în următoarele 30 de zile",

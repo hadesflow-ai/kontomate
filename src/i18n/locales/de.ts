@@ -1421,6 +1421,7 @@ const de: Messages = {
   "error.report_not_found": "Der Bericht wurde nicht gefunden",
   "error.unknown_setting": "Unbekannte Einstellung",
   "error.invalid_setting": "Dieser Wert ist für {param} nicht erlaubt",
+  "error.own_names": "Gib deinen Vor- und Nachnamen so an, wie deine Bank sie zeigt (bis zu 5 Schreibweisen)",
   "error.invalid_cooldown": "Die Zeit zwischen zwei Alarmen muss 1 bis 720 Stunden betragen",
   "error.invalid_input": "Einige eingegebene Werte sind ungültig. Prüfe sie und versuche es erneut.",
   "error.quota_reached": "Du hast das Limit dafür vorerst erreicht. Versuche es später erneut: Die Limits werden stündlich oder täglich zurückgesetzt.",
@@ -1684,6 +1685,7 @@ const de: Messages = {
   "error.invalid_account_kind": "Ungültige Kontoart",
   "error.account_exists": "Dieses Konto hast du schon",
   "error.owed_missing": "Gib zuerst an, ob du diesen Saldo schuldest, und markiere das Konto dann als Kreditkarte",
+  "error.to_euro_lev_only": "Nur ein Konto in Lewa kann auf Euro umgestellt werden",
   "error.invalid_period": "Ungültiger Zeitraum",
   // Transfers, statement coverage, bills, insights (26.11.2026)
   "bills.next30": "Fällig in den nächsten 30 Tagen",

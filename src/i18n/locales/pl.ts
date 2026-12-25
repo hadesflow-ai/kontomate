@@ -1421,6 +1421,7 @@ const pl: Messages = {
   "error.report_not_found": "Nie znaleziono raportu",
   "error.unknown_setting": "Nieznane ustawienie",
   "error.invalid_setting": "Ta wartość jest niedozwolona dla {param}",
+  "error.own_names": "Podaj imię i nazwisko tak, jak pokazuje je bank (do 5 wariantów)",
   "error.invalid_cooldown": "Czas między dwoma alertami musi wynosić od 1 do 720 godzin",
   "error.invalid_input": "Niektóre wprowadzone wartości są nieprawidłowe. Sprawdź je i spróbuj ponownie.",
   "error.quota_reached": "Osiągnięto na razie limit. Spróbuj później: limity resetują się co godzinę lub co dzień.",
@@ -1684,6 +1685,7 @@ const pl: Messages = {
   "error.invalid_account_kind": "Nieprawidłowy rodzaj konta",
   "error.account_exists": "Masz już to konto",
   "error.owed_missing": "Najpierw zaznacz, czy to saldo jest do spłaty, a potem oznacz konto jako kartę kredytową",
+  "error.to_euro_lev_only": "Tylko konto w lewach można przestawić na euro",
   "error.invalid_period": "Nieprawidłowy okres",
   // Transfers, statement coverage, bills, insights (26.11.2026)
   "bills.next30": "Do zapłaty w ciągu 30 dni",
