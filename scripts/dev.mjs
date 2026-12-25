@@ -17,7 +17,13 @@ const VITE_PORT = Number(arg("--port", 8080));
 const fresh = process.argv.includes("--fresh");
 const empty = process.argv.includes("--empty");
 const dataDir = path.join(root, fresh ? ".kontomate-dev-mock" : ".kontomate-dev");
-if (fresh) fs.rmSync(dataDir, { recursive: true, force: true });
+if (fresh) {
+  // The server refuses a folder that is in use (server/in-use.ts); it must not be deleted under the other one either.
+  let pid = 0;
+  try { pid = JSON.parse(fs.readFileSync(path.join(dataDir, "running.lock"), "utf8")).pid; process.kill(pid, 0); } catch { pid = 0; }
+  if (pid) { console.error(`npm run dev:mock is already running (pid ${pid}). Close it first.`); process.exit(1); }
+  fs.rmSync(dataDir, { recursive: true, force: true });
+}
 
 await new Promise((resolve, reject) => {
   const b = spawn(process.execPath, [path.join(root, "scripts/build-desktop.mjs")], { cwd: root, stdio: "inherit" });

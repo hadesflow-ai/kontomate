@@ -30,6 +30,7 @@ import { startJobs } from "./jobs";
 import { dailyBackup, listCopies, preUpgradeCopy, stamp } from "./backup";
 import { finishMove, hasData, isThere, pointerBroken, same, type DesktopHooks, type StartNote } from "./datadir";
 import { moveTree, privateDir, readJson, removeParts, removeTree, writeFileSafe } from "./files";
+import { holdFolder } from "./in-use";
 import { readText, rememberLanguage, StartError, toStartError } from "./recovery";
 import { applyPendingRestore, markUnreadable, requestRestore, VERSION_FILE } from "./restore";
 import { DiskFiles } from "./storage";
@@ -147,6 +148,9 @@ async function start(
   const backups = path.join(appDir, "backups");
   const versionFile = path.join(appDir, "version");
   if (!fs.existsSync(appDir)) fs.mkdirSync(appDir, { recursive: true, mode: 0o700 });
+  const hold = await holdFolder(appDir, { log });
+  if ("by" in hold) throw new StartError("in_use", { folder: appDir, who: hold.by });
+  undo.push(hold.release);
   for (const dir of [dataDir, backups]) if (fs.existsSync(dir)) privateDir(dir);
   removeParts(appDir);
   removeParts(backups);
@@ -231,6 +235,6 @@ async function start(
       await db.close(); // flushes everything to disk
       log("closed");
       after?.();
-    })()),
+    })().finally(hold.release)),
   };
 }

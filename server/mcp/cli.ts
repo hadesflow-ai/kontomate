@@ -21,7 +21,7 @@ const arg = (name: string) => {
 };
 // The folder given (or the default); if the user moved the data, it holds a pointer to the new place.
 const baseDir = path.resolve(arg("--data") || process.env.KONTOMATE_DIR || path.join(os.homedir(), ".kontomate"));
-const appDir = resolveAppDir(baseDir);
+const appDir = () => resolveAppDir(baseDir);
 const desktop = process.argv.includes("--desktop");
 const appFolder = arg("--app");
 
@@ -31,7 +31,7 @@ function launch() {
   const args = desktop
     ? [...(appFolder ? [appFolder] : []), `--data=${baseDir}`]
     : [path.join(here, "serve.mjs")];
-  if (!desktop) env.KONTOMATE_DIR = appDir;
+  if (!desktop) env.KONTOMATE_DIR = baseDir;
   spawn(process.execPath, args, { detached: true, stdio: "ignore", windowsHide: !desktop, env }).unref();
 }
 

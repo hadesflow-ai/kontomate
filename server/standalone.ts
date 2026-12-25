@@ -41,7 +41,7 @@ const app = await startApp({
 console.log(`\nOpen KontoMate: ${app.server.openUrl}\n(data: ${appDir})\n`);
 
 let quitting = false;
-for (const sig of ["SIGINT", "SIGTERM"] as const) {
+for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"] as const) { // SIGHUP: the console window was closed
   process.on(sig, async () => {
     if (quitting) return;
     quitting = true;

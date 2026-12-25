@@ -12,9 +12,11 @@ import path from "node:path";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
+import { inUse } from "../in-use";
 
 export interface BridgeOptions {
-  appDir: string;
+  /** The app folder; asked for at each call, since the user may move the data while the AI app stays open. */
+  appDir: string | (() => string);
   version: string;
   /** Starts KontoMate when it isn't running (the desktop app opens its window). */
   launch?: () => void;
@@ -35,11 +37,12 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export function createBridgeClient({ appDir, launch, startTimeout = 60_000 }: BridgeOptions) {
   let launched = false;
+  const folder = () => (typeof appDir === "string" ? appDir : appDir());
 
   const target = (): { url: string; token: string } | null => {
     try {
-      const { port } = JSON.parse(fs.readFileSync(path.join(appDir, "server.json"), "utf8")) as { port: number };
-      const token = fs.readFileSync(path.join(appDir, "token"), "utf8").trim();
+      const { port } = JSON.parse(fs.readFileSync(path.join(folder(), "server.json"), "utf8")) as { port: number };
+      const token = fs.readFileSync(path.join(folder(), "token"), "utf8").trim();
       return Number.isInteger(port) && token ? { url: `http://127.0.0.1:${port}/api/mcp`, token } : null;
     } catch {
       return null;
@@ -68,10 +71,13 @@ export function createBridgeClient({ appDir, launch, startTimeout = 60_000 }: Br
         // Connection refused: server.json is stale (the app crashed or is closing).
       }
     }
-    if (!launch || launched) throw new BridgeError("not_running");
-    launched = true;
-    try { fs.rmSync(path.join(appDir, "server.json"), { force: true }); } catch { /* fine */ }
-    launch();
+    // One that is starting right now only needs a moment; a second one would be turned away.
+    if (!inUse(folder())) {
+      if (!launch || launched) throw new BridgeError("not_running");
+      launched = true;
+      try { fs.rmSync(path.join(folder(), "server.json"), { force: true }); } catch { /* fine */ }
+      launch();
+    }
     const until = Date.now() + startTimeout;
     while (Date.now() < until) {
       await sleep(500);

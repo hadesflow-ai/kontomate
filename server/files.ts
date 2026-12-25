@@ -24,19 +24,20 @@ function pause(ms: number): void {
   }
 }
 
-/** Windows: a virus scanner or another reader can hold a file or folder for a moment, and the rename fails. */
-export function rename(from: string, to: string, patienceMs = 2_000): void {
+/** Windows: a virus scanner or another reader can hold a file or folder for a moment; then a step is tried again. */
+export function patient<T>(step: () => T, patienceMs = 2_000): T {
   const until = Date.now() + patienceMs;
   for (;;) {
     try {
-      fs.renameSync(from, to);
-      return;
+      return step();
     } catch (e) {
       if (!["EPERM", "EACCES", "EBUSY"].includes(codeOf(e)) || Date.now() >= until) throw e;
       pause(50);
     }
   }
 }
+
+export const rename = (from: string, to: string, patienceMs?: number) => patient(() => fs.renameSync(from, to), patienceMs);
 
 /** Waits until the disk has the file. Some network and USB file systems can't: that is no reason to fail. */
 export function flush(fd: number): void {
