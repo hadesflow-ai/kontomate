@@ -4885,13 +4885,13 @@ LANGUAGE sql STABLE AS $$
       ORDER BY t.booked_at DESC, t.id DESC
       LIMIT 3000
     ) x
-  ), o AS (
+  ), i AS (  -- the incoming ones by day: far fewer than the payments
     SELECT t.*, t.booked_at + d AS day
     FROM t, generate_series(-greatest(p_days, 10), greatest(p_days, 10)) AS d
-    WHERE t.amount < 0
+    WHERE t.amount > 0
   ), pairs AS (
     SELECT o.id AS out_id, i.id AS in_id, abs(i.booked_at - o.booked_at) AS days
-    FROM o JOIN t i ON i.booked_at = o.day AND i.amount > 0 AND i.account_id <> o.account_id
+    FROM i JOIN t o ON o.booked_at = i.day AND o.amount < 0 AND o.account_id <> i.account_id
     WHERE abs(i.booked_at - o.booked_at) <= greatest(o.window_days, i.window_days)
       AND CASE WHEN i.currency = o.currency THEN i.amount = -o.amount
                ELSE abs(i.eur + o.eur) <= greatest(0.02 * abs(i.eur), 0.5) END

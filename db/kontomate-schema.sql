@@ -714,6 +714,7 @@ UPDATE transactions SET category_source = NULL WHERE category_id IS NULL AND cat
 ALTER TABLE transactions ADD COLUMN IF NOT EXISTS edited TEXT[] NOT NULL DEFAULT '{}';
 ALTER TABLE transactions ADD COLUMN IF NOT EXISTS bank_values JSONB NULL;
 ALTER TABLE transactions ADD COLUMN IF NOT EXISTS direction_unknown BOOLEAN NOT NULL DEFAULT false;
+CREATE INDEX IF NOT EXISTS idx_transactions_direction_unknown ON transactions(user_id) WHERE direction_unknown;
 -- 0: the bank's list was never read to its end (the account may hold rows of 0.1.2: repeats, wrong signs);
 -- 1: it was, but the last list was cut short; 2: complete. Below 2 the next sync reads everything there is.
 ALTER TABLE accounts ADD COLUMN IF NOT EXISTS sync_version INT NOT NULL DEFAULT 0;
