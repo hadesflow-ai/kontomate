@@ -106,7 +106,7 @@ npm run build:demo   # online demo → dist-demo/   (npm run preview:demo: http:
 npm run package      # installers for this system → release/out
 npm run typecheck    # app, server, Electron
 npm run lint
-npm run test:sql     # db/*.sql in PGlite
+npm run test:sql     # db/*.sql in PGlite: scripts/test-sql.mjs + scripts/sql-tests/ (-- totals: only those files)
 npm run test:server  # server routes, AI, connections, data folder, MCP
 npm run test:i18n    # locales against en.ts
 npm run i18n:sql     # regenerate api.messages() / api.help_articles()

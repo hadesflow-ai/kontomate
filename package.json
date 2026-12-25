@@ -28,7 +28,7 @@
     "build:demo": "vite build --mode demo",
     "preview:demo": "vite preview --mode demo --port 4174",
     "lint": "eslint .",
-    "test:sql": "node scripts/test-sql.mjs",
+    "test:sql": "node scripts/test-sql-all.mjs",
     "test:server": "node scripts/test-server.mjs",
     "i18n:sql": "node scripts/gen-sql-messages.mjs",
     "test:i18n": "node scripts/check-i18n.mjs",

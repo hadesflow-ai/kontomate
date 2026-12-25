@@ -353,15 +353,24 @@ SELECT h.*,
   round(api.to_eur(h.value, h.value_currency) - api.to_eur(h.avg_cost * h.quantity, coalesce(h.cost_currency, h.value_currency)), 2) AS pnl_eur
 FROM h;
 
--- Transactions with category kind and EUR amount; transfers are excluded from income/expenses.
+-- Which total a transaction belongs to: the kind of its category ('income', 'expense', 'transfer'); without a
+-- category, its sign. So a refund, which sits in the category of the purchase, lowers spending and is not income.
+-- Every total in the app uses this rule: v_transactions.flow and flow_eur.
+CREATE OR REPLACE FUNCTION api.flow(p_kind text, p_amount numeric) RETURNS text
+LANGUAGE sql IMMUTABLE AS $$ SELECT coalesce(p_kind, CASE WHEN p_amount < 0 THEN 'expense' ELSE 'income' END) $$;
+
+-- Transactions with category kind and EUR amount. flow: the total a row belongs to (transfers belong to none);
+-- flow_eur: what it adds to that total, so spending is positive and a refund in an expense category negative.
 CREATE VIEW api.v_transactions WITH (security_invoker = true) AS
 SELECT t.*, cat.name AS category_name, cat.kind AS category_kind,
   acc.name AS account_name, c.provider, c.name AS platform,
-  round(api.to_eur(t.amount, t.currency), 2) AS amount_eur
+  e.amount_eur, api.flow(cat.kind, t.amount) AS flow,
+  CASE WHEN api.flow(cat.kind, t.amount) = 'expense' THEN -e.amount_eur ELSE e.amount_eur END AS flow_eur
 FROM transactions t
 JOIN accounts acc ON acc.id = t.account_id
 JOIN connections c ON c.id = acc.connection_id
-LEFT JOIN categories cat ON cat.id = t.category_id;
+LEFT JOIN categories cat ON cat.id = t.category_id
+CROSS JOIN LATERAL (SELECT round(api.to_eur(t.amount, t.currency), 2) AS amount_eur) e;
 
 -- ===========================================================================
 -- Net worth
@@ -396,13 +405,11 @@ $$;
 CREATE OR REPLACE FUNCTION api.cashflow(d_from date, d_to date) RETURNS jsonb
 LANGUAGE sql STABLE AS $$
   SELECT jsonb_build_object(
-    'income_eur', round(coalesce(sum(amount_eur) FILTER (WHERE amount > 0), 0), 2),
-    'expenses_eur', round(coalesce(-sum(amount_eur) FILTER (WHERE amount < 0), 0), 2)
+    'income_eur', round(coalesce(sum(flow_eur) FILTER (WHERE flow = 'income'), 0), 2),
+    'expenses_eur', round(coalesce(sum(flow_eur) FILTER (WHERE flow = 'expense'), 0), 2)
   )
   FROM api.v_transactions
-  WHERE booked_at >= d_from AND booked_at < d_to
-    AND coalesce(category_kind, '') <> 'transfer'
-    AND NOT is_pending
+  WHERE booked_at >= d_from AND booked_at < d_to AND NOT is_pending
 $$;
 
 -- ===========================================================================
