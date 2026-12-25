@@ -383,6 +383,8 @@ export interface Settings {
     mcp_writes?: boolean;
     /** Settings > Appearance: show every menu section, whatever the welcome guide saved. */
     nav_show_all?: boolean;
+    /** The user's first and last name as their banks write it, up to 5 spellings; the AI provider sees it when categorising. */
+    own_names?: string[];
   };
   /** The confirmed e-mail of an account made by sign-up: notifications go there (null for a hand-made account). */
 }

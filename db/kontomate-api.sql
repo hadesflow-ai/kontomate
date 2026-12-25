@@ -3680,7 +3680,7 @@ BEGIN
 
   -- The rest by likeness, the likeliest pair first: 5 a pending payment under its id (day and amount may change),
   -- 6 the bank reworded or moved a payment: its complete list no longer has the old version (its first day may be
-  -- listed in part), 7 a pending payment that booked, 8 and 9 the row of a statement merged into this account.
+  -- listed in part, and some banks give fewer days than asked for, but never less than two weeks), 7 a pending payment that booked, 8 and 9 the row of a statement merged into this account.
   FOR m IN
     SELECT i.ord, s.id FROM (SELECT * FROM unnest(inc) x WHERE got[x.ord] IS NULL) i
     JOIN (SELECT t.id, t.external_id, t.currency, t.is_pending, b.*, f.period_to FROM transactions t CROSS JOIN LATERAL api.bank_side(t) b
@@ -3691,7 +3691,7 @@ BEGIN
       api.row_text(i.descr, i.cp) AS i_txt, api.row_text(s.descr, s.cp) AS s_txt) w
     CROSS JOIN LATERAL (SELECT CASE
       WHEN s.is_pending AND s.external_id = ANY(i.ids || i.ext) THEN 5
-      WHEN s.synced AND s.day > full_from AND NOT s.is_pending AND NOT i.pending
+      WHEN s.synced AND s.day > full_from AND s.day >= least(lo, current_date - 14) AND NOT s.is_pending AND NOT i.pending
         AND ((s.day = i.day AND (w.alike OR w.i_txt = '' OR w.s_txt = '')) OR (w.i_txt = w.s_txt AND w.i_txt <> '' AND s.amount = i.amount AND abs(s.day - i.day) <= 5)) THEN 6
       WHEN s.is_pending AND w.alike AND i.day - s.day BETWEEN -1 AND 7 THEN 7
       WHEN NOT s.synced AND NOT i.pending AND s.day = i.day THEN 8

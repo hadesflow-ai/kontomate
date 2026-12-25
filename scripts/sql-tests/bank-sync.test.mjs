@@ -192,4 +192,15 @@ const session = async (name) => (await db.internal("connections.bank_sessions"))
   check("copies of a reworded payment go, another payment stays", await short("reworded"), ["12-03 -1.6 KIOSK", "12-03 -1.6 METRO SOFIA BG"]);
 }
 
+// A payment missing from a complete list and an equal one some days later: moved by the bank, unless the list just
+// doesn't reach back that far (some banks give 30 days whatever is asked for).
+{
+  await store("short", [tx("e-1", "2026-11-18", -1.6, "METRO"), tx("e-2", "2026-11-19", -1.6, "METRO"), tx("e-3", "2026-11-22", -9, "TEA")], { complete_from: "2026-11-01", sync_version: 2 });
+  await store("short", [tx("e-3", "2026-11-22", -9, "TEA"), tx("e-4", "2026-11-23", -1.6, "METRO")], { complete_from: "2026-11-17", sync_version: 2 });
+  check("payments before the list's first day stay", await short("short"), ["11-18 -1.6 METRO", "11-19 -1.6 METRO", "11-22 -9 TEA", "11-23 -1.6 METRO"]);
+  await store("moved", [tx("e-1", "2026-12-10", -700, "RENT")], FULL);
+  await store("moved", [tx("e-2", "2026-12-11", -700, "RENT")], { complete_from: "2026-12-05", sync_version: 2 });
+  check("a payment the bank moved by a day is one", await short("moved"), ["12-11 -700 RENT"]);
+}
+
 finish("bank-sync");
