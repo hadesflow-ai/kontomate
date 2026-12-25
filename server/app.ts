@@ -223,7 +223,7 @@ async function start(
   writeFileSafe(serverFile, JSON.stringify({ port: server.port, pid: process.pid }));
   undo.push(() => fs.rmSync(serverFile, { force: true }));
   const jobs = startJobs({ db, stateFile: path.join(appDir, "jobs.json"), onNotify, log, getAi: () => { const c = ai.get(); return c ? createAi(c) : null; },
-    syncConnections: () => connections.sync(null, null, false) });
+    syncConnections: (only) => connections.sync(only ?? null, null, false) });
 
   if (desktop) finishMove(desktop.baseDir, log); // started from a moved folder: the old copy can go
 

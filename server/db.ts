@@ -130,7 +130,8 @@ export async function openDb({ dataDir, loadDataDir, files, mustHaveData, schema
       try { await run(sql); } finally { await run("SET ROLE kontomate_app"); }
     })),
     followZone: () => setLocalZone(pg),
-    close: () => pg.close(),
+    // Not in the middle of a query of a job or a request that is still at work.
+    close: () => pg._runExclusiveTransaction(() => pg._runExclusiveQuery(() => pg.close())),
   };
 }
 

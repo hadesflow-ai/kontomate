@@ -153,7 +153,11 @@ export function startServer({ routes, staticDir, token, port = 0, devOrigin, log
         url: origin,
         openUrl: `${origin}/__open?t=${encodeURIComponent(token)}`,
         port: p,
-        close: () => new Promise((r) => server.close(() => r())),
+        // An answer that is still waiting (for a bank, a file dialog) doesn't keep the app from closing.
+        close: () => new Promise((r) => {
+          server.close(() => r());
+          setTimeout(() => server.closeAllConnections(), 1_000).unref();
+        }),
       });
     });
   });
