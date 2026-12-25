@@ -1627,7 +1627,57 @@ BEGIN
   IF acc_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM accounts WHERE id = acc_id) THEN PERFORM api.fail('account_not_found'); END IF;
 END $$;
 
--- Hand-entered holding (Tavex gold, Revolut stocks...) in the "Ръчни активи" account.
+-- The average of an amount per unit (a cost, a price) over two lots of one asset, weighted by quantity. In one
+-- currency it stays in it, otherwise both go to EUR. NULL when an amount or a rate is unknown.
+CREATE OR REPLACE FUNCTION api.weighted_avg(q1 numeric, a1 numeric, c1 text, q2 numeric, a2 numeric, c2 text, OUT amount numeric, OUT currency text)
+LANGUAGE sql STABLE AS $$
+  SELECT x.amount, CASE WHEN x.amount IS NOT NULL THEN x.cur END
+  FROM (SELECT upper(coalesce(c1, 'EUR')) AS k1, upper(coalesce(c2, 'EUR')) AS k2) k
+  CROSS JOIN LATERAL (SELECT CASE WHEN k1 = k2 THEN k1 ELSE 'EUR' END AS cur,
+    round((CASE WHEN k1 = k2 THEN a1 * q1 + a2 * q2 ELSE api.to_eur(a1 * q1, k1) + api.to_eur(a2 * q2, k2) END) / nullif(q1 + q2, 0), 8) AS amount) x
+$$;
+
+-- Writes one position of a platform's answer or a positions file. add_up: that answer already had a row of the same
+-- asset (two listings of one fund, two lots), so this one is added to it: quantities and values add up, cost and
+-- price become the weighted average. Otherwise it replaces what was stored.
+CREATE OR REPLACE FUNCTION api.store_holding(p_account bigint, p_asset bigint, qty numeric, cost numeric, cost_cur text,
+  price numeric, price_cur text, val numeric, val_cur text, add_up boolean) RETURNS void
+LANGUAGE plpgsql AS $$
+DECLARE h holdings; w record; v1 numeric; k1 text; v2 numeric; k2 text;
+BEGIN
+  IF add_up THEN
+    SELECT * INTO h FROM holdings WHERE account_id = p_account AND asset_id = p_asset;
+  END IF;
+  IF h.id IS NOT NULL THEN
+    IF h.provider_value IS NOT NULL OR val IS NOT NULL THEN
+      v1 := coalesce(h.provider_value, h.quantity * h.provider_price);
+      k1 := upper(coalesce(CASE WHEN h.provider_value IS NULL THEN h.provider_price_currency ELSE h.provider_value_currency END, 'EUR'));
+      v2 := coalesce(val, qty * price);
+      k2 := upper(coalesce(CASE WHEN val IS NULL THEN price_cur ELSE val_cur END, 'EUR'));
+      val := CASE WHEN k1 = k2 THEN v1 + v2 ELSE api.to_eur(v1, k1) + api.to_eur(v2, k2) END;
+      val_cur := CASE WHEN k1 = k2 THEN k1 ELSE 'EUR' END;
+    END IF;
+    SELECT * INTO w FROM api.weighted_avg(h.quantity, h.avg_cost, h.cost_currency, qty, cost, cost_cur);
+    cost := w.amount; cost_cur := w.currency;
+    SELECT * INTO w FROM api.weighted_avg(h.quantity, h.provider_price, h.provider_price_currency, qty, price, price_cur);
+    IF w.amount IS NOT NULL THEN
+      price := w.amount; price_cur := w.currency;
+    ELSIF price IS NULL THEN -- a price known for one row is the price of the other too
+      price := h.provider_price; price_cur := h.provider_price_currency;
+    END IF;
+    qty := h.quantity + qty;
+  END IF;
+  INSERT INTO holdings (account_id, asset_id, quantity, avg_cost, cost_currency, provider_price, provider_price_currency,
+    provider_value, provider_value_currency, updated_at)
+  VALUES (p_account, p_asset, qty, cost, cost_cur, price, price_cur, val, val_cur, now())
+  ON CONFLICT (account_id, asset_id) DO UPDATE SET
+    quantity = EXCLUDED.quantity, avg_cost = EXCLUDED.avg_cost, cost_currency = EXCLUDED.cost_currency,
+    provider_price = EXCLUDED.provider_price, provider_price_currency = EXCLUDED.provider_price_currency,
+    provider_value = EXCLUDED.provider_value, provider_value_currency = EXCLUDED.provider_value_currency, updated_at = now();
+END $$;
+
+-- Hand-entered holding (Tavex gold, Revolut stocks...) in the "Ръчни активи" account. Added to one already held, it
+-- raises the quantity and the average cost covers both lots; without a cost (or a rate for it) the earlier average stays.
 CREATE OR REPLACE FUNCTION api.f_portfolio__manual_upsert(p jsonb) RETURNS jsonb
 LANGUAGE plpgsql AS $$
 DECLARE
@@ -1654,7 +1704,9 @@ BEGIN
     VALUES (acc_id, aid, api.req_num(p, 'quantity'), nullif(p->>'avg_cost', '')::numeric,
       CASE WHEN nullif(p->>'avg_cost', '') IS NULL THEN NULL ELSE api.currency(p, 'cost_currency') END, api.opt_text(p, 'note'))
     ON CONFLICT (account_id, asset_id) DO UPDATE SET quantity = holdings.quantity + EXCLUDED.quantity,
-      avg_cost = coalesce(EXCLUDED.avg_cost, holdings.avg_cost), cost_currency = coalesce(EXCLUDED.cost_currency, holdings.cost_currency),
+      (avg_cost, cost_currency) = (
+        SELECT coalesce(w.amount, holdings.avg_cost), CASE WHEN w.amount IS NULL THEN holdings.cost_currency ELSE w.currency END
+        FROM api.weighted_avg(holdings.quantity, holdings.avg_cost, holdings.cost_currency, EXCLUDED.quantity, EXCLUDED.avg_cost, EXCLUDED.cost_currency) w),
       note = coalesce(EXCLUDED.note, holdings.note), updated_at = now()
     RETURNING * INTO r;
   END IF;
@@ -1696,6 +1748,7 @@ DECLARE
   n int := 0;
   bad text;
   ids jsonb;
+  seen bigint[] := '{}';
 BEGIN
   IF jsonb_typeof(p->'rows') <> 'array' OR jsonb_array_length(p->'rows') = 0 THEN PERFORM api.fail('no_rows'); END IF;
   -- quantity > 0, prices not negative, all within 1e12, or nothing is saved: row_invalid:<n>.
@@ -1713,11 +1766,10 @@ BEGIN
     aid := api.resolve_asset(jsonb_build_object('asset', jsonb_build_object(
       'symbol', r->>'symbol', 'name', r->>'name', 'asset_class', coalesce(nullif(r->>'asset_class', ''), 'stock'),
       'currency', coalesce(nullif(r->>'currency', ''), 'EUR'), 'price_source', 'provider')));
-    INSERT INTO holdings (account_id, asset_id, quantity, avg_cost, cost_currency, provider_price, provider_price_currency)
-    VALUES (acc_id, aid, (r->>'quantity')::numeric, nullif(r->>'avg_cost', '')::numeric,
+    PERFORM api.store_holding(acc_id, aid, (r->>'quantity')::numeric, nullif(r->>'avg_cost', '')::numeric,
       CASE WHEN nullif(r->>'avg_cost', '') IS NULL THEN NULL ELSE upper(coalesce(nullif(r->>'currency', ''), 'EUR')) END,
-      nullif(r->>'price', '')::numeric, upper(coalesce(nullif(r->>'currency', ''), 'EUR')))
-    ON CONFLICT (account_id, asset_id) DO UPDATE SET quantity = holdings.quantity + EXCLUDED.quantity, updated_at = now();
+      nullif(r->>'price', '')::numeric, upper(coalesce(nullif(r->>'currency', ''), 'EUR')), NULL, NULL, aid = ANY (seen));
+    seen := seen || aid;
     n := n + 1;
   END LOOP;
   UPDATE connections SET last_synced_at = now(), updated_at = now() WHERE id = (SELECT connection_id FROM accounts WHERE id = acc_id);
@@ -3381,16 +3433,10 @@ BEGIN
       keep_ids := ARRAY[]::bigint[];
       FOR h IN SELECT * FROM jsonb_array_elements(acc->'holdings') LOOP
         aid := api.resolve_asset(jsonb_build_object('asset', h->'asset'), true); -- the platform's own data
-        keep_ids := keep_ids || aid;
-        INSERT INTO holdings (account_id, asset_id, quantity, avg_cost, cost_currency, provider_price, provider_price_currency,
-          provider_value, provider_value_currency, updated_at)
-        VALUES (acc_id, aid, (h->>'quantity')::numeric, nullif(h->>'avg_cost', '')::numeric, upper(nullif(h->>'cost_currency', '')),
+        PERFORM api.store_holding(acc_id, aid, (h->>'quantity')::numeric, nullif(h->>'avg_cost', '')::numeric, upper(nullif(h->>'cost_currency', '')),
           nullif(h->>'provider_price', '')::numeric, upper(nullif(h->>'provider_price_currency', '')),
-          nullif(h->>'provider_value', '')::numeric, upper(nullif(h->>'provider_value_currency', '')), now())
-        ON CONFLICT (account_id, asset_id) DO UPDATE SET
-          quantity = EXCLUDED.quantity, avg_cost = EXCLUDED.avg_cost, cost_currency = EXCLUDED.cost_currency,
-          provider_price = EXCLUDED.provider_price, provider_price_currency = EXCLUDED.provider_price_currency,
-          provider_value = EXCLUDED.provider_value, provider_value_currency = EXCLUDED.provider_value_currency, updated_at = now();
+          nullif(h->>'provider_value', '')::numeric, upper(nullif(h->>'provider_value_currency', '')), aid = ANY (keep_ids));
+        keep_ids := keep_ids || aid;
         -- ETFs and stocks have no free price feed (Twelve Data is off): the platform's live price
         -- (Trading 212, IBKR) is their market price, so Markets, alerts and history see it too.
         -- Only a real market quote goes into a shared asset's price (security audit, 04.11.2026): Trading 212
