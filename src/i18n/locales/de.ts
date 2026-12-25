@@ -1727,6 +1727,7 @@ const de: Messages = {
   "error.ai_unreachable": "Der KI-Dienst ist nicht erreichbar. Prüfe die Internetverbindung oder die Serveradresse.",
   "error.ai_failed": "Der KI-Dienst hat einen Fehler gemeldet. Versuche es gleich noch einmal.",
   "error.ai_bad_answer": "Die Antwort der KI war nicht lesbar. Versuche es erneut oder wähle ein anderes Modell.",
+  "error.ai_answer_cut": "Die Antwort der KI wurde abgeschnitten, weil sie zu lang war. Versuche es mit einer kleineren Datei oder einem Modell, das längere Antworten schreiben kann.",
   "error.ai_invalid_url": "Gib die Serveradresse als http://… oder https://… ein.",
   "error.ai_insecure_url": "Einfaches http:// ist nur für ein Modell auf diesem Computer oder in deinem Heimnetz. Für jeden anderen Server nimm https://, damit Schlüssel und Daten verschlüsselt übertragen werden.",
   "error.ai_invalid_model": "Das sieht nicht nach einem Modellnamen aus.",

@@ -1727,6 +1727,7 @@ const ro: Messages = {
   "error.ai_unreachable": "Serviciul AI nu poate fi contactat. Verifică internetul sau adresa serverului.",
   "error.ai_failed": "Serviciul AI a returnat o eroare. Încearcă din nou imediat.",
   "error.ai_bad_answer": "Răspunsul AI nu a putut fi citit. Încearcă din nou sau alege alt model.",
+  "error.ai_answer_cut": "Răspunsul AI a fost tăiat pentru că era prea lung. Încearcă un fișier mai mic sau un model care poate scrie răspunsuri mai lungi.",
   "error.ai_invalid_url": "Introdu adresa ca http://… sau https://….",
   "error.ai_insecure_url": "http:// simplu e doar pentru un model pe acest calculator sau în rețeaua de acasă. Pentru orice alt server folosește https://, ca cheia și datele să circule criptate.",
   "error.ai_invalid_model": "Nu pare un nume de model.",

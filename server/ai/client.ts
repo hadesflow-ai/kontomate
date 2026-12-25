@@ -4,9 +4,10 @@
  * and JSON answers checked against a schema (with one repair attempt).
  *
  * Errors become the app's codes: ai_key_invalid, ai_no_credit, ai_rate_limited, ai_model_unknown, ai_unreachable,
- * ai_failed.
+ * ai_failed, ai_bad_answer (no JSON) and ai_answer_cut (the model stopped at its length limit).
  */
 import type { AiConfig } from "./config";
+import { shortNote } from "./redact";
 
 export type ContentPart =
   | { type: "text"; text: string }
@@ -31,21 +32,24 @@ export interface ChatOptions {
 }
 
 export class AiError extends Error {
-  constructor(public code: string, detail?: string) { super(detail ? `${code}: ${detail}` : code); }
+  /** `answer`: with ai_answer_cut, the part that came. */
+  constructor(public code: string, detail?: string, public answer?: string) { super(detail ? `${code}: ${shortNote(detail)}` : code); }
 }
 
 export interface Ai {
-  chat(o: ChatOptions): Promise<{ content: string; toolCalls: ToolCall[] }>;
+  /** `cut`: the model stopped at its length limit, so the answer has no end. */
+  chat(o: ChatOptions): Promise<{ content: string; toolCalls: ToolCall[]; cut?: boolean }>;
   /** A JSON answer: the schema is described in the prompt, the answer parsed, and fixed once if it doesn't parse. */
   json<T>(o: ChatOptions & { schema: unknown }): Promise<T>;
 }
 
 type FetchLike = typeof fetch;
+const TIMEOUT_MS = 120_000;
 
 export function createAi(cfg: AiConfig, f: FetchLike = fetch): Ai {
   const url = `${cfg.base_url}/chat/completions`;
 
-  async function chat({ messages, tools, temperature = 0, maxTokens, timeoutMs = 120_000 }: ChatOptions) {
+  async function chat({ messages, tools, temperature = 0, maxTokens, timeoutMs = TIMEOUT_MS }: ChatOptions) {
     const headers: Record<string, string> = { "Content-Type": "application/json" };
     if (cfg.key) headers.Authorization = `Bearer ${cfg.key}`;
     if (cfg.provider === "openrouter") {
@@ -66,11 +70,12 @@ export function createAi(cfg: AiConfig, f: FetchLike = fetch): Ai {
     const text = await res.text();
     let data: {
       error?: { message?: string; code?: unknown };
-      choices?: { message?: { content?: string | null; tool_calls?: ToolCall[] } }[];
+      choices?: { finish_reason?: string | null; message?: { content?: string | null; tool_calls?: ToolCall[] } }[];
     } = {};
     try { data = JSON.parse(text); } catch { /* an HTML error page */ }
     if (!res.ok || data.error) {
-      const detail = data.error?.message ?? text.slice(0, 200);
+      const said = String(data.error?.message ?? text);
+      const detail = cfg.key ? said.replaceAll(cfg.key, "[key]") : said;
       const status = res.ok ? Number(data.error?.code) || 500 : res.status;
       if (status === 401 || status === 403) throw new AiError("ai_key_invalid", detail);
       if (status === 402) throw new AiError("ai_no_credit", detail);
@@ -78,38 +83,56 @@ export function createAi(cfg: AiConfig, f: FetchLike = fetch): Ai {
       if (status === 404 || (status === 400 && /model/i.test(detail))) throw new AiError("ai_model_unknown", detail);
       throw new AiError("ai_failed", `${status} ${detail}`);
     }
-    const msg = data.choices?.[0]?.message;
-    if (!msg) throw new AiError("ai_failed", "no answer");
-    return { content: msg.content ?? "", toolCalls: msg.tool_calls ?? [] };
+    const choice = data.choices?.[0];
+    if (!choice?.message) throw new AiError("ai_failed", "no answer");
+    return { content: choice.message.content ?? "", toolCalls: choice.message.tool_calls ?? [], cut: choice.finish_reason === "length" };
   }
 
   async function json<T>(o: ChatOptions & { schema: unknown }): Promise<T> {
     const rule = `Answer with one JSON object only, no other text and no code fence, matching this JSON schema:\n${JSON.stringify(o.schema)}`;
     const messages: Message[] = o.messages.map((m, i) => (i === 0 && m.role === "system" ? { ...m, content: `${m.content}\n\n${rule}` } : m));
     if (messages[0]?.role !== "system") messages.unshift({ role: "system", content: rule });
-    const first = await chat({ ...o, messages });
-    const parsed = parseJson(first.content);
-    if (parsed !== undefined) return parsed as T;
-    const fix = await chat({
-      ...o,
-      messages: [...messages, { role: "assistant", content: first.content },
-        { role: "user", content: "That was not valid JSON for the schema. Send the same answer again as one valid JSON object, nothing else." }],
-    });
-    const fixed = parseJson(fix.content);
-    if (fixed === undefined) throw new AiError("ai_bad_answer");
-    return fixed as T;
+    const until = Date.now() + (o.timeoutMs ?? TIMEOUT_MS); // for both questions
+    const ask = async (more: Message[]) => {
+      const answer = await chat({ ...o, messages: [...messages, ...more], timeoutMs: Math.max(until - Date.now(), 1000) });
+      const parsed = asObject(parseJson(answer.content), o.schema);
+      // Asking a model to repeat an answer that was too long only gets a shorter one, with rows missing.
+      if (parsed === undefined && (answer.cut || looksCut(answer.content))) throw new AiError("ai_answer_cut", undefined, answer.content);
+      return { content: answer.content, parsed };
+    };
+    const first = await ask([]);
+    if (first.parsed !== undefined) return first.parsed as T;
+    const fixed = await ask([{ role: "assistant", content: first.content },
+      { role: "user", content: "That was not valid JSON for the schema. Send the same answer again as one valid JSON object, nothing else." }]);
+    if (fixed.parsed === undefined) throw new AiError("ai_bad_answer");
+    return fixed.parsed as T;
   }
 
   return { chat, json };
 }
 
-/** The JSON object in a model's answer: plain, in a ```json fence, or the outermost {…}. */
+/** JSON that begins but doesn't end: some servers don't say that they stopped at the limit. */
+const looksCut = (text: string) => /^\s*(?:```(?:json)?\s*)?[[{]/i.test(text) && !/[\]}]\s*(?:```\s*)?$/.test(text);
+
+/** The answer as the schema's object: a bare list, or a list under another name, goes where the schema has its one list. */
+function asObject(value: unknown, schema: unknown): unknown {
+  const { required = [], properties = {} } = schema as { required?: string[]; properties?: Record<string, { type?: unknown }> };
+  const list = required.length === 1 && properties[required[0]]?.type === "array" ? required[0] : null;
+  if (Array.isArray(value)) return list ? { [list]: value } : undefined;
+  if (!list || !value || Array.isArray((value as Record<string, unknown>)[list])) return value;
+  const lists = Object.values(value).filter(Array.isArray);
+  return lists.length === 1 ? { ...value, [list]: lists[0] } : undefined;
+}
+
+/** The JSON in a model's answer: plain, in a ```json fence, or the outermost {…} or […]. */
 export function parseJson(text: string): unknown {
   const tries = [text.trim()];
   const fence = text.match(/```(?:json)?\s*([\s\S]*?)```/i);
   if (fence) tries.push(fence[1].trim());
-  const a = text.indexOf("{"), b = text.lastIndexOf("}");
-  if (a >= 0 && b > a) tries.push(text.slice(a, b + 1));
+  for (const [open, close] of text.indexOf("[") >= 0 && text.indexOf("[") < text.indexOf("{") ? ["[]", "{}"] : ["{}", "[]"]) {
+    const a = text.indexOf(open), b = text.lastIndexOf(close);
+    if (a >= 0 && b > a) tries.push(text.slice(a, b + 1));
+  }
   for (const t of tries) {
     try {
       const v = JSON.parse(t);

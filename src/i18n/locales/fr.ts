@@ -1727,6 +1727,7 @@ const fr: Messages = {
   "error.ai_unreachable": "Impossible de joindre le service d’IA. Vérifiez la connexion ou l’adresse du serveur.",
   "error.ai_failed": "Le service d’IA a renvoyé une erreur. Réessayez dans un instant.",
   "error.ai_bad_answer": "La réponse de l’IA est illisible. Réessayez ou choisissez un autre modèle.",
+  "error.ai_answer_cut": "La réponse de l’IA a été coupée car elle était trop longue. Essayez un fichier plus petit ou un modèle capable d’écrire des réponses plus longues.",
   "error.ai_invalid_url": "Saisissez l’adresse sous la forme http://… ou https://….",
   "error.ai_insecure_url": "Le http:// simple est réservé à un modèle sur cet ordinateur ou sur votre réseau domestique. Pour tout autre serveur, utilisez https:// pour que votre clé et vos données voyagent chiffrées.",
   "error.ai_invalid_model": "Cela ne ressemble pas à un nom de modèle.",

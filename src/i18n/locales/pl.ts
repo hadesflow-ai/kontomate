@@ -1727,6 +1727,7 @@ const pl: Messages = {
   "error.ai_unreachable": "Brak połączenia z usługą AI. Sprawdź internet lub adres serwera.",
   "error.ai_failed": "Usługa AI zwróciła błąd. Spróbuj za chwilę.",
   "error.ai_bad_answer": "Nie udało się odczytać odpowiedzi AI. Spróbuj ponownie lub wybierz inny model.",
+  "error.ai_answer_cut": "Odpowiedź AI została ucięta, bo była za długa. Spróbuj z mniejszym plikiem albo z modelem, który potrafi pisać dłuższe odpowiedzi.",
   "error.ai_invalid_url": "Podaj adres jako http://… lub https://….",
   "error.ai_insecure_url": "Zwykły http:// jest tylko dla modelu na tym komputerze lub w sieci domowej. Dla każdego innego serwera użyj https://, aby klucz i dane były przesyłane w formie zaszyfrowanej.",
   "error.ai_invalid_model": "To nie wygląda na nazwę modelu.",

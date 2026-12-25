@@ -12,7 +12,7 @@ import type { Db } from "../db";
 import { USER_ID, apiErrorCode } from "../db";
 import type { Ai, ContentPart, Message, ToolSpec } from "./client";
 import { AiError } from "./client";
-import { redact } from "./redact";
+import { redact, shortNote } from "./redact";
 import { SCOPE_SYSTEM, assistantSystem } from "./prompts";
 
 const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
@@ -195,7 +195,7 @@ export async function ask(db: Db, ai: Ai, body: Record<string, unknown>, log: (m
           result = await db.finance(method, params);
         } catch (e) {
           const code = apiErrorCode(e);
-          if (!code) log(`assistant tool ${tool.spec.name}: ${(e as Error).message}`);
+          if (!code) log(`assistant tool ${tool.spec.name}: ${shortNote((e as Error).message)}`);
           result = { error: code ?? "failed" };
         }
       }

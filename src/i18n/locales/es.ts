@@ -1727,6 +1727,7 @@ const es: Messages = {
   "error.ai_unreachable": "No se puede conectar con el servicio de IA. Revisa la conexión o la dirección del servidor.",
   "error.ai_failed": "El servicio de IA devolvió un error. Inténtalo de nuevo en un momento.",
   "error.ai_bad_answer": "No se pudo leer la respuesta de la IA. Inténtalo otra vez o elige otro modelo.",
+  "error.ai_answer_cut": "La respuesta de la IA se cortó por ser demasiado larga. Prueba con un archivo más pequeño o con un modelo que pueda escribir respuestas más largas.",
   "error.ai_invalid_url": "Escribe la dirección como http://… o https://….",
   "error.ai_insecure_url": "http:// sin cifrar solo sirve para un modelo en este ordenador o en tu red doméstica. Para cualquier otro servidor usa https://, así tu clave y tus datos viajan cifrados.",
   "error.ai_invalid_model": "Eso no parece un nombre de modelo.",
