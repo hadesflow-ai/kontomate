@@ -59,6 +59,13 @@ export function listCopies(dir: string): Copy[] {
   return [...files, ...folders].sort((a, b) => b.created.getTime() - a.created.getTime());
 }
 
+/** Everything in the backups folder that holds the user's data: backups, copies from before an update or a restore. */
+export function allCopies(dir: string): string[] {
+  try {
+    return fs.readdirSync(dir).filter((n) => FILE.test(n) || /^(pre-upgrade|before-restore|unreadable)-/.test(n)).map((n) => path.join(dir, n));
+  } catch { return []; }
+}
+
 /** Writes a backup now; returns its path. label: "" or "-before-delete". */
 export async function backupNow(db: Db, dir: string, label: "" | "-before-delete" = ""): Promise<string> {
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });

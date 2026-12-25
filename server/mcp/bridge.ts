@@ -67,7 +67,12 @@ export function createBridgeClient({ appDir, launch, startTimeout = 60_000 }: Br
       try {
         return await post(t, body);
       } catch (e) {
-        if (e instanceof BridgeError) throw e;
+        if (e instanceof BridgeError) {
+          // Every start of the app has its own token: it may have started again since the file was read.
+          const now = target();
+          if (e.message !== "unauthorized" || !now || now.token === t.token) throw e;
+          return post(now, body);
+        }
         // Connection refused: server.json is stale (the app crashed or is closing).
       }
     }

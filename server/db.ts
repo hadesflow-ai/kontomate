@@ -110,6 +110,9 @@ export async function openDb({ dataDir, loadDataDir, files, mustHaveData, schema
     await pg.close().catch(() => {});
     throw new OpenError(isDamage(e) ? "open" : "schema", e);
   }
+  // The write-ahead log that is no longer needed is deleted instead of kept for reuse: it would carry old rows, also
+  // deleted ones, into every backup.
+  if (dataDir) await pg.exec("SET wal_recycle = off");
   await pg.exec("SET ROLE kontomate_app");
   await pg.query("SELECT set_config('app.user_id', $1, false)", [String(USER_ID)]);
   log(`database ready in ${Date.now() - t0} ms${dataDir ? ` (${dataDir})` : " (in memory)"}`);

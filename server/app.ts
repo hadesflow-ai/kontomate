@@ -16,10 +16,11 @@
  * A start that fails throws a StartError, closes what it had opened and changes nothing the user has.
  */
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
 import { openDb, type Db } from "./db";
-import { createRoutes } from "./routes";
+import { createRoutes, type Health } from "./routes";
 import { createLock } from "./lock";
 import { createAiSettings, type KeyCodec } from "./ai/config";
 import { createAi } from "./ai/client";
@@ -34,7 +35,7 @@ import { holdFolder } from "./in-use";
 import { readText, rememberLanguage, StartError, toStartError } from "./recovery";
 import { applyPendingRestore, markUnreadable, requestRestore, VERSION_FILE } from "./restore";
 import { DiskFiles } from "./storage";
-import { analyze } from "./upkeep";
+import { analyze, tidy } from "./upkeep";
 export type { DesktopHooks, StartNote };
 import type { UpdateHooks } from "./update";
 import baseSchema from "../db/base-schema.sql";
@@ -95,13 +96,10 @@ export function makeLogger(appDir: string) {
   };
 }
 
-/** The local API token: made once per install, readable only by this user. */
+/** The local API token, readable only by this user. New at every start: an old one, copied somewhere, opens nothing. */
 export function localToken(appDir: string): string {
-  const file = path.join(appDir, "token");
-  const known = readText(file);
-  if (known.length >= 32) return known;
   const t = crypto.randomBytes(32).toString("base64url");
-  writeFileSafe(file, t);
+  writeFileSafe(path.join(appDir, "token"), t);
   return t;
 }
 
@@ -205,18 +203,22 @@ async function start(
   await saveLanguage();
   // Imports come in a row, month after month: one look at the tables a moment after the last one is enough.
   let closed = false;
-  let statistics: ReturnType<typeof setTimeout> | undefined;
+  let upkeep: ReturnType<typeof setTimeout> | undefined;
   const onCall = async (method: string, params: Record<string, unknown>) => {
     if (method === "settings.set" && params.key === "language") await saveLanguage();
-    if (method !== "transactions.import") return;
-    clearTimeout(statistics);
-    statistics = setTimeout(() => { analyze(db, () => closed).catch((e) => log(`statistics: ${(e as Error).message}`)); }, 3_000);
+    // Deleted rows stay in the files until the housekeeping has been there, and would get into the next backup.
+    const step = method === "data.delete_all" ? () => tidy(db, { stopped: () => closed }) : method === "transactions.import" ? () => analyze(db, () => closed) : null;
+    if (!step) return;
+    clearTimeout(upkeep);
+    upkeep = setTimeout(() => { step().catch((e) => log(`housekeeping: ${(e as Error).message}`)); }, method === "data.delete_all" ? 0 : 3_000);
   };
 
+  const home = path.relative(fs.realpathSync.native(os.homedir()), fs.realpathSync.native(appDir));
+  const health: Health = { outside_profile: process.platform === "win32" && (home.startsWith("..") || path.isAbsolute(home)) };
   const ai = createAiSettings(path.join(appDir, "ai.json"), keyCodec);
   const connections = createConnections({ db, log, keys: createKeyStore(path.join(appDir, "connections.json"), keyCodec, REDIRECT_URL) });
   undo.push(() => connections.stop());
-  const routes = createRoutes({ db, log, version, onCall, files: { appDir, backupDir: backups, reveal, desktop, note }, lock: createLock(path.join(appDir, "lock.json")), ai, connections, mcp, update });
+  const routes = createRoutes({ db, log, version, onCall, files: { appDir, backupDir: backups, reveal, desktop, note, health }, lock: createLock(path.join(appDir, "lock.json")), ai, connections, mcp, update });
   const server = await startServer({ routes, staticDir, token: localToken(appDir), port, devOrigin, log });
   undo.push(() => server.close());
   const serverFile = path.join(appDir, "server.json");
@@ -227,7 +229,10 @@ async function start(
 
   if (desktop) finishMove(desktop.baseDir, log); // started from a moved folder: the old copy can go
 
-  const backup = () => dailyBackup(db, backups, log).catch((e) => log(`backup failed: ${(e as Error).message}`));
+  const backup = () => dailyBackup(db, backups, log).then(() => { delete health.backup_failed; }, (e) => {
+    health.backup_failed = (e as NodeJS.ErrnoException).code === "ENOSPC" ? "disk_full" : "failed";
+    log(`backup failed: ${(e as Error).message}`);
+  });
   const firstBackup = setTimeout(backup, 10_000);
   const backupTimer = setInterval(backup, 60 * 60_000);
 
@@ -236,7 +241,7 @@ async function start(
     db, server, appDir, log,
     close: (after) => (closing ??= (async () => {
       closed = true;
-      clearTimeout(statistics);
+      clearTimeout(upkeep);
       clearTimeout(firstBackup);
       clearInterval(backupTimer);
       await jobs.stop();

@@ -39,5 +39,9 @@ export async function tidy(db: Db, { stopped = () => false, compact = true }: { 
     await db.asOwner(`INSERT INTO app_settings (key, value) SELECT 'schema_compacted', value FROM app_settings WHERE key = 'schema_applied'
       ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = now()`);
   }
-  if (!stopped()) await db.asOwner("CHECKPOINT"); // a short write-ahead log: quicker after a crash, smaller backups
+  if (stopped()) return;
+  // A new file for the write-ahead log, so the checkpoint can delete the ones before: quicker after a crash, smaller
+  // backups, and nothing of what was deleted.
+  await db.asOwner("SELECT pg_switch_wal()");
+  await db.asOwner("CHECKPOINT");
 }
