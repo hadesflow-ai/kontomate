@@ -1,6 +1,5 @@
 /**
- * Categorises up to 60 new transactions with the user's AI (ported from n8n "Categorize Now", whose prompt the
- * hourly job used too). The saved rules run first (api.job_uncategorized applies them); the AI picks from the
+ * Categorises up to 60 new transactions with the user's AI. The saved rules run first (api.job_uncategorized applies them); the AI picks from the
  * user's own categories and may mark car and home costs. Answers { ok, updated, remaining }: the Import page
  * calls again while rows remain, and the hourly job does the rest.
  */

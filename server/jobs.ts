@@ -1,5 +1,5 @@
 /**
- * Background jobs, run inside the app (they replace the old scheduled n8n workflows).
+ * Background jobs, run inside the app.
  *
  * They run only while KontoMate (or its tray icon) is running. A job that was due while the computer was off runs
  * once at the next start: the last run of each job is kept in <dataDir>/../jobs.json.

@@ -179,7 +179,7 @@ CREATE INDEX IF NOT EXISTS idx_transactions_uncategorized ON transactions(id) WH
 -- ---------------------------------------------------------------------------
 
 -- price_source decides who refreshes prices_latest:
---   coingecko / twelvedata / metals  → KontoMate - Price Updater (n8n), price_symbol = id at that source
+--   coingecko / twelvedata / metals  → the price job (server/jobs.ts), price_symbol = id at that source
 --   binance / provider               → set by the platform sync
 --   manual                           → typed by the user
 -- unit: 'unit' (shares, coins) or 'g' (metals, priced per gram).
@@ -273,7 +273,7 @@ CREATE TABLE IF NOT EXISTS investment_income (
 );
 CREATE INDEX IF NOT EXISTS idx_investment_income_paid_at ON investment_income(paid_at);
 
--- One row per day, written by KontoMate - Daily Jobs (n8n). Drives the net-worth chart.
+-- One row per day, written by the daily job (server/jobs.ts). Drives the net-worth chart.
 CREATE TABLE IF NOT EXISTS net_worth_snapshots (
   user_id BIGINT NOT NULL DEFAULT api.uid() REFERENCES users(id) ON DELETE CASCADE,
   as_of DATE NOT NULL,
@@ -557,7 +557,7 @@ CREATE TABLE IF NOT EXISTS watchlist (
   PRIMARY KEY (user_id, asset_id)
 );
 
--- Evaluated hourly by KontoMate - Hourly Jobs (n8n).
+-- Evaluated by the hourly job (server/jobs.ts).
 --   price_above / price_below  asset_id + threshold (asset currency)
 --   price_change_pct           asset_id + threshold (|24h change| in %)
 --   budget_exceeded            category_id (NULL = whole monthly budget) + threshold (% of budget, e.g. 100)
@@ -628,8 +628,7 @@ CREATE TABLE IF NOT EXISTS monthly_reports (
 -- Assistant
 -- ---------------------------------------------------------------------------
 
--- What the UI shows. The agent's own memory is n8n's Postgres Chat Memory table
--- (n8n_chat_histories, created by n8n; session key 'u<user id>'). attachments holds metadata only, never file data.
+-- What the UI shows. attachments holds metadata only, never file data.
 CREATE TABLE IF NOT EXISTS chat_messages (
   id BIGSERIAL PRIMARY KEY,
   user_id BIGINT NOT NULL DEFAULT api.uid() REFERENCES users(id) ON DELETE CASCADE,
@@ -769,7 +768,7 @@ BEGIN
 END $$;
 
 -- Row-level security: a user sees and writes only rows with their user_id. FORCE applies it to the table
--- owner too; it never applies to a superuser, so n8n connects as the role kontomate_app (kontomate-api.sql).
+-- owner too; it never applies to a superuser, so the app runs as the role kontomate_app (kontomate-api.sql).
 DO $$
 DECLARE t text;
 BEGIN

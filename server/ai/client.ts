@@ -1,7 +1,7 @@
 /**
  * A small client for OpenAI-compatible chat completions: OpenRouter by default, or any server that speaks the same
  * API (LM Studio, Ollama's /v1, a company gateway). Only what KontoMate needs: messages with images, tool calls,
- * and JSON answers checked against a schema (with one repair attempt, as the n8n output parsers' auto-fix did).
+ * and JSON answers checked against a schema (with one repair attempt).
  *
  * Errors become the app's codes: ai_key_invalid, ai_no_credit, ai_rate_limited, ai_model_unknown, ai_unreachable,
  * ai_failed.

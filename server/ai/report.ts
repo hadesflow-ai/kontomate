@@ -1,5 +1,5 @@
 /**
- * The monthly report (ported from n8n "Monthly Report"): last month's figures from api.job_monthly_stats, written
+ * The monthly report: last month's figures from api.job_monthly_stats, written
  * up by the user's AI in the user's language. Without an AI key, or if the AI fails, the report is written from
  * the same figures by api.demo_report (the same sections, no prose), so a month never goes without one.
  */

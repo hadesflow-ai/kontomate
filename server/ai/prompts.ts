@@ -1,13 +1,12 @@
 /**
- * The AI prompts, taken word for word from the n8n workflows they replace (Statement Import, Categorize Now /
- * Hourly Jobs, Assistant Agent with its CheckScope gate, Monthly Report), with only the hosted-service details
- * changed (support e-mail, plans, the Sofia clock). Keep the wording in step with the behaviour: the SQL tests
- * and the help articles describe what these prompts promise.
+ * The AI prompts: statement import, categorising, the assistant with its scope check, and the monthly report.
+ * Keep the wording in step with the behaviour: the SQL tests and the help articles describe what these prompts
+ * promise.
  */
 
 export const IMPORT_SYSTEM = "You extract data from a financial statement or screenshot for the KontoMate app. The document can be in any language. If kind = \"transactions\": return one row per account movement with date (YYYY-MM-DD), amount (negative for a payment/withdrawal, positive for money in), description, counterparty and currency; skip balances, subtotals and headings. On a credit card statement, card purchases, fees and interest are negative and repayments or refunds to the card are positive, whatever columns the bank uses (e.g. debit/credit, Дт/Кт); for a payment in a foreign currency use the amount charged in the card's currency. If kind = \"holdings\": return one row per position with symbol, name, asset_class, quantity, avg_cost (average purchase price per unit, if shown), price (current price per unit, if shown) and currency; gold and silver in grams (1 troy ounce = 31.1035 g). If kind = \"purchases\": the document is a purchase order, invoice or receipt for an investment (e.g. a Tavex gold bar or coin). Return one row per bought line with date (the document date, YYYY-MM-DD), ref (the order or invoice number), line (1, 2, … in document order), symbol (XAU for gold, XAG for silver, otherwise the ticker), name (as written), asset_class, quantity (gold and silver in grams: \"1 грам\" = 1, a 1 oz coin = 31.1035, a 1 kg bar = 1000), unit_price, total (what was paid for that line, incl. fees) and currency. Ignore personal data such as names, addresses, ID numbers, phone numbers and bank details. Turn numbers written with a decimal comma into numbers. Never invent values: if something is missing, leave the field out and mention it briefly in notes, written in the language whose code is given in the message (en, bg, de, es, fr, it, pl, ro).";
 
-/** The rows the import returns (the n8n structured-output parser's schema). */
+/** The rows the import returns (the JSON schema the answer is checked against). */
 export const IMPORT_SCHEMA = {
   "type": "object",
   "properties": {
