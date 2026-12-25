@@ -10,6 +10,7 @@ import type { Env } from "./types";
  *   4. GET  /accounts/{uid}/balances | /transactions  (until the consent expires)
  */
 import { ApiError } from "./errors";
+import { call, refusal } from "./call";
 import { signJwtRs256 } from "./crypto";
 import { newStats, toTransactions, type DirectionStats, type EbTransaction } from "./bank-payments";
 import { hideIbans, shortIban } from "./iban";
@@ -42,7 +43,7 @@ export interface PsuContext {
 }
 
 /** An Enable Banking error: the HTTP status and the text error code (`error` in their ErrorResponse). */
-type EbError = ApiError & { upstreamStatus?: number; upstreamCode?: string };
+type EbError = ApiError & { upstreamStatus?: number; upstreamCode?: string; unknownAccount?: boolean };
 
 const upstreamCode = (error: unknown) => (error as EbError | null)?.upstreamCode ?? "";
 
@@ -75,22 +76,17 @@ async function eb<T>(env: Env, path: string, init: RequestInit = {}, psu?: PsuCo
     headers.set("Psu-Ip-Address", psu.ip);
     headers.set("Psu-User-Agent", psu.userAgent.slice(0, 200));
   }
-  const res = await fetch(`${BASE}${path}`, { ...init, headers });
-  const text = await res.text();
-  let data: unknown = null;
-  try {
-    data = text ? JSON.parse(text) : null;
-  } catch {
-    // keep raw text for the error
-  }
+  const res = await call("Enable Banking", `${BASE}${path}`, { ...init, headers }, { timeoutMs: 60_000 }); // some banks are slow
+  const data = res.json<unknown>();
   if (!res.ok) {
     const d = data as { message?: string; error?: string; detail?: unknown } | null;
-    const msg = d?.message || d?.error || text.slice(0, 200) || `HTTP ${res.status}`;
-    const err = new ApiError(`Enable Banking: ${msg}`, 502) as EbError;
+    const err = refusal("Enable Banking", d?.message || d?.error || res.text, res) as EbError;
     err.upstreamStatus = res.status;
     if (typeof d?.error === "string" && /^[A-Z_]{3,60}$/.test(d.error)) err.upstreamCode = d.error;
+    err.unknownAccount = /RESOURCE_UNKNOWN|ACCOUNT_NOT_ACCESSIBLE|unknown relative to the TPP/i.test(res.text);
     throw err;
   }
+  if (data === null && !init.method) throw new ApiError("service_bad_answer:Enable Banking", 502, true);
   return data as T;
 }
 
@@ -101,10 +97,8 @@ async function eb<T>(env: Env, path: string, init: RequestInit = {}, psu?: PsuCo
  */
 export function isUnknownAccount(error: unknown): boolean {
   if (isDeadSession(error)) return false; // SESSION_DOES_NOT_EXIST is a 404 too, but the whole consent is gone
-  const status = (error as EbError).upstreamStatus;
-  const message = error instanceof Error ? error.message : String(error);
-  return status === 404 || ["ASPSP_ACCOUNT_NOT_ACCESSIBLE", "ACCOUNT_DOES_NOT_EXIST"].includes(upstreamCode(error))
-    || /RESOURCE_UNKNOWN|ACCOUNT_NOT_ACCESSIBLE|unknown relative to the TPP/i.test(message);
+  const { upstreamStatus, unknownAccount } = (error ?? {}) as EbError;
+  return upstreamStatus === 404 || !!unknownAccount || upstreamCode(error) === "ACCOUNT_DOES_NOT_EXIST";
 }
 
 export interface Aspsp {

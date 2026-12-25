@@ -4,9 +4,10 @@
  * and JSON answers checked against a schema (with one repair attempt).
  *
  * Errors become the app's codes: ai_key_invalid, ai_no_credit, ai_rate_limited, ai_model_unknown, ai_unreachable,
- * ai_failed, ai_bad_answer (no JSON) and ai_answer_cut (the model stopped at its length limit).
+ * ai_timeout, ai_failed, ai_bad_answer (no JSON) and ai_answer_cut (the model stopped at its length limit).
  */
 import type { AiConfig } from "./config";
+import { request, RequestError, type Answer } from "../request";
 import { shortNote } from "./redact";
 
 export type ContentPart =
@@ -61,20 +62,19 @@ export function createAi(cfg: AiConfig, f: FetchLike = fetch): Ai {
     if (maxTokens) body.max_tokens = maxTokens;
     if (tools?.length) body.tools = tools.map((t) => ({ type: "function", function: t }));
 
-    let res: Response;
+    let res: Answer;
     try {
-      res = await f(url, { method: "POST", headers, body: JSON.stringify(body), signal: AbortSignal.timeout(timeoutMs) });
+      res = await request(url, { method: "POST", headers, body: JSON.stringify(body) }, { timeoutMs, fetch: f });
     } catch (e) {
-      throw new AiError("ai_unreachable", (e as Error).message);
+      const reason = e instanceof RequestError ? e.reason : "unreachable";
+      throw new AiError(({ unreachable: "ai_unreachable", timeout: "ai_timeout", bad_answer: "ai_failed" } as const)[reason], (e as Error).message);
     }
-    const text = await res.text();
-    let data: {
+    const data = res.json<{
       error?: { message?: string; code?: unknown };
       choices?: { finish_reason?: string | null; message?: { content?: string | null; tool_calls?: ToolCall[] } }[];
-    } = {};
-    try { data = JSON.parse(text); } catch { /* an HTML error page */ }
+    }>() ?? {}; // an HTML error page
     if (!res.ok || data.error) {
-      const said = String(data.error?.message ?? text);
+      const said = String(data.error?.message ?? res.text);
       const detail = cfg.key ? said.replaceAll(cfg.key, "[key]") : said;
       const status = res.ok ? Number(data.error?.code) || 500 : res.status;
       if (status === 401 || status === 403) throw new AiError("ai_key_invalid", detail);
