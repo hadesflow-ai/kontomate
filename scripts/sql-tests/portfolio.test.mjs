@@ -1,6 +1,7 @@
 // Positions: buying more of an asset, several rows of one asset in a file or a platform's answer, and amounts
 // without a price or an exchange rate.
 import { check, finish, openTestDb } from "./lib.mjs";
+import { restart } from "./restart.mjs";
 
 const db = await openTestDb();
 await db.finance("settings.get"); // the first call creates the accounts for assets typed by hand
@@ -61,5 +62,39 @@ check("one listing sold: the other stays", brief(await position("VWCE", "trading
 await store("ibkr", [listing("VUAA", "USD", 100, 11000, 8800, { asset: { symbol: "VUAA", name: "VUAA", asset_class: "etf", currency: "USD", price_source: "provider" } }),
   listing("VUAA", "EUR", 20, 2000, 1000, { asset: { symbol: "VUAA", name: "VUAA", asset_class: "etf", currency: "EUR", price_source: "provider" } })]);
 check("one ticker in two currencies: 11,000 USD and 2,000 EUR", brief(await position("VUAA", "ibkr")), { quantity: 120, avg_cost: 75, currency: "EUR", cost: 9000, value: 12000, gain: 3000 });
+
+// A second positions file of one platform (Revolut has one for stocks and one for crypto).
+const file = (c) => [{ sha256: c.repeat(64), name: `${c}.csv`, rows: 1 }];
+const stocks = [{ symbol: "AAPL", name: "Apple", quantity: 10, price: 400, currency: "EUR" }];
+const coins = [{ symbol: "XYZ", asset_class: "crypto", quantity: 3, price: 100, currency: "EUR" }];
+const total = async (platform) => (await holdings()).by_platform[platform] ?? 0;
+const accountsNow = async () => (await db.one("SELECT count(*)::int AS n FROM accounts")).n;
+const assetsNow = async () => (await db.one("SELECT count(*)::int AS n FROM assets")).n;
+const fileHoldings = async (name) => (await db.all("SELECT a.symbol FROM imported_files f, unnest(api.file_holdings(f)) x(id) JOIN holdings h ON h.id = x.id JOIN assets a ON a.id = h.asset_id WHERE f.file_name = $1 ORDER BY 1", [name])).map((r) => r.symbol);
+
+let before = [await accountsNow(), await assetsNow()];
+const first = await db.finance("portfolio.import_check", { platform: "Revolut", rows: stocks });
+check("a platform's first file: nothing goes", { ...first }, { held: 0, positions: 1, missing: [], missing_eur: 0 });
+check("checking saves nothing", [await accountsNow(), await assetsNow()], before);
+await db.finance("portfolio.import_holdings", { platform: "Revolut", rows: stocks, files: file("a") });
+
+const second = await db.finance("portfolio.import_check", { platform: "revolut", rows: coins });
+check("the second file: the stocks would go", [second.held, second.positions, second.missing.map((m) => [m.symbol, m.name, m.quantity, m.value_eur]), second.missing_eur],
+  [1, 1, [["AAPL", "Apple", 10, 4000]], 4000]);
+check("checking changed nothing", await total("Revolut"), 4000);
+const kept = await db.finance("portfolio.import_holdings", { platform: "Revolut", rows: coins, files: file("b"), keep_missing: true });
+check("kept: both files count", [await total("Revolut"), kept.imported, kept.removed], [4300, 1, []]);
+check("each file knows its own positions", [await fileHoldings("a.csv"), await fileHoldings("b.csv")], [["AAPL"], ["XYZ"]]);
+
+await db.finance("portfolio.import_holdings", { platform: "Revolut", rows: [{ ...stocks[0], quantity: 5 }], files: file("c"), keep_missing: true });
+check("the same stock in a newer file replaces its old figures", [await total("Revolut"), await fileHoldings("a.csv"), await fileHoldings("c.csv")], [2300, [], ["AAPL"]]);
+const replaced = await db.finance("portfolio.import_holdings", { platform: "Revolut", rows: coins, files: file("d") });
+check("without keep_missing the file replaces the platform, and says what went", [await total("Revolut"), replaced.removed.map((m) => m.symbol)], [300, ["AAPL"]]);
+check("a bad row is refused by the check too", await db.failsWith("portfolio.import_check", { platform: "Revolut", rows: [{ symbol: "AAPL", quantity: 0 }] }), "row_invalid:1");
+
+// Positions saved by 0.1.2 have no link to their file; the next start finds it.
+await db.one("UPDATE holdings SET import_id = NULL WHERE account_id = (SELECT account_id FROM imported_files WHERE file_name = 'd.csv') RETURNING id");
+await restart(db);
+check("positions from 0.1.2 are linked to their file", await fileHoldings("d.csv"), ["XYZ"]);
 
 finish("portfolio");

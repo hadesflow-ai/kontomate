@@ -709,6 +709,10 @@ ALTER TABLE transactions ADD COLUMN IF NOT EXISTS import_id BIGINT NULL REFERENC
 CREATE INDEX IF NOT EXISTS idx_transactions_import ON transactions(import_id) WHERE import_id IS NOT NULL;
 ALTER TABLE purchases ADD COLUMN IF NOT EXISTS import_id BIGINT NULL REFERENCES imported_files(id) ON DELETE SET NULL;
 CREATE INDEX IF NOT EXISTS idx_purchases_import ON purchases(import_id) WHERE import_id IS NOT NULL;
+-- Positions too, since a platform's files can add up (portfolio.import_holdings, keep_missing).
+ALTER TABLE holdings ADD COLUMN IF NOT EXISTS import_id BIGINT NULL REFERENCES imported_files(id) ON DELETE SET NULL;
+UPDATE holdings h SET import_id = f.id FROM imported_files f
+WHERE h.import_id IS NULL AND f.kind = 'holdings' AND f.user_id = h.user_id AND f.account_id = h.account_id AND h.updated_at = f.imported_at;
 -- Rows from before the link: a save is one database transaction, so its rows and its file share now().
 UPDATE transactions t SET import_id = f.id FROM imported_files f
 WHERE t.import_id IS NULL AND f.kind = 'transactions' AND f.user_id = t.user_id AND t.created_at = f.imported_at

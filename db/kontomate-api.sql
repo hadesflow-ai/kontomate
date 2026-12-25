@@ -1736,8 +1736,18 @@ BEGIN
   RETURN jsonb_build_object('ok', true);
 END $$;
 
--- Confirmed holdings from an import (Revolut stocks/crypto statement): replaces that platform's holdings.
--- { platform, rows: [{symbol, name, asset_class, quantity, avg_cost?, price?, currency}] }
+-- The positions a positions file still holds (for imports.undo): the ones written by it, or by a file saved with it.
+CREATE OR REPLACE FUNCTION api.file_holdings(f imported_files) RETURNS bigint[]
+LANGUAGE sql STABLE AS $$
+  SELECT coalesce(array_agg(h.id), '{}') FROM holdings h JOIN imported_files g ON g.id = h.import_id
+  WHERE g.kind = 'holdings' AND g.imported_at = f.imported_at AND g.account_id IS NOT DISTINCT FROM f.account_id
+$$;
+
+-- Confirmed holdings from an import (Revolut stocks/crypto statement). A positions file is the platform's whole state:
+-- what the platform had and the file doesn't list is removed, unless keep_missing (a platform with one file for stocks
+-- and one for crypto). portfolio.import_check tells beforehand what would go.
+-- { platform, rows: [{symbol, name, asset_class, quantity, avg_cost?, price?, currency}], files?, keep_missing? }
+--   → { ok, imported, account_id, removed: [{ id, asset_id, symbol, name, asset_class, quantity, value_eur }] }
 CREATE OR REPLACE FUNCTION api.f_portfolio__import_holdings(p jsonb) RETURNS jsonb
 LANGUAGE plpgsql AS $$
 DECLARE
@@ -1749,6 +1759,7 @@ DECLARE
   bad text;
   ids jsonb;
   seen bigint[] := '{}';
+  removed jsonb := '[]';
 BEGIN
   IF jsonb_typeof(p->'rows') <> 'array' OR jsonb_array_length(p->'rows') = 0 THEN PERFORM api.fail('no_rows'); END IF;
   -- quantity > 0, prices not negative, all within 1e12, or nothing is saved: row_invalid:<n>.
@@ -1761,7 +1772,6 @@ BEGIN
   ids := api.record_import_files(p, 'holdings', platform);
   acc_id := api.import_account(platform, 'portfolio', api.tpl('portfolio.account', jsonb_build_object('platform', platform)), 'broker', 'EUR');
   UPDATE imported_files SET account_id = acc_id WHERE id IN (SELECT v::bigint FROM jsonb_each_text(ids) AS x(k, v));
-  DELETE FROM holdings WHERE account_id = acc_id;
   FOR r IN SELECT * FROM jsonb_array_elements(p->'rows') LOOP
     aid := api.resolve_asset(jsonb_build_object('asset', jsonb_build_object(
       'symbol', r->>'symbol', 'name', r->>'name', 'asset_class', coalesce(nullif(r->>'asset_class', ''), 'stock'),
@@ -1772,8 +1782,34 @@ BEGIN
     seen := seen || aid;
     n := n + 1;
   END LOOP;
+  UPDATE holdings SET import_id = api.first_file_id(ids) WHERE account_id = acc_id AND asset_id = ANY (seen);
+  IF NOT coalesce((p->>'keep_missing')::boolean, false) THEN
+    SELECT coalesce(jsonb_agg(jsonb_build_object('id', id, 'asset_id', asset_id, 'symbol', symbol, 'name', asset_name, 'asset_class', asset_class,
+      'quantity', quantity, 'value_eur', value_eur) ORDER BY value_eur DESC NULLS LAST, symbol), '[]') INTO removed
+    FROM api.v_positions WHERE account_id = acc_id AND NOT (asset_id = ANY (seen));
+    DELETE FROM holdings WHERE account_id = acc_id AND NOT (asset_id = ANY (seen));
+  END IF;
   UPDATE connections SET last_synced_at = now(), updated_at = now() WHERE id = (SELECT connection_id FROM accounts WHERE id = acc_id);
-  RETURN jsonb_build_object('ok', true, 'imported', n, 'account_id', acc_id);
+  RETURN jsonb_build_object('ok', true, 'imported', n, 'account_id', acc_id, 'removed', removed);
+END $$;
+
+-- What portfolio.import_holdings would do with the same { platform, rows }, without saving anything:
+--   → { held: positions the platform has now, positions: different assets in the file,
+--       missing: [as removed above]: the positions the file doesn't list, missing_eur: their value }
+CREATE OR REPLACE FUNCTION api.f_portfolio__import_check(p jsonb) RETURNS jsonb
+LANGUAGE plpgsql AS $$
+DECLARE
+  held int := (SELECT count(*) FROM holdings WHERE account_id = api.import_portfolio_account(p->>'platform'));
+  positions int; res jsonb;
+BEGIN
+  BEGIN
+    res := api.f_portfolio__import_holdings(p - ARRAY['files', 'keep_missing']);
+    positions := (SELECT count(*) FROM holdings WHERE account_id = (res->>'account_id')::bigint);
+    RAISE EXCEPTION 'only a check' USING ERRCODE = 'KM001'; -- takes the import back; the variables keep its answer
+  EXCEPTION WHEN SQLSTATE 'KM001' THEN NULL;
+  END;
+  RETURN jsonb_build_object('held', held, 'positions', positions, 'missing', res->'removed',
+    'missing_eur', (SELECT round(coalesce(sum((m->>'value_eur')::numeric), 0), 2) FROM jsonb_array_elements(res->'removed') m));
 END $$;
 
 CREATE OR REPLACE FUNCTION api.f_portfolio__income(p jsonb) RETURNS jsonb
