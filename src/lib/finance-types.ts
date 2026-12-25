@@ -403,3 +403,17 @@ export interface Purchase {
   source: "document" | "manual" | "tick";
   unit_price: number;
 }
+
+/** transactions.import_check: the rows (from 0) the account already has, and those it probably has on another day. */
+export interface ImportCheck {
+  existing: number[];
+  likely: number[];
+}
+
+/** transactions.import. skipped: rows the account had already; balance_kept: a newer balance was known. */
+export interface ImportResult {
+  inserted: number;
+  skipped: number;
+  account_id: number;
+  balance_kept: boolean;
+}

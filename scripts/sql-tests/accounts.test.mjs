@@ -1,5 +1,5 @@
 // Accounts added by hand, cards, one real account held twice, and merging.
-import { account, balance, file, row, setNow } from "./bank.mjs";
+import { account, balance, file, row, setNow, undoFile } from "./bank.mjs";
 import { check, finish, openTestDb } from "./lib.mjs";
 
 setNow("2026-12-20");
@@ -30,8 +30,8 @@ const texts = async (id) => (await list(id)).items.map((r) => `${r.booked_at.sli
   const card = (await db.finance("accounts.add", { name: "Visa", kind: "credit_card", currency: "EUR", balance: 320.5 })).id;
   check("a card's balance is what is owed", [await balance(db, card), (await account(db, card)).platform], [-320.5, "Visa"]);
   const empty = (await db.finance("accounts.add", { name: "Joint", kind: "bank", currency: "BGN" })).id;
-  const one = await db.finance("transactions.import", { account_id: empty, files: file("joint.pdf"), rows: [row("2026-12-06", 100, "GIFT")] });
-  const undone = await db.finance("imports.undo", { id: (await db.finance("imports.files", { q: "joint" })).items[0].id });
+  const one = await db.finance("transactions.import", { account_id: empty, files: file("Joint.pdf"), rows: [row("2026-12-06", 100, "GIFT")] });
+  const undone = await undoFile(db, "Joint.pdf");
   check("undoing its only file leaves it", [one.inserted, undone.account_removed, (await account(db, empty)).balance], [1, false, null]);
   check("a kind it can't be", await db.failsWith("accounts.add", { name: "X", kind: "broker", currency: "EUR" }), "invalid_account_kind");
   check("no name", await db.failsWith("accounts.add", { kind: "bank", currency: "EUR" }), "missing_field:name");

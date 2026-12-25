@@ -1,5 +1,5 @@
 // The balance of cash, hand-added and imported accounts: a known balance plus the rows after it.
-import { account, asAdmin, balance, file, row, setNow, startAgain } from "./bank.mjs";
+import { account, asAdmin, balance, file, row, setNow, startAgain, undoFile } from "./bank.mjs";
 import { check, day, finish, openTestDb } from "./lib.mjs";
 
 const bank = (name, more = {}) => ({ bank: `Bank ${name}`, name, kind: "bank", currency: "EUR", ...more });
@@ -21,7 +21,7 @@ const db = await openTestDb();
   const december = await db.finance("transactions.import", { account_id: id, files: file("december.pdf"),
     closing_balance: { amount: 4400, date: "2026-12-19" }, rows: [row("2026-12-01", 900, "BONUS")] });
   check("a newer statement replaces the typed one", [await balance(db, id), december.balance_kept], [4400, false]);
-  await db.finance("imports.undo", { id: (await db.finance("imports.files", { q: "december" })).items[0].id });
+  await undoFile(db, "december.pdf");
   check("without that statement the typed balance counts again", await balance(db, id), 3500);
 }
 

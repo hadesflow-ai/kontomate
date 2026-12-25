@@ -697,6 +697,9 @@ CREATE TABLE IF NOT EXISTS transfer_rejections (
   PRIMARY KEY (user_id, out_id, in_id)
 );
 
+-- The later files that have this row too (overlapping statements): when the file that brought it is undone, it goes to one of them.
+ALTER TABLE transactions ADD COLUMN IF NOT EXISTS also_in BIGINT[] NOT NULL DEFAULT '{}';
+
 -- Bank rows and the user's own changes (25.12.2026). edited: the fields the user changed, which a sync leaves alone;
 -- bank_values: what the bank says for those fields, so the row is still recognised as its payment.
 -- direction_unknown: the bank didn't say whether it is money in or out (stored as in, until the user or the bank says).

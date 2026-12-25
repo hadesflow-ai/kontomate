@@ -37,3 +37,7 @@ export const startAgain = (db) => asAdmin(db, async () => {
   const dir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../db");
   for (const name of ["base-schema", "kontomate-schema", "kontomate-api"]) await db.pg.exec(fs.readFileSync(path.join(dir, `${name}.sql`), "utf8"));
 });
+
+/** Undoes the import of a file by its name. */
+export const undoFile = async (db, name, more = {}) =>
+  db.finance("imports.undo", { id: (await db.one("SELECT id FROM imported_files WHERE file_name = $1", [name])).id, ...more });

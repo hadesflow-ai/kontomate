@@ -1130,11 +1130,66 @@ BEGIN
   RETURN acc_id;
 END $$;
 
+-- An IBAN read from a statement: the short form, or NULL when it can't be one (masked, cut off).
+CREATE OR REPLACE FUNCTION api.read_iban(v text) RETURNS text
+LANGUAGE sql IMMUTABLE AS $$
+  SELECT CASE WHEN x ~ '^[A-Z]{2}([0-9]{2}[A-Z0-9]{8,30}|…[A-Z0-9]{4})$' THEN api.short_iban(x) END
+  FROM (SELECT upper(regexp_replace(coalesce(v, ''), '\s+', '', 'g')) AS x) s
+$$;
+
+-- A currency as a statement writes it ("€", "EURO", "лв.") as its code; the account's when it isn't readable.
+CREATE OR REPLACE FUNCTION api.currency_code(v text, dflt text) RETURNS text
+LANGUAGE sql IMMUTABLE AS $$
+  SELECT CASE WHEN x IN ('€', 'EURO', 'EUROS', 'ЕВРО') THEN 'EUR' WHEN x IN ('ЛВ', 'ЛЕВ', 'ЛЕВА') THEN 'BGN' WHEN x IN ('$', 'US$') THEN 'USD'
+    WHEN x = '£' THEN 'GBP' WHEN x = 'ZŁ' THEN 'PLN' WHEN x = 'LEI' THEN 'RON' WHEN x ~ '^[A-Z]{3}$' THEN x ELSE dflt END
+  FROM (SELECT upper(btrim(coalesce(v, ''), ' .')) AS x) s
+$$;
+
+-- One row of a statement, and the transaction it already is in the account (api.match_rows).
+DROP TYPE IF EXISTS api.file_row CASCADE;
+CREATE TYPE api.file_row AS (ord int, day date, amount numeric, currency text, descr text, cp text, skip boolean, twin bigint, likely boolean);
+
+-- The rows of a statement with the transaction each one already is (twin), one to one. First the same day, amount and
+-- currency, up to as many as the account has: the text may differ between two statements (or two AI readings) without
+-- making a duplicate, and two real equal payments on a day stay two. Rows the user left out (skip) come first, then the
+-- likest text. Then likely ones: the same payment booked up to 3 days apart with a similar text, where this file or one
+-- imported before covers the other's day; the user decides about those.
+CREATE FUNCTION api.match_rows(p_acc bigint, p_rows jsonb) RETURNS api.file_row[]
+LANGUAGE plpgsql STABLE AS $$
+DECLARE
+  cur text := (SELECT a.currency FROM accounts a WHERE a.id = p_acc);
+  r api.file_row[]; used bigint[] := '{}'; lo date; hi date; m record;
+BEGIN
+  SELECT array_agg(ROW(s.ord, s.day, s.amount, api.currency_code(s.v->>'currency', cur), left(coalesce(s.v->>'description', ''), 300),
+      left(nullif(s.v->>'counterparty', ''), 200), coalesce((s.v->>'skip')::boolean, false), NULL, false)::api.file_row ORDER BY s.ord), min(s.day), max(s.day)
+  INTO r, lo, hi
+  FROM (SELECT x.ord, x.v, api.try_date(x.v->>'date') AS day,
+      CASE WHEN x.v->>'amount' ~ '^-?[0-9]+(\.[0-9]+)?$' AND abs((x.v->>'amount')::numeric) <= 1e12 THEN round((x.v->>'amount')::numeric, 4) END AS amount
+    FROM jsonb_array_elements(p_rows) WITH ORDINALITY AS x(v, ord)) s;
+  FOR m IN
+    WITH h AS MATERIALIZED (
+      SELECT t.id, b.day, b.amount, t.currency, b.descr FROM transactions t CROSS JOIN LATERAL api.bank_side(t) b
+      WHERE t.account_id = p_acc AND NOT t.is_pending AND (t.booked_at BETWEEN lo - 3 AND hi + 3 OR t.bank_values IS NOT NULL))
+    SELECT i.ord, h.id, k.rank FROM unnest(r) i JOIN h ON h.amount = i.amount AND h.currency = i.currency AND abs(h.day - i.day) <= 3
+    CROSS JOIN LATERAL (SELECT CASE WHEN h.day = i.day THEN CASE WHEN api.norm_text(h.descr) = api.norm_text(i.descr) THEN 1 WHEN api.similar_text(h.descr, i.descr) THEN 2 ELSE 3 END
+      WHEN api.similar_text(h.descr, i.descr) AND (h.day BETWEEN lo AND hi
+        OR EXISTS (SELECT 1 FROM imported_files f WHERE f.account_id = p_acc AND i.day BETWEEN f.period_from AND f.period_to)) THEN 4 END AS rank) k
+    WHERE k.rank IS NOT NULL ORDER BY k.rank = 4, i.skip DESC, k.rank, abs(h.day - i.day), i.ord, h.id
+  LOOP
+    CONTINUE WHEN r[m.ord].twin IS NOT NULL OR m.id = ANY(used);
+    r[m.ord].twin := m.id; r[m.ord].likely := m.rank = 4;
+    used := used || m.id;
+  END LOOP;
+  RETURN r;
+END $$;
+
 -- Confirmed rows from a statement import into one account:
 --   { account_id, iban? }                                    an imported account the owner picked (27.11.2026)
 --   { new_account: { bank, name, kind, currency, iban? } }   a new one (api.new_import_account)
 --   { platform, currency, account_kind? }                    older clients: one account per name and currency
--- plus rows: [{date, amount, description, counterparty?, currency?}] and files: [{sha256, name, rows}].
+-- plus rows: [{date, amount, description, counterparty?, currency?, skip?}], files: [{sha256, name, rows}], iban? (as read
+-- from the statement) and closing_balance?: { amount, date?, currency? }. rows is everything the statement has: the
+-- ones the user left out come with skip, are never stored and still count when repeats are counted.
 -- Before 27.11.2026 the Import page sent the AI's guess of the bank's name as platform, so one bank account
 -- could end up split over several names; the owner now picks the account, and accounts.merge joins old splits.
 CREATE OR REPLACE FUNCTION api.f_transactions__import(p jsonb) RETURNS jsonb
@@ -1145,13 +1200,17 @@ DECLARE
   acc_kind text := coalesce(nullif(p->>'account_kind', ''), 'bank');
   acc accounts;
   acc_id bigint;
-  inserted int;
+  ib text := api.read_iban(p->>'iban');
+  r api.file_row[];
+  there bigint[];
   bad text;
   fid bigint;
   new_ids bigint[];
   cb jsonb := CASE WHEN jsonb_typeof(p->'closing_balance') = 'object' THEN p->'closing_balance' END;
   cb_seq bigint;
   cb_day date;
+  cb_amount numeric;
+  first_day date;
   last_day date;
   kept boolean := false;
 BEGIN
@@ -1160,11 +1219,11 @@ BEGIN
     PERFORM api.fail('missing_field:closing_balance');
   END IF;
   IF jsonb_array_length(p->'rows') > 2000 THEN PERFORM api.fail('too_many_rows'); END IF;
-  PERFORM api.check_transaction_room(jsonb_array_length(p->'rows'));
-  -- Every row a real date (1900-2100) and an amount within 1e12, or nothing is saved: row_invalid:<n>.
-  SELECT 'row_invalid:' || min(ord) INTO bad FROM jsonb_array_elements(p->'rows') WITH ORDINALITY AS x(r, ord)
-  WHERE NOT coalesce(api.try_date(r->>'date') BETWEEN DATE '1900-01-01' AND DATE '2100-12-31', false)
-    OR NOT coalesce(CASE WHEN r->>'amount' ~ '^-?[0-9]+(\.[0-9]+)?$' THEN abs((r->>'amount')::numeric) <= 1e12 END, false)
+  PERFORM api.check_transaction_room((SELECT count(*)::int FROM jsonb_array_elements(p->'rows') x WHERE NOT coalesce((x->>'skip')::boolean, false)));
+  -- Every row to store a real date (1900-2100) and an amount within 1e12, or nothing is saved: row_invalid:<n>.
+  SELECT 'row_invalid:' || min(ord) INTO bad FROM jsonb_array_elements(p->'rows') WITH ORDINALITY AS x(v, ord)
+  WHERE NOT coalesce((v->>'skip')::boolean, false) AND (NOT coalesce(api.try_date(v->>'date') BETWEEN DATE '1900-01-01' AND DATE '2100-12-31', false)
+    OR NOT coalesce(CASE WHEN v->>'amount' ~ '^-?[0-9]+(\.[0-9]+)?$' THEN abs((v->>'amount')::numeric) <= 1e12 END, false))
   HAVING count(*) > 0;
   IF bad IS NOT NULL THEN PERFORM api.fail(bad); END IF;
   IF nullif(p->>'account_id', '') IS NOT NULL THEN
@@ -1173,11 +1232,11 @@ BEGIN
     WHERE a.id = (p->>'account_id')::bigint AND c.provider = 'import' AND a.kind IN ('bank', 'credit_card');
     IF acc.id IS NULL THEN PERFORM api.fail('import_account_only'); END IF;
     acc_id := acc.id;
-    IF acc.iban IS NULL AND api.short_iban(p->>'iban') IS NOT NULL THEN
-      UPDATE accounts SET iban = api.short_iban(p->>'iban'), updated_at = now() WHERE id = acc_id;
+    IF acc.iban IS NULL AND ib IS NOT NULL THEN
+      UPDATE accounts SET iban = ib, updated_at = now() WHERE id = acc_id;
     END IF;
   ELSIF jsonb_typeof(p->'new_account') = 'object' THEN
-    acc_id := api.new_import_account(p->'new_account');
+    acc_id := api.new_import_account(p->'new_account' || CASE WHEN nullif(p->'new_account'->>'iban', '') IS NULL THEN jsonb_build_object('iban', ib) ELSE '{}' END);
   ELSE
     platform := api.req_text(p, 'platform', 80);
     cur := api.currency(p, 'currency');
@@ -1190,63 +1249,47 @@ BEGIN
   fid := api.first_file_id(api.record_import_files(p, 'transactions', platform));
 
   -- Overlapping statements (26.11.2026): a statement for half of November and then one for the whole month
-  -- add only what is new. Per date and amount, the rows the account already has are taken first (the ones
-  -- with the same text before others), and only the rows beyond that count are added. The text may differ
-  -- between two statements (or two AI readings) without making a duplicate; two real equal payments on a day
-  -- stay two.
-  WITH src AS (
-    SELECT (r->>'date')::date AS booked_at, (r->>'amount')::numeric AS amount,
-      coalesce(nullif(r->>'currency', ''), cur) AS currency,
-      left(coalesce(r->>'description', ''), 300) AS description, left(nullif(r->>'counterparty', ''), 200) AS counterparty,
-      ord
-    FROM jsonb_array_elements(p->'rows') WITH ORDINALITY AS x(r, ord)
-  ), g AS (
-    SELECT s.*,
-      row_number() OVER (PARTITION BY s.booked_at, s.amount ORDER BY
-        EXISTS (SELECT 1 FROM transactions t WHERE t.account_id = acc_id AND t.booked_at = s.booked_at AND t.amount = s.amount
-                AND api.norm_text(coalesce(t.description, '')) = api.norm_text(s.description)) DESC, s.ord) AS n,
-      (SELECT count(*) FROM transactions t WHERE t.account_id = acc_id AND t.booked_at = s.booked_at AND t.amount = s.amount
-         AND NOT t.is_pending) AS stored
-    FROM src s
-  )
-  , ins AS (
+  -- add only what is new (api.match_rows). A likely repeat is stored when the user ticked it.
+  r := api.match_rows(acc_id, p->'rows');
+  there := ARRAY(SELECT x.twin FROM unnest(r) x WHERE x.twin IS NOT NULL AND (x.skip OR NOT x.likely));
+  UPDATE transactions SET also_in = also_in || fid WHERE fid IS NOT NULL AND id = ANY(there);
+  WITH ins AS (
     INSERT INTO transactions (account_id, external_id, booked_at, amount, currency, description, counterparty, import_id)
-    SELECT acc_id, 'import-' || md5(booked_at::text || '|' || amount::text || '|' || n || '|' || description),
-      booked_at, amount, upper(currency), description, counterparty, fid
-    FROM g WHERE n > stored
-    ON CONFLICT (account_id, external_id) DO NOTHING
+    SELECT acc_id, 'import-' || gen_random_uuid(), x.day, x.amount, x.currency, x.descr, x.cp, fid
+    FROM unnest(r) x WHERE NOT x.skip AND (x.twin IS NULL OR x.likely) ORDER BY x.ord
     RETURNING id
   )
-  SELECT coalesce(array_agg(id), '{}'), count(*) INTO new_ids, inserted FROM ins;
+  SELECT coalesce(array_agg(id), '{}') INTO new_ids FROM ins;
   -- Statement coverage: the file of this import covers this account from its first to its last row.
-  SELECT max((r->>'date')::date) INTO last_day FROM jsonb_array_elements(p->'rows') r;
-  UPDATE imported_files SET account_id = acc_id,
-    period_from = (SELECT min((r->>'date')::date) FROM jsonb_array_elements(p->'rows') r), period_to = last_day
-  WHERE id = fid;
-  -- The balance at the end of the statement (27.11.2026): { amount, date? } (a card: minus what is owed;
-  -- date: the statement's last day, default its last row). The account's balance follows from it, unless a
+  SELECT min(x.day), max(x.day) INTO first_day, last_day FROM unnest(r) x;
+  UPDATE imported_files SET account_id = acc_id, period_from = first_day, period_to = last_day WHERE id = fid;
+  -- The balance at the end of the statement (27.11.2026): { amount, date?, currency? } (a card: minus what is owed;
+  -- date: the statement's last day, default its last row; currency: default that of its rows). The account's balance follows from it, unless a
   -- newer one is known (api.anchor): then balance_kept. A day beyond today and the last row is a misreading.
   IF cb IS NOT NULL THEN
     cb_day := least(coalesce(api.opt_date(cb, 'date'), last_day), greatest(current_date, last_day));
     cb_seq := nextval('transactions_id_seq');
+    cb_amount := round(api.to_currency(api.opt_num(cb, 'amount'), api.currency_code(cb->>'currency',
+      (SELECT CASE WHEN count(DISTINCT x.currency) = 1 THEN min(x.currency) ELSE cur END FROM unnest(r) x)), cur), 2);
+    IF cb_amount IS NULL THEN PERFORM api.fail('missing_field:closing_balance'); END IF; -- a currency without a rate
     IF fid IS NOT NULL THEN
-      UPDATE imported_files SET closing_amount = api.opt_num(cb, 'amount'), closing_date = cb_day, closing_seq = cb_seq WHERE id = fid;
+      UPDATE imported_files SET closing_amount = cb_amount, closing_date = cb_day, closing_seq = cb_seq WHERE id = fid;
     ELSE
-      UPDATE accounts SET anchor_amount = api.opt_num(cb, 'amount'), anchor_date = cb_day, anchor_seq = cb_seq
+      UPDATE accounts SET anchor_amount = cb_amount, anchor_date = cb_day, anchor_seq = cb_seq
       WHERE id = acc_id AND cb_day >= coalesce((SELECT k.day FROM api.anchor(acc_id) k), cb_day);
     END IF;
     kept := (SELECT k.seq FROM api.anchor(acc_id) k) IS DISTINCT FROM cb_seq;
   END IF;
   PERFORM api.roll_balance(acc_id);
   PERFORM api.apply_category_rules(new_ids);
-  -- Rows already stored are skipped; 'skipped' tells the user how many.
-  RETURN jsonb_build_object('ok', true, 'inserted', inserted, 'skipped', jsonb_array_length(p->'rows') - inserted, 'account_id', acc_id,
+  -- skipped: the rows the account had already.
+  RETURN jsonb_build_object('ok', true, 'inserted', cardinality(new_ids), 'skipped', cardinality(there), 'account_id', acc_id,
     'balance_kept', kept);
 END $$;
 
 -- Which rows of a statement the account already has (27.11.2026), for the Import review, which shows them
--- greyed out and unticked: { account_id, rows } → { existing: [row index, from 0] }. Counted like the import
--- itself: per date and amount, the rows with the same text first, up to the number the account holds.
+-- greyed out and unticked: { account_id, rows } → { existing: [row index, from 0], likely: [row index] }, matched as the
+-- import does. likely: the same amount and a similar text within 3 days, but another day; the user decides.
 CREATE OR REPLACE FUNCTION api.f_transactions__import_check(p jsonb) RETURNS jsonb
 LANGUAGE plpgsql STABLE AS $$
 DECLARE acc_id bigint;
@@ -1256,22 +1299,10 @@ BEGIN
   IF acc_id IS NULL THEN PERFORM api.fail('import_account_only'); END IF;
   IF jsonb_typeof(p->'rows') <> 'array' THEN PERFORM api.fail('no_rows'); END IF;
   IF jsonb_array_length(p->'rows') > 2000 THEN PERFORM api.fail('too_many_rows'); END IF;
-  RETURN jsonb_build_object('existing', coalesce((
-    WITH src AS (
-      SELECT api.try_date(r->>'date') AS booked_at,
-        CASE WHEN r->>'amount' ~ '^-?[0-9]+(\.[0-9]+)?$' AND abs((r->>'amount')::numeric) <= 1e12 THEN (r->>'amount')::numeric END AS amount,
-        left(coalesce(r->>'description', ''), 300) AS description, ord
-      FROM jsonb_array_elements(p->'rows') WITH ORDINALITY AS x(r, ord)
-    ), g AS (
-      SELECT s.ord,
-        row_number() OVER (PARTITION BY s.booked_at, s.amount ORDER BY
-          EXISTS (SELECT 1 FROM transactions t WHERE t.account_id = acc_id AND t.booked_at = s.booked_at AND t.amount = s.amount
-                  AND api.norm_text(coalesce(t.description, '')) = api.norm_text(s.description)) DESC, s.ord) AS n,
-        (SELECT count(*) FROM transactions t WHERE t.account_id = acc_id AND t.booked_at = s.booked_at AND t.amount = s.amount
-           AND NOT t.is_pending) AS stored
-      FROM src s WHERE s.booked_at IS NOT NULL AND s.amount IS NOT NULL
-    )
-    SELECT jsonb_agg(ord - 1 ORDER BY ord) FROM g WHERE n <= stored), '[]'));
+  RETURN (SELECT jsonb_build_object(
+      'existing', coalesce(jsonb_agg(x.ord - 1 ORDER BY x.ord) FILTER (WHERE x.twin IS NOT NULL AND NOT x.likely), '[]'),
+      'likely', coalesce(jsonb_agg(x.ord - 1 ORDER BY x.ord) FILTER (WHERE x.likely), '[]'))
+    FROM unnest(api.match_rows(acc_id, p->'rows')) x);
 END $$;
 
 -- Text as rules see it: lower case, letters only, single spaces ("SPOTIFY P00A0BC123,Stockholm" → "spotify p a bc stockholm").
@@ -2149,22 +2180,25 @@ END $$;
 
 -- Undo an import (27.11.2026): { id, dry_run? }. Removes exactly what that file added (its transactions, its
 -- purchase lots, or the platform's positions when it is the latest positions file), then the file, so it can be
--- imported again. An imported account left empty goes too. dry_run only counts, for the confirmation.
--- → { transactions, purchases, positions, account_removed }
+-- imported again. Transactions another file has too stay and belong to that one (kept). An imported account left empty
+-- goes too. dry_run only counts, for the confirmation. → { transactions, purchases, positions, kept, account_removed }
 CREATE OR REPLACE FUNCTION api.f_imports__undo(p jsonb) RETURNS jsonb
 LANGUAGE plpgsql AS $$
 DECLARE
   f imported_files; r record; pid bigint; acc bigint; removed boolean := false;
   dry boolean := coalesce((p->>'dry_run')::boolean, false);
-  accs bigint[];
+  accs bigint[]; kept bigint[];
 BEGIN
   SELECT * INTO f FROM imported_files WHERE id = api.req_num(p, 'id')::bigint FOR UPDATE;
   IF f.id IS NULL THEN PERFORM api.fail('not_found'); END IF;
   SELECT * INTO r FROM api.import_rows(f);
+  kept := ARRAY(SELECT t.id FROM transactions t WHERE t.id = ANY(r.tx) AND EXISTS (SELECT 1 FROM imported_files g WHERE g.id = ANY(t.also_in) AND g.id <> f.id));
+  r.tx := ARRAY(SELECT unnest(r.tx) EXCEPT SELECT unnest(kept));
   IF dry THEN
     RETURN jsonb_build_object('ok', true, 'dry_run', true, 'file_name', f.file_name, 'kind', f.kind,
-      'transactions', cardinality(r.tx), 'purchases', cardinality(r.lots), 'positions', r.positions);
+      'transactions', cardinality(r.tx), 'purchases', cardinality(r.lots), 'positions', r.positions, 'kept', cardinality(kept));
   END IF;
+  UPDATE transactions t SET import_id = (SELECT min(g.id) FROM imported_files g WHERE g.id = ANY(t.also_in) AND g.id <> f.id) WHERE t.id = ANY(kept);
   accs := ARRAY(SELECT DISTINCT account_id FROM transactions WHERE id = ANY(r.tx));
   PERFORM api.drop_transactions(r.tx);
   FOREACH pid IN ARRAY r.lots LOOP
@@ -2183,7 +2217,7 @@ BEGIN
     removed := api.drop_empty_import_account(acc) OR removed;
   END LOOP;
   RETURN jsonb_build_object('ok', true, 'transactions', cardinality(r.tx), 'purchases', cardinality(r.lots),
-    'positions', r.positions, 'account_removed', removed);
+    'positions', r.positions, 'kept', cardinality(kept), 'account_removed', removed);
 END $$;
 
 -- Delete an imported account or platform with everything it holds (27.11.2026): { id, dry_run? }. Only an
@@ -3512,6 +3546,8 @@ BEGIN
       direction_unknown = t.direction_unknown AND NOT 'amount' = ANY(a.edited)
     WHERE t.id = b.id;
   END IF;
+  -- The file of a repeated statement row has the staying one too (imports.undo).
+  UPDATE transactions SET also_in = array_remove(also_in || a.also_in || a.import_id, NULL) WHERE id = b.id AND (a.import_id IS NOT NULL OR a.also_in <> '{}');
   UPDATE vehicle_costs SET transaction_id = b.id WHERE transaction_id = a.id AND NOT EXISTS (SELECT 1 FROM vehicle_costs WHERE transaction_id = b.id);
   UPDATE property_costs SET transaction_id = b.id WHERE transaction_id = a.id AND NOT EXISTS (SELECT 1 FROM property_costs WHERE transaction_id = b.id);
   PERFORM api.costs_follow(ARRAY[b.id]);
