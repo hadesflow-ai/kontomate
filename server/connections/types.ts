@@ -82,6 +82,8 @@ export interface SyncAccount {
 }
 
 export interface SyncBatch {
+  /** Something that only adds up over time (income) couldn't be read to the end: stored, then this code is shown on the connection. */
+  incomplete?: string;
   provider: "enable_banking" | "binance" | "trading212" | "ibkr" | "kraken" | "coinbase" | "bybit" | "etoro";
   connection: {
     external_id: string;

@@ -6,6 +6,8 @@ import type { Env } from "../types";
  * de-duplicated by transactionID, so the overlap between syncs is harmless). See DEPLOYMENT.md.
  */
 import { ApiError } from "../errors";
+import { call } from "../call";
+import { shortNote } from "../../ai/redact";
 import type { AssetClass, SyncBatch, SyncHolding, SyncIncome } from "../types";
 import { num } from "../types";
 
@@ -37,28 +39,39 @@ const textOf = (xml: string, tag: string) => xml.match(new RegExp(`<${tag}>([^<]
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+const NAME = "Interactive Brokers";
+/** Where the answer says the report will be, if that is Interactive Brokers: the address gets the token. */
+function ownAddress(url: string | null): string | null {
+  try {
+    const u = new URL(url ?? "");
+    return u.protocol === "https:" && u.hostname.endsWith(".interactivebrokers.com") ? `${u.origin}${u.pathname}` : null;
+  } catch {
+    return null;
+  }
+}
+
 async function fetchStatement(env: Env): Promise<string> {
-  const send = await fetch(`${FLEX}/SendRequest?t=${encodeURIComponent(env.IBKR_FLEX_TOKEN as string)}&q=${encodeURIComponent(env.IBKR_FLEX_QUERY_ID as string)}&v=3`, {
+  const send = await call(NAME, `${FLEX}/SendRequest?t=${encodeURIComponent(env.IBKR_FLEX_TOKEN as string)}&q=${encodeURIComponent(env.IBKR_FLEX_QUERY_ID as string)}&v=3`, {
     headers: { "User-Agent": "KontoMate (+https://kontomate.com)" },
   });
-  const sendXml = await send.text();
+  const sendXml = send.text;
   if (textOf(sendXml, "Status") !== "Success") {
-    throw new ApiError(textOf(sendXml, "ErrorMessage") ? `IBKR Flex: ${textOf(sendXml, "ErrorMessage")}` : "ibkr_refused", 502);
+    throw new ApiError(textOf(sendXml, "ErrorMessage") ? `IBKR Flex: ${shortNote(textOf(sendXml, "ErrorMessage") as string)}` : "ibkr_refused", 502);
   }
   const ref = textOf(sendXml, "ReferenceCode");
-  const url = textOf(sendXml, "Url") || `${FLEX}/GetStatement`;
+  const url = ownAddress(textOf(sendXml, "Url")) ?? `${FLEX}/GetStatement`;
 
   // The statement is generated asynchronously; poll for up to ~40 s.
   for (let attempt = 0; attempt < 10; attempt++) {
     await sleep(attempt === 0 ? 2000 : 4000);
-    const res = await fetch(`${url}?t=${encodeURIComponent(env.IBKR_FLEX_TOKEN as string)}&q=${ref}&v=3`, {
+    const res = await call(NAME, `${url}?t=${encodeURIComponent(env.IBKR_FLEX_TOKEN as string)}&q=${ref}&v=3`, {
       headers: { "User-Agent": "KontoMate (+https://kontomate.com)" },
     });
-    const xml = await res.text();
+    const xml = res.text;
     if (xml.includes("<FlexQueryResponse")) return xml;
     const code = textOf(xml, "ErrorCode");
     if (code && !["1019", "1018"].includes(code)) {
-      throw new ApiError(`IBKR Flex: ${textOf(xml, "ErrorMessage") || code}`, 502);
+      throw new ApiError(`IBKR Flex: ${shortNote(textOf(xml, "ErrorMessage") || code)}`, 502);
     }
   }
   throw new ApiError("ibkr_timeout", 504);

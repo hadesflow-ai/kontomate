@@ -194,8 +194,10 @@ export async function runSync(db: Db, userEnv: Env, only?: Provider | null, psu?
   for (const [provider, { name, fetch: read }] of Object.entries(PLATFORM_READERS) as [PlatformProvider, (typeof PLATFORM_READERS)[PlatformProvider]][]) {
     if (!want(provider)) continue;
     try {
-      const stored = await store(db, await read(userEnv));
-      results.push({ provider, name, ok: true, stored });
+      const { incomplete, ...batch } = await read(userEnv);
+      const stored = await store(db, batch);
+      // Noted after storing, which marks the connection as fine.
+      results.push(incomplete ? { provider, name, ok: false, error: await markError(db, provider, "default", new Error(incomplete)), stored } : { provider, name, ok: true, stored });
     } catch (error) {
       results.push({ provider, name, ok: false, error: await markError(db, provider, "default", error) });
     }

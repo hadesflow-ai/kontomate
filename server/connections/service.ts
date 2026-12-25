@@ -121,7 +121,7 @@ export function createConnections({ db, keys, log = () => {} }: { db: Db; keys: 
     async savePlatform(provider: unknown, fields: Record<string, unknown>) {
       if (!isPlatform(provider)) throw new ConnectionError("invalid_provider");
       const { env, clean } = keys.platformEnv(provider, fields);
-      const batch = await PLATFORM_READERS[provider].fetch(env);
+      const { incomplete: _, ...batch } = await PLATFORM_READERS[provider].fetch(env); // the next sync shows it
       const stored = await db.internal("sync.store", batch as unknown as Record<string, unknown>);
       keys.setPlatform(provider, clean);
       return { ok: true, provider, stored };
