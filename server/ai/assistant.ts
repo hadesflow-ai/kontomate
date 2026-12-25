@@ -1,5 +1,5 @@
 /**
- * POST /api/assistant: the in-app assistant with the user's AI (ported from n8n "AI Assistant" + "Assistant Agent").
+ * POST /api/assistant: the in-app assistant with the user's AI.
  *
  * 1. Every message with 2+ letters first goes through the scope check (SCOPE_SYSTEM): only "in_scope" reaches the
  *    agent; advice, prompt-extraction and off-topic messages get a fixed reply from api.messages() in the message's
@@ -34,7 +34,7 @@ const num = (v: unknown) => (v === undefined || v === null || v === "" ? undefin
 const obj = (properties: Record<string, unknown>, required: string[] = []) => ({ type: "object", properties, required });
 const none = obj({});
 
-/** The tools of the n8n Assistant Agent, with the same descriptions. */
+/** The tools the agent may call. */
 const TOOLS: Tool[] = [
   { spec: { name: "GetFinancialOverview", parameters: none, description: "Overall picture: current net worth (cash, investments, split by asset class, platform and currency), 30-day change, net-worth history (last 90 days), this month's income, expenses and budget, upcoming recurring investments and goals. Use it first for general questions such as \"how much do I have\" or \"how am I doing\"." },
     run: () => ["dashboard.overview", { days: 90 }] },
@@ -80,7 +80,7 @@ const TOOLS: Tool[] = [
 
 const BY_NAME = new Map(TOOLS.map((t) => [t.spec.name, t]));
 
-/** DD.MM.YYYY HH:MI on this computer's clock, as the n8n prompt had it. */
+/** DD.MM.YYYY HH:MI on this computer's clock. */
 function nowLocal(d = new Date()): string {
   const p = (n: number) => String(n).padStart(2, "0");
   return `${p(d.getDate())}.${p(d.getMonth() + 1)}.${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}`;

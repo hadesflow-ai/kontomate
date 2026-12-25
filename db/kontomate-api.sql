@@ -503,9 +503,8 @@ BEGIN
   END IF;
   PERFORM api.enter(p_user);
   -- Input of the wrong shape (text where a number or date belongs, a value out of range, a reference to a
-  -- row that isn't there…) is the caller's mistake: 400 invalid_input, not a 500. A 500 stops the n8n run
-  -- and e-mails the operators, which a user must not be able to set off at will (security audit,
-  -- 04.11.2026). The real error goes to the database log only. The method's changes are rolled back.
+  -- row that isn't there…) is the caller's mistake: 400 invalid_input, not a 500
+  -- (security audit, 04.11.2026). The real error goes to the database log only. The method's changes are rolled back.
   BEGIN
     EXECUTE format('SELECT api.%I($1)', fn) INTO result USING coalesce(p_params, '{}'::jsonb);
   EXCEPTION WHEN data_exception OR integrity_constraint_violation THEN
@@ -3212,10 +3211,6 @@ CREATE OR REPLACE FUNCTION api.f_chat__clear(p jsonb) RETURNS jsonb
 LANGUAGE plpgsql AS $$
 BEGIN
   DELETE FROM chat_messages;
-  -- The assistant's memory: one n8n session per user ('u' || user id).
-  IF to_regclass('public.n8n_chat_histories') IS NOT NULL THEN
-    EXECUTE 'DELETE FROM n8n_chat_histories WHERE session_id = $1' USING 'u' || api.uid();
-  END IF;
   RETURN jsonb_build_object('ok', true);
 END $$;
 
@@ -4047,8 +4042,7 @@ END $$;
 
 
 -- ---------------------------------------------------------------------------
--- Support (phase 4, 06.11.2026): help articles and a read-only account status for the AI support agent
--- (n8n "KontoMate - Support Agent", Pro and trial), and "Send to the team".
+-- Support (phase 4, 06.11.2026): help articles, a read-only account status and "Send to the team".
 -- ---------------------------------------------------------------------------
 
 -- The help articles in every UI language (one row per article and language; English is the source and the
@@ -4463,13 +4457,13 @@ BEGIN
 END $$;
 
 -- ===========================================================================
--- Scheduled jobs (n8n)
+-- Scheduled jobs (server/jobs.ts)
 -- ===========================================================================
 -- Prices are shared and run without a user. Every other job runs per user: it goes through the users
--- itself (snapshots, subscriptions, alerts), or n8n goes through api.job_users() and passes user_id
--- where the AI works per user (categories, monthly report).
+-- itself (snapshots, subscriptions, alerts), or the caller passes user_id where the AI works per user
+-- (categories, monthly report).
 
--- Finance users for the jobs n8n runs one by one. purpose 'report': monthly report on; 'categorize':
+-- Finance users for the jobs that run one user at a time. purpose 'report': monthly report on; 'categorize':
 -- has uncategorised transactions.
 CREATE OR REPLACE FUNCTION api.job_users(purpose text DEFAULT NULL) RETURNS jsonb
 LANGUAGE plpgsql AS $$
@@ -4502,7 +4496,7 @@ END $$;
 -- not kontomate_app) so it sees every user's private assets past row-level security: it returns only
 -- price-feed ids, never who holds what.
 -- search_path = pg_catalog, pg_temp (security audit run-2, 26.11.2026): kontomate_app may create objects in
--- schema public (n8n chat memory), so public is never on a definer's path, or an operator or function planted
+-- schema public (see the grants below), so public is never on a definer's path, or an operator or function planted
 -- there (e.g. >(numeric, integer)) would run with the owner's rights. Tables and api.* calls are qualified.
 CREATE OR REPLACE FUNCTION api.job_price_targets() RETURNS jsonb
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
@@ -4683,8 +4677,7 @@ BEGIN
   );
 END $$;
 
--- n8n calls these once per user inside one all-user statement (Hourly Jobs GetUncategorized, Monthly Report
--- GetMonthStats). One user's failure or timeout returns nothing for that user and the others go on (security
+-- Called once per user (server/ai/categorize.ts, server/ai/report.ts). One user's failure or timeout returns nothing for that user and the others go on (security
 -- audit run-2, lead #6).
 CREATE OR REPLACE FUNCTION api.job_uncategorized(lim int, p_user bigint) RETURNS jsonb
 LANGUAGE plpgsql AS $$
@@ -4723,8 +4716,8 @@ BEGIN
     'home_costs', api.link_property_costs(CASE WHEN jsonb_typeof(p) = 'array' THEN p ELSE coalesce(p->'items', '[]') END));
 END $$;
 
--- Categorise at import (27.11.2026): n8n *Categorize Now* (webhook, one user, from /api/categorize right after an
--- import) saves the AI's categories and asks how many of the user's rows are still waiting, within this month's
+-- Categorise at import (27.11.2026): server/ai/categorize.ts (/api/categorize right after an import, and the
+-- hourly job) saves the AI's categories and asks how many of the user's rows are still waiting, within this month's
 -- quota, so the app knows whether to call again. → job_set_categories' answer plus { remaining }.
 CREATE OR REPLACE FUNCTION api.job_categorize_save(p jsonb, p_user bigint) RETURNS jsonb
 LANGUAGE plpgsql AS $$
@@ -5032,31 +5025,29 @@ BEGIN
 END $$;
 
 -- ===========================================================================
--- Database role for n8n
+-- Database role for the app
 -- ===========================================================================
--- Row-level security needs a role that is not a superuser. Once per server, give it a password there
--- (never in the repo) and use it in the n8n Postgres credential "KontoMate App DB":
---   ALTER ROLE kontomate_app LOGIN PASSWORD '…';
+-- Row-level security needs a role that is not a superuser: the local server switches to this one with
+-- SET ROLE as soon as the schema has run (openDb in server/db.ts). It never logs in.
 DO $$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'kontomate_app') THEN
     CREATE ROLE kontomate_app NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;
   END IF;
 END $$;
 GRANT USAGE ON SCHEMA public, api TO kontomate_app;
--- CREATE: n8n's Postgres Chat Memory runs CREATE TABLE IF NOT EXISTS n8n_chat_histories (Postgres checks the
--- privilege even when the table exists). Because of this grant, no SECURITY DEFINER function may have public on
+-- CREATE dates from the hosted version (its chat memory made its own table). Because of this grant, no SECURITY DEFINER function may have public on
 -- its search_path (see api.job_price_targets).
 GRANT CREATE ON SCHEMA public TO kontomate_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO kontomate_app;
 GRANT USAGE, SELECT, UPDATE ON ALL SEQUENCES IN SCHEMA public TO kontomate_app;
 GRANT SELECT ON ALL TABLES IN SCHEMA api TO kontomate_app;
 GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA api TO kontomate_app;
--- The two SECURITY DEFINER price jobs run past row-level security: only kontomate_app (n8n) may call them,
+-- The two SECURITY DEFINER price jobs run past row-level security: only kontomate_app may call them,
 -- not every role on the server (functions are executable by PUBLIC by default).
 REVOKE EXECUTE ON FUNCTION api.job_price_targets(), api.job_store_prices(jsonb) FROM PUBLIC;
--- Limits for every connection n8n opens (security audit hardening, 05.11.2026): no single statement runs
+-- Limits for every connection that logs in as this role (security audit hardening, 05.11.2026): no single statement runs
 -- longer than 2 minutes, no transaction sits idle, and a runaway query can't fill the disk with temp files.
--- They apply to new connections; n8n's pooled ones pick them up when they reconnect.
+-- They take effect at login only, so not for the app, which uses SET ROLE.
 ALTER ROLE kontomate_app SET statement_timeout = '120s';
 ALTER ROLE kontomate_app SET idle_in_transaction_session_timeout = '60s';
 ALTER ROLE kontomate_app SET temp_file_limit = '1GB';

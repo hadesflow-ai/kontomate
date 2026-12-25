@@ -3,7 +3,7 @@
  * and returns rows for the user to review. Nothing is saved here: the Import page saves what the user confirms
  * (transactions.import / portfolio.import_holdings / portfolio.record_purchases).
  *
- * Ported from the n8n workflow "Statement Import": photos go to the model as images, PDFs as their text (unpdf),
+ * Photos go to the model as images, PDFs as their text (unpdf),
  * CSV and text as they are (the browser has already turned Excel and XML into CSV). One file = about a month
  * (import-size.ts). The file is read in memory and never stored.
  */

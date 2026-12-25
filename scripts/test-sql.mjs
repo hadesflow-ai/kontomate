@@ -548,7 +548,7 @@ expectEq("fmt_money bg", (await job("SELECT api.fmt_money(1532.2) AS v")).v, "1 
   const sh2 = (await call("portfolio.holdings", {}, u2)).items.find((h) => h.symbol === "SHRD" && h.platform === "eToro");
   check("the eToro holding keeps its own price", Number(sh2?.price) === 999, sh2);
 
-  // The price jobs see private assets too (they get prices like shared ones), and only n8n's role may run them
+  // The price jobs see private assets too (they get prices like shared ones), and only the app's role may run them
   const targets = (await job("SELECT api.job_price_targets() AS r")).r;
   check("private coins are priced too", targets.coingecko.includes("bitcoin") && targets.coingecko.includes("cardano"), targets.coingecko);
   await job("SELECT api.job_store_prices($1::jsonb)", [JSON.stringify({ prices: [{ source: "coingecko", price_symbol: "bitcoin", price: 60000, currency: "EUR" }] })]);
@@ -582,7 +582,7 @@ expectEq("fmt_money bg", (await job("SELECT api.fmt_money(1532.2) AS v")).v, "1 
   await call("dashboard.overview", {}, { user: null, expectError: true }); // no_user
   await call("dashboard.overview", {}, { user: 999, expectError: true }); // no_user
 
-  // a superuser connection is refused, so a wrong n8n credential can't skip row-level security
+  // a superuser connection is refused, so a wrong connection can't skip row-level security
   await db.exec("RESET ROLE");
   let su = null;
   try { await db.query("SELECT api.finance('dashboard.overview', '{}', 1)"); } catch (e) { su = e.message; }
@@ -1342,7 +1342,7 @@ expectEq("fmt_money bg", (await job("SELECT api.fmt_money(1532.2) AS v")).v, "1 
 }
 
 // SECURITY DEFINER price jobs (security audit run-2, lead #1): kontomate_app may create objects in schema public
-// (n8n chat memory), so an operator it plants there must never run with the definer's (the file owner's) rights.
+// (GRANT CREATE in kontomate-api.sql), so an operator it plants there must never run with the definer's (the file owner's) rights.
 // The jobs pin search_path = pg_catalog, pg_temp and schema-qualify their tables.
 {
   await db.exec(`
