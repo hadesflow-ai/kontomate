@@ -93,6 +93,10 @@ export function finance<T = unknown>(method: string, params: Record<string, unkn
   return apiPost<T>(config.routes.finance, { method, params });
 }
 
+/** Answers worth what the prices are worth: a page that stays open follows the price job (every 15 minutes, server/jobs.ts). */
+const FOLLOWS_PRICES = new Set(["dashboard.overview", "portfolio.holdings", "accounts.list", "goals.list", "recurring.list", "plan.summary", "markets.watchlist"]);
+export const refreshEvery = (method: string): number | false => (FOLLOWS_PRICES.has(method) ? 5 * 60_000 : false);
+
 export function useFinance<T = unknown>(
   method: string,
   params: Record<string, unknown> = {},
@@ -104,6 +108,7 @@ export function useFinance<T = unknown>(
     queryKey: ["finance", user?.id ?? null, method, params],
     queryFn: () => finance<T>(method, params),
     staleTime: 30_000,
+    refetchInterval: refreshEvery(method),
     retry: (count, error) => error.status >= 500 && count < 2,
     ...options,
   });

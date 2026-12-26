@@ -126,6 +126,11 @@ for (const [as_of, want] of [["2026-11-20", 1000], ["2026-11-10", 1000], ["2026-
     INSERT INTO accounts (connection_id, external_id, name, kind, currency, iban) SELECT id, 'main', 'Bank EUR', 'bank', 'EUR', 'BG…5501' FROM c RETURNING id`);
   const { items } = await db.finance("dashboard.attention");
   check("a payment whose direction isn't known", items[0], { code: "direction_unknown", params: { count: 1 }, link: "/accounts" });
+  await db.one(`INSERT INTO transactions (account_id, external_id, booked_at, amount, currency, direction_unknown, is_pending)
+    VALUES ($1, 'y1', '2026-12-11', -10, 'EUR', false, false), ($1, 'y2', '2026-12-12', 10, 'EUR', true, false), ($1, 'y3', '2026-12-13', -10, 'EUR', false, true) RETURNING id`, [db.account]);
+  const open_ = (await db.finance("dashboard.attention")).items.find((i) => i.code === "uncategorized");
+  const { total } = await db.finance("transactions.list", { from: "2026-12-01", to: "2026-12-31", category_id: "none" });
+  check("the notice counts what the list behind it shows, without payments still pending", [open_?.params.count, total], [2, 2]);
   check("the same account twice", items.slice(1), [{ code: "same_account", params: { count: 1, name: "Current" }, link: "/accounts" }]);
 }
 

@@ -6,9 +6,10 @@ import { Switch } from "@/components/ui/switch";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 import { useFinanceMutation } from "@/lib/api";
+import { NumberInput } from "@/components/finance/NumberInput";
 import { ConfirmAction, Field } from "@/components/finance/ui";
 import { CostTracker, type ItemDialogProps, type TrackerConfig } from "@/components/finance/CostTracker";
-import { amountError, invalidProps, parseNum } from "@/lib/validate";
+import { amountError, invalidProps, numText, parseNum } from "@/lib/validate";
 import { t, tMaybe } from "@/i18n";
 
 /** Car: what each car costs month by month (bank payments the categoriser marked, plus costs typed in) and its reminders. */
@@ -31,7 +32,7 @@ const Car = () => <CostTracker cfg={CONFIG} />;
 function CarDialog({ item: car, onClose, onSaved }: ItemDialogProps) {
   const [f, setF] = useState({
     name: car.name ?? "", plate: String(car.plate ?? ""), make_model: String(car.make_model ?? ""), year: car.year ? String(car.year) : "",
-    monthly_budget: car.monthly_budget != null ? String(car.monthly_budget) : "", currency: car.currency ?? "EUR",
+    monthly_budget: car.monthly_budget != null ? numText(Number(car.monthly_budget)) : "", currency: car.currency ?? "EUR",
     is_default: car.is_default ?? false, is_active: car.is_active ?? true,
   });
   const save = useFinanceMutation<{ item: { id: number } }>("vehicles.upsert");
@@ -67,7 +68,7 @@ function CarDialog({ item: car, onClose, onSaved }: ItemDialogProps) {
           </div>
           <Field id="car-model" label={t("car.makeModel")}><Input id="car-model" value={f.make_model} maxLength={80} placeholder="VW Golf 1.6 TDI" onChange={(e) => setF({ ...f, make_model: e.target.value })} /></Field>
           <Field id="car-budget" label={t("car.monthlyBudget")} hint={t("car.monthlyBudgetHint")} error={budgetErr}>
-            <Input id="car-budget" inputMode="decimal" value={f.monthly_budget} {...invalidProps("car-budget", budgetErr)} onChange={(e) => setF({ ...f, monthly_budget: e.target.value })} />
+            <NumberInput id="car-budget" value={f.monthly_budget} {...invalidProps("car-budget", budgetErr)} onChange={(e) => setF({ ...f, monthly_budget: e.target.value })} />
           </Field>
           <label className="flex items-center gap-3 text-sm"><Switch checked={f.is_default} onCheckedChange={(v) => setF({ ...f, is_default: v })} aria-label={t("car.isDefault")} /> {t("car.isDefault")}</label>
           <label className="flex items-center gap-3 text-sm"><Switch checked={f.is_active} onCheckedChange={(v) => setF({ ...f, is_active: v })} aria-label={t("car.active")} /> {t("car.active")}</label>
@@ -79,7 +80,7 @@ function CarDialog({ item: car, onClose, onSaved }: ItemDialogProps) {
               onConfirm={() => del.mutate({ id: car.id }, { onSuccess: () => { toast({ title: t("car.itemDeleted") }); onClose(); } })} />
           )}
           <Button variant="outline" onClick={onClose}>{t("common.cancel")}</Button>
-          <Button type="submit" form="car-form" disabled={!f.name.trim() || !!yearError || !!budgetErr || save.isPending}>{save.isPending && <Loader2 className="animate-spin" />}{t("plan.saveChanges")}</Button>
+          <Button type="submit" form="car-form" disabled={!f.name.trim() || !!yearError || !!budgetErr || save.isPending}>{save.isPending && <Loader2 className="animate-spin" />}{car.id ? t("plan.saveChanges") : t("car.addItem")}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

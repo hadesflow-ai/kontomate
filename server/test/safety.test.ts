@@ -72,11 +72,17 @@ const t0 = Date.now();
 while (holds(path.join(dir, "data")).length && Date.now() - t0 < 30_000) await wait(500);
 check("…and a moment later the data is gone from the files too", holds(path.join(dir, "data")).length === 0, holds(path.join(dir, "data")));
 
+// The first daily backup comes ten seconds after a start. This start has a full disk from the beginning, however slow the computer is.
+await app.close();
+for (const c of listCopies(backups)) fs.rmSync(path.join(backups, c.name), { recursive: true, force: true }); // a copy of today would do
 const openSync = fs.openSync;
 fs.openSync = ((p: string, ...a: unknown[]) => { if (String(p).includes("backups")) throw Object.assign(new Error("ENOSPC: no space left"), { code: "ENOSPC" }); return (openSync as (...x: unknown[]) => number)(p, ...a); }) as typeof fs.openSync;
-await until(async () => (await json(post(app, "backup", { action: "status" }))).backup_failed !== undefined, 15_000); // the first one is ten seconds after the start
+app = await start();
+await until(async () => (await json(post(app, "backup", { action: "status" }))).backup_failed !== undefined, 60_000);
 fs.openSync = openSync;
 check("a daily backup that fails is no secret", (await json(post(app, "backup", { action: "status" }))).backup_failed === "disk_full", await json(post(app, "backup", { action: "status" })));
+await post(app, "backup", { action: "now" });
+check("…and a backup by hand settles it", !("backup_failed" in await json(post(app, "backup", { action: "status" }))), await json(post(app, "backup", { action: "status" })));
 await app.close();
 
 // --- File dialogs ---

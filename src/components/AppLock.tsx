@@ -1,17 +1,19 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { Loader2, Lock, LockOpen } from "lucide-react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Check, Copy, Loader2, Lock, LockOpen } from "lucide-react";
+import * as AlertDialog from "@radix-ui/react-alert-dialog";
+import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Field, Panel } from "@/components/finance/ui";
 import { ActionRow } from "@/components/ActionRow";
 import { Logo } from "@/components/Logo";
 import { useToast } from "@/hooks/use-toast";
-import { apiPost, LOCKED_EVENT } from "@/lib/api";
-import { config } from "@/lib/config";
+import { LOCKED_EVENT } from "@/lib/api";
 import { t, type MessageKey } from "@/i18n";
 import { APP_NAME } from "@/lib/app";
 import { LOCK_KEY, lockCall, useLockStatus, type LockStatus } from "@/lib/app-lock";
+import { updateCall } from "@/lib/update-status";
+import { cn } from "@/lib/utils";
 
 /**
  * The optional app lock (server/lock.ts). The server enforces it: while locked, every /api/* route but
@@ -20,13 +22,16 @@ import { LOCK_KEY, lockCall, useLockStatus, type LockStatus } from "@/lib/app-lo
  */
 const IDLE_CHOICES = [0, 1, 5, 10, 15, 30, 60];
 const ACTIVITY = ["mousemove", "mousedown", "keydown", "touchstart", "wheel"] as const;
+const TICK = 15_000;
 
-
-/** Shows the lock screen instead of the app while the app is locked. */
+/** Shows the lock screen while the app is locked. The page stays behind it, hidden: a half-filled form is still there afterwards. */
 export function LockGate({ children }: { children: ReactNode }) {
   const qc = useQueryClient();
   const status = useLockStatus();
   const locked = status.data?.locked === true;
+  // A start with the lock on loads nothing of the app before the first unlock.
+  const [opened, setOpened] = useState(false);
+  useEffect(() => { if (!status.isLoading && !locked) setOpened(true); }, [status.isLoading, locked]);
 
   // A 423 from any request (the server locked by itself) shows the lock screen.
   useEffect(() => {
@@ -38,8 +43,12 @@ export function LockGate({ children }: { children: ReactNode }) {
   useIdleLock(status.data && !locked ? status.data.idle_minutes : 0);
 
   if (status.isLoading) return null;
-  if (locked) return <LockScreen />;
-  return <>{children}</>;
+  return (
+    <>
+      {(opened || !locked) && <div className={cn("contents", locked && "invisible")}>{children}</div>}
+      {locked && <LockScreen folder={status.data?.folder} />}
+    </>
+  );
 }
 
 /** Locks after `minutes` without mouse, keyboard or touch (0 = never). */
@@ -52,9 +61,12 @@ function useIdleLock(minutes: number) {
     const seen = () => { last.current = Date.now(); };
     ACTIVITY.forEach((e) => window.addEventListener(e, seen, { passive: true }));
     const timer = window.setInterval(async () => {
-      if (Date.now() - last.current < minutes * 60_000) return;
+      const idle = Date.now() - last.current;
+      // The server locks by itself after the same time without a request, and typing sends none: any request tells it that someone is here.
+      if (idle < TICK) await updateCall({ action: "status" }).catch(() => {});
+      if (idle < minutes * 60_000) return;
       try { qc.setQueryData(LOCK_KEY, await lockCall({ action: "lock" })); } catch { /* the server locks by itself too */ }
-    }, 15_000);
+    }, TICK);
     return () => {
       ACTIVITY.forEach((e) => window.removeEventListener(e, seen));
       window.clearInterval(timer);
@@ -66,14 +78,49 @@ function errorText(e: unknown): string {
   return e instanceof Error ? e.message : t("api.unavailable");
 }
 
-function LockScreen() {
+/** Covers the whole window, open dialogs and toasts included, and keeps the keyboard inside. */
+function LockScreen({ folder }: { folder?: string }) {
+  const [before] = useState(() => document.activeElement as HTMLElement | null);
+  return (
+    <AlertDialog.Root open>
+      <AlertDialog.Portal>
+        <AlertDialog.Content className="fixed inset-0 z-[200] overflow-y-auto bg-background focus:outline-none"
+          onEscapeKeyDown={(e) => e.preventDefault()}
+          onOpenAutoFocus={(e) => { e.preventDefault(); document.getElementById("unlock-password")?.focus(); }}
+          onCloseAutoFocus={(e) => { e.preventDefault(); before?.focus?.(); }}>
+          <div className="flex min-h-full items-center justify-center p-4"><LockForm folder={folder} /></div>
+        </AlertDialog.Content>
+      </AlertDialog.Portal>
+    </AlertDialog.Root>
+  );
+}
+
+/** The data folder's path, for whoever forgot the password: a locked app can't open the folder itself. */
+function LockFolder({ folder }: { folder: string }) {
+  const path = useRef<HTMLElement>(null);
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(folder);
+      setCopied(true);
+    } catch {
+      if (path.current) window.getSelection()?.selectAllChildren(path.current); // ready for Ctrl+C
+    }
+  };
+  return (
+    <div className="space-y-2 text-center">
+      <code ref={path} className="block select-text break-all rounded-md bg-secondary px-3 py-2 text-left text-xs">{folder}</code>
+      <Button type="button" variant="ghost" size="sm" onClick={copy}>{copied ? <Check /> : <Copy />} {t(copied ? "lock.folderCopied" : "lock.copyFolder")}</Button>
+    </div>
+  );
+}
+
+export function LockForm({ folder }: { folder?: string }) {
   const qc = useQueryClient();
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const input = useRef<HTMLInputElement>(null);
-
-  useEffect(() => { input.current?.focus(); }, []);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -96,24 +143,23 @@ function LockScreen() {
   };
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-background p-4">
-      <form onSubmit={submit} className="card-soft w-full max-w-sm space-y-5 rounded-lg border bg-card p-6">
-        <div className="flex flex-col items-center gap-3 text-center">
-          <Logo className="h-10 w-10" />
-          <h1 className="text-xl font-semibold tracking-tight">{t("lock.title", { app: APP_NAME })}</h1>
-          <p className="text-sm text-muted-foreground">{t("lock.text")}</p>
-        </div>
-        <Field id="unlock-password" label={t("lock.password")} error={error || undefined}>
-          <Input id="unlock-password" ref={input} type="password" autoComplete="current-password" value={password}
-            onChange={(e) => setPassword(e.target.value)} aria-invalid={!!error}
-            aria-describedby={error ? "unlock-password-error" : undefined} />
-        </Field>
-        <Button type="submit" className="w-full" disabled={busy || !password}>
-          {busy ? <Loader2 className="animate-spin" /> : <LockOpen />} {t("lock.unlock")}
-        </Button>
-        <p className="text-center text-xs text-muted-foreground">{t("lock.forgot")}</p>
-      </form>
-    </main>
+    <form onSubmit={submit} className="card-soft w-full max-w-sm space-y-5 rounded-lg border bg-card p-6">
+      <div className="flex flex-col items-center gap-3 text-center">
+        <Logo className="h-10 w-10" />
+        <AlertDialog.Title className="text-xl font-semibold tracking-tight">{t("lock.title", { app: APP_NAME })}</AlertDialog.Title>
+        <AlertDialog.Description className="text-sm text-muted-foreground">{t("lock.text")}</AlertDialog.Description>
+      </div>
+      <Field id="unlock-password" label={t("lock.password")} error={error || undefined}>
+        <Input id="unlock-password" ref={input} type="password" autoComplete="current-password" value={password}
+          onChange={(e) => setPassword(e.target.value)} aria-invalid={!!error}
+          aria-describedby={error ? "unlock-password-error" : undefined} />
+      </Field>
+      <Button type="submit" className="w-full" disabled={busy || !password}>
+        {busy ? <Loader2 className="animate-spin" /> : <LockOpen />} {t("lock.unlock")}
+      </Button>
+      <p className="text-center text-xs text-muted-foreground">{t("lock.forgot")}</p>
+      {folder && <LockFolder folder={folder} />}
+    </form>
   );
 }
 
@@ -205,7 +251,8 @@ export function AppLockPanel() {
       ) : s.enabled ? (
         <ul className="divide-y divide-border">
           <ActionRow title={t("lock.on")} text={t("lock.onText")}>
-            <Button variant="outline" onClick={() => lockCall({ action: "lock" }).then((d) => qc.setQueryData(LOCK_KEY, d)).catch(() => {})}>
+            <Button variant="outline" onClick={() => lockCall({ action: "lock" }).then((d) => qc.setQueryData(LOCK_KEY, d))
+              .catch((e) => toast({ title: t("settings.failed"), description: errorText(e), variant: "destructive" }))}>
               <Lock /> {t("lock.lockNow")}
             </Button>
           </ActionRow>

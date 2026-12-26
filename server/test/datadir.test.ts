@@ -167,6 +167,10 @@ try {
   // --- Delete all data: with the app lock on it needs the password, and a backup comes first ---
   r = await post("lock", { action: "set", password: "correct horse", idle_minutes: 0 });
   check("the app lock is on", r.body.enabled === true, r);
+  await post("lock", { action: "lock" });
+  r = await post("lock", { action: "status" });
+  check("the lock screen can say where the data is", r.body.locked === true && r.body.folder === app.appDir, r);
+  await post("lock", { action: "unlock", password: "correct horse" });
   r = await post("data-delete", { confirm: "ИЗТРИЙ" });
   check("delete all without the lock password is refused", r.body.error === "wrong_password" && await count("Before backup") === 1, r);
   r = await post("data-delete", { confirm: "ИЗТРИЙ", password: "correct horse" });

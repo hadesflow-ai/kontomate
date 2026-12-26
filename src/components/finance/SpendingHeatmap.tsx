@@ -1,6 +1,7 @@
 // Spending by day for the month opened on the Budget page: a calendar (Monday first), one square per day,
 // the stronger the colour (darker in the light theme, brighter in the dark one) the more was spent; grey = nothing.
-// Data: budget.month's daily (money out, no transfers, nothing pending).
+// Data: budget.month's daily (money out, no transfers, nothing pending). A day can be below zero: more came back than
+// was spent. It counts in the month's total like every other day and gets a green edge.
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { formatEur, todayIso, toNumber } from "@/lib/format";
 import { intlLocale, t } from "@/i18n";
@@ -34,7 +35,7 @@ function buildMonth(month: string, daily: { date: string; spent: number; count?:
     cells.push({ key, date: d, day: d.getUTCDate(), spent: v?.spent ?? 0, count: v?.count ?? 0, level: level(v?.spent ?? 0), future: key > today });
   }
   const active = cells.filter((c) => c.spent > 0);
-  return { cells, lead: weekdayIndex(first), total: active.reduce((s, c) => s + c.spent, 0), activeDays: active.length };
+  return { cells, lead: weekdayIndex(first), total: cells.reduce((s, c) => s + c.spent, 0), activeDays: active.length };
 }
 
 const color = (level: number) => (level ? `hsl(var(--heat-${level}))` : "hsl(var(--secondary))");
@@ -52,7 +53,7 @@ export function SpendingHeatmap({ month, daily }: { month: string; daily: { date
   const weekdayFmt = useMemo(() => new Intl.DateTimeFormat(intlLocale(), { weekday: "short", timeZone: "UTC" }), []);
   const describe = (c: Cell) => c.spent > 0
     ? t("budget.heatmap.day", { date: dayFmt.format(c.date), amount: formatEur(c.spent), count: c.count || 1 })
-    : t("budget.heatmap.none", { date: dayFmt.format(c.date) });
+    : t(c.spent < 0 ? "budget.heatmap.back" : "budget.heatmap.none", { date: dayFmt.format(c.date), amount: formatEur(-c.spent) });
 
   const move = (e: KeyboardEvent, i: number) => {
     const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key];
@@ -68,8 +69,9 @@ export function SpendingHeatmap({ month, daily }: { month: string; daily: { date
 
   return (
     <Panel title={t("budget.heatmap.title")} description={t("budget.heatmap.text")}>
-      <div className="grid gap-6 md:grid-cols-[minmax(0,26rem)_minmax(0,1fr)] md:items-start">
-        <div className="w-full max-w-[26rem]">
+      {/* Side by side only when both fit: with the menu open, a window of 800 px has room for one. */}
+      <div className="flex flex-wrap items-start gap-6">
+        <div className="min-w-0 max-w-[26rem] flex-[1_1_20rem]">
           <div className="mb-1.5 grid grid-cols-7 gap-1.5 text-center text-[11px] text-muted-foreground" aria-hidden>
             {[0, 1, 2, 3, 4, 5, 6].map((r) => <span key={r}>{weekdayFmt.format(new Date(Date.UTC(2024, 0, 1 + r)))}</span>)}
           </div>
@@ -90,14 +92,14 @@ export function SpendingHeatmap({ month, daily }: { month: string; daily: { date
                 onClick={() => setSelected(i)}
                 onFocus={() => setSelected(i)}
                 onKeyDown={(e) => move(e, i)}
-                className={`flex aspect-square items-center justify-center rounded-md text-xs font-medium ring-offset-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 aria-pressed:ring-2 aria-pressed:ring-foreground/70 ${c.level >= 3 ? "heat-strong" : "text-foreground"}`}
+                className={`flex aspect-square items-center justify-center rounded-md text-xs font-medium ring-offset-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 aria-pressed:ring-2 aria-pressed:ring-foreground/70 text-foreground heat-${c.level} ${c.spent < 0 ? "border-2 border-success" : ""}`}
                 style={{ backgroundColor: color(c.level), ...(i === 0 ? { gridColumnStart: model.lead + 1 } : {}) }}
               >{c.day}</button>
             ))}
           </div>
         </div>
 
-        <div className="space-y-3">
+        <div className="min-w-0 flex-[1_1_14rem] space-y-3">
           <p className="min-h-5 text-sm font-medium text-foreground" aria-live="polite">{sel ? describe(sel) : ""}</p>
           {model.activeDays > 0 && (
             <p className="text-sm text-muted-foreground">{t("budget.heatmap.summary", { amount: formatEur(model.total), count: model.activeDays })}</p>

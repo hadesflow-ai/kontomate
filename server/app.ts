@@ -5,7 +5,7 @@
  * Everything lives in one folder (appDir):
  *   data/        the database (PGlite), with the app version that wrote it (kontomate-version)
  *   backups/     daily backups and the copies made before an upgrade or a restore (backup.ts, restore.ts)
- *   logs/        kontomate.log (errors only; never amounts or file contents)
+ *   logs/        kontomate.log (errors only; no file contents, but a database error can name the value it is about)
  *   token        the local API token (http.ts; the MCP bridge reads it too)
  *   server.json  the running app's port and process id, for the MCP bridge (removed on close)
  *   version      the app version that last opened the data
