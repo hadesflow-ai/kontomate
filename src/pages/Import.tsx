@@ -291,6 +291,7 @@ function AccountTile({ a, full, months, all, busy, onImport }: {
   const isCard = a.kind === "credit_card";
   const name = `${displayName(a.bank)} · ${accountLabel(a)}`;
   const balance = a.balance === null || a.balance === undefined ? null : Number(a.balance);
+  const ahead = isCard && (balance ?? 0) > 0; // as on the Accounts page
   const Icon = isCard ? CreditCard : Landmark;
   const close = (open: boolean) => { if (!open) setDialog(null); };
   return (
@@ -304,10 +305,10 @@ function AccountTile({ a, full, months, all, busy, onImport }: {
           </p>
         </div>
         <div className="shrink-0 text-right">
-          <p className="label-mono text-muted-foreground">{isCard ? t("accounts.owed") : t("importHub.balance")}</p>
+          <p className="label-mono text-muted-foreground">{t(!isCard ? "importHub.balance" : ahead ? "accounts.paidAhead" : "accounts.owed")}</p>
           {balance === null
             ? <Link to="/accounts" className="tap-target text-sm underline underline-offset-2">{t("importHub.setBalance")}</Link>
-            : <Money value={isCard ? -balance : balance} currency={a.currency} className="stat-number text-lg" />}
+            : <Money value={isCard ? Math.abs(balance) : balance} currency={a.currency} className="stat-number text-lg" />}
         </div>
       </div>
       {months && <MonthStrip account={months} />}

@@ -4160,7 +4160,10 @@ BEGIN
         -- the quote's currency is the asset's, the ISINs don't disagree, and it is within 30% of a price stored in
         -- the last 3 days. Otherwise only the user's own holding keeps the provider price.
         IF nullif(h->>'provider_price', '') IS NOT NULL AND (h->>'provider_price')::numeric > 0
-           AND EXISTS (SELECT 1 FROM assets a WHERE a.id = aid AND a.price_source IN ('provider', 'twelvedata')
+           AND EXISTS (SELECT 1 FROM assets a WHERE a.id = aid AND (a.price_source IN ('provider', 'twelvedata')
+               -- A price typed by hand (assets.set_price) holds until the platform brings one that has an exchange rate, as with a file.
+               OR (a.price_source = 'manual' AND a.owner_user_id = api.uid() AND api.to_eur((h->>'provider_price')::numeric,
+                 upper(coalesce(nullif(h->>'provider_price_currency', ''), nullif(h->'asset'->>'currency', ''), 'EUR'))) > 0))
              AND (a.owner_user_id = api.uid() OR (prov IN ('trading212', 'ibkr') AND a.asset_class IN ('stock', 'etf')
                AND upper(coalesce(nullif(h->>'provider_price_currency', ''), nullif(h->'asset'->>'currency', ''), 'EUR')) = upper(a.currency)
                AND (a.isin IS NULL OR nullif(h->'asset'->>'isin', '') IS NULL OR upper(a.isin) = upper(h->'asset'->>'isin'))

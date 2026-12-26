@@ -141,6 +141,14 @@ check("undoing the last one empties the platform", [emptied.positions, emptied.a
   check("nothing is not a price", await worth(), [195, "EUR", 1950]);
   await month({ ...row, price: 21000, currency: "RSD" });
   check("a price without an exchange rate leaves the typed one", await worth(), [195, "EUR", 1950]);
+  // The platform is connected later and reports the same stock.
+  const sync = (price, currency = "EUR") => store("etoro", [{ asset: { symbol: "NVDX", name: "Nvidia", asset_class: "stock", currency, private: true }, quantity: 10, provider_price: price, provider_price_currency: currency }]);
+  const live = async () => { const h = await position("NVDX", "etoro"); return [h.price, h.price_currency, h.value_eur]; };
+  await type(100);
+  await sync(160);
+  check("a connected platform's price replaces the typed one too", await live(), [160, "EUR", 1600]);
+  await sync(21000, "RSD");
+  check("but not one without an exchange rate", await live(), [160, "EUR", 1600]);
   await month({ symbol: "BTC", asset_class: "crypto", quantity: 1, price: 5, currency: "EUR" });
   check("a shared price is never set by a file", await db.one("SELECT count(*)::int AS n FROM prices_latest p JOIN assets a ON a.id = p.asset_id WHERE a.symbol = 'BTC' AND p.price = 5"), { n: 0 });
 }
