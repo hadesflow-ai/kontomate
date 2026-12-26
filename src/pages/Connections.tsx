@@ -123,6 +123,8 @@ const Connections = () => {
 function ConnectionList({ items, status: s }: { items: Connection[]; status: ConnStatus }) {
   const banks = items.filter((c) => c.provider === "enable_banking" && c.status !== "revoked");
   const others = items.filter((c) => c.provider === "manual" || c.provider === "import");
+  /** The bank to reconnect first: it has the yellow button. */
+  const broken = banks.find((c) => c.status !== "active");
   const [setup, setSetup] = useState(false);
   const platforms = PLATFORMS.map((platform) => ({
     platform, stored: s.platforms.find((k) => k.provider === platform.provider),
@@ -137,7 +139,7 @@ function ConnectionList({ items, status: s }: { items: Connection[]; status: Con
             <h2 className="text-[17px] font-semibold leading-tight">{t("connections.importTitle")}</h2>
             <p className="mt-1 text-sm text-muted-foreground">{t("connections.importText")}</p>
           </div>
-          <Button asChild variant={__DEMO__ ? "outline" : "default"} className="shrink-0"><Link to="/import"><Upload /> {t("connections.importButton")}</Link></Button>
+          <Button asChild variant={__DEMO__ || setup ? "outline" : "default"} className="shrink-0"><Link to="/import"><Upload /> {t("connections.importButton")}</Link></Button>
         </section>
       )}
 
@@ -146,7 +148,7 @@ function ConnectionList({ items, status: s }: { items: Connection[]; status: Con
         {s.enable_banking ? (
           <>
             {banks.length ? (
-              <ul className="space-y-3">{banks.map((c) => <BankRow key={c.id} conn={c} />)}</ul>
+              <ul className="space-y-3">{banks.map((c) => <BankRow key={c.id} conn={c} primary={c === broken} />)}</ul>
             ) : (
               <EmptyState icon={Landmark} title={t("connections.noBanks")} text={t("connections.noBanksText")} />
             )}
@@ -246,7 +248,7 @@ function BankAppSetup({ redirectUrl, change = false, onDone }: { redirectUrl: st
         </Field>
         {key && <p className="text-xs text-success">{t("connections.bankAppKeyRead")}</p>}
         {error && <p role="alert" className="text-destructive">{error}</p>}
-        <Button type="submit" disabled={!appId || !key || saving}>
+        <Button type="submit" variant={change ? "outline" : "default"} disabled={!appId || !key || saving}>
           {saving ? <><Loader2 className="animate-spin" /> {t("connections.checkingKey")}</> : t("connections.bankAppSave")}
         </Button>
       </form>
@@ -295,7 +297,7 @@ function StatusBadge({ conn }: { conn?: Connection }) {
   );
 }
 
-function BankRow({ conn }: { conn: Connection }) {
+function BankRow({ conn, primary }: { conn: Connection; primary: boolean }) {
   const { toast } = useToast();
   const refresh = useRefreshFinance();
   const [busy, setBusy] = useState(false);
@@ -329,7 +331,7 @@ function BankRow({ conn }: { conn: Connection }) {
         {/* On phones the buttons get their own row under the name, so the status text isn't squeezed. */}
         <div className="flex w-full flex-wrap gap-2 pl-8 sm:w-auto sm:pl-0">
           {conn.status !== "revoked" && conn.status !== "expired" && <SyncButton connectionId={conn.id} label={t("connections.syncOne", { name: conn.name })} />}
-          {(conn.status !== "active" || (days !== null && days <= 14)) && <ConnectBankDialog primary={conn.status !== "active"} reconnect={{ bank: conn.institution ?? conn.name, country: conn.country ?? "BG" }} />}
+          {(conn.status !== "active" || (days !== null && days <= 14)) && <ConnectBankDialog primary={primary} reconnect={{ bank: conn.institution ?? conn.name, country: conn.country ?? "BG" }} />}
           <ConfirmAction trigger={<Button variant="ghost" size="sm" disabled={busy}><Unplug /> {t("connections.disconnect")}</Button>}
             title={t("connections.disconnectTitle", { name: conn.name })} description={t("connections.disconnectText")}
             confirmLabel={t("connections.disconnectConfirm")} onConfirm={revoke} />

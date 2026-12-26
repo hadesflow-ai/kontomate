@@ -62,7 +62,7 @@ function AppearancePanel() {
               preference === value ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
             )}>
               <input type="radio" name="theme" value={value} checked={preference === value} onChange={() => setPreference(value)} className="sr-only" />
-              <Icon className={cn("h-5 w-5", preference === value && "text-primary")} aria-hidden />
+              <Icon className="h-5 w-5" aria-hidden />
               {t(label)}
             </label>
           ))}

@@ -28,7 +28,7 @@ const Reports = () => {
                 <li key={r.period} className="shrink-0">
                   <button type="button" onClick={() => setParams({ period: r.period })} aria-current={r.period === selected ? "page" : undefined}
                     className={cn("w-full rounded-md border px-3 py-2 text-left text-sm capitalize focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                      r.period === selected ? "border-primary bg-primary/10 text-foreground" : "border-border bg-card text-muted-foreground hover:text-foreground")}>
+                      r.period === selected ? "border-foreground/60 bg-card font-medium text-foreground" : "border-border bg-card text-muted-foreground hover:text-foreground")}>
                     {formatPeriod(r.period)}
                   </button>
                 </li>

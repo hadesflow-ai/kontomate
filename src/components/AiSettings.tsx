@@ -133,7 +133,7 @@ export function AiPanel() {
           <p className="text-xs text-muted-foreground">{t(s.secure_storage ? "ai.secureStorage" : "ai.plainStorage")}</p>
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           <div className="flex flex-wrap gap-2">
-            <Button type="submit" disabled={!!busy}>{busy === "save" && <Loader2 className="animate-spin" />} {t("ai.save")}</Button>
+            <Button type="submit" variant="outline" disabled={!!busy}>{busy === "save" && <Loader2 className="animate-spin" />} {t("ai.save")}</Button>
             {s.configured && (
               <>
                 <Button type="button" variant="outline" disabled={!!busy} onClick={() => run("test", { action: "test" })}>

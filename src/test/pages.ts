@@ -30,3 +30,6 @@ export const textOf = (html: string) => html
   .split(/\n+/).map((s) => s.trim()).filter(Boolean).join(" | ");
 
 export const pageText = (...args: Parameters<typeof pageHtml>) => textOf(pageHtml(...args));
+
+/** The texts of the yellow buttons (the main action; a view has at most one). */
+export const yellow = (html: string) => [...html.matchAll(/<(?:button|a)\b[^>]*class="([^"]*)"[^>]*>(.*?)<\/(?:button|a)>/gs)].filter((m) => /(^|\s)bg-primary(\s|$)/.test(m[1])).map((m) => m[2].replace(/<[^>]+>/g, "").trim());

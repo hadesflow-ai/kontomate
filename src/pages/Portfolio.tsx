@@ -15,12 +15,13 @@ import { useToast } from "@/hooks/use-toast";
 import { type ApiError, finance, useFinance, useFinanceMutation, useRefreshFinance } from "@/lib/api";
 import type { Holding, InvestmentIncome, Portfolio as PortfolioData, Purchase } from "@/lib/finance-types";
 import { ASSET_CLASS_LABEL, formatDate, formatMoney, formatPct, formatQuantity, formatPrice } from "@/lib/format";
-import { intlLocale, t } from "@/i18n";
+import { t } from "@/i18n";
 import { assetDetail, assetTitle, isMetal } from "@/lib/asset-name";
 import { displayName } from "@/lib/seed-names";
 import { NumberInput } from "@/components/finance/NumberInput";
 import { ChangePill, ConfirmAction, EmptyState, Field, LoadingRows, Money, NativeSelect, Page, Panel, QueryState, Stat } from "@/components/finance/ui";
 import { Breakdown, SimpleBars } from "@/components/finance/charts";
+import { monthTick } from "@/lib/chart-data";
 import { amountError, invalidProps, numText, parseNum, quantityError } from "@/lib/validate";
 
 const Portfolio = () => {
@@ -364,9 +365,6 @@ function PurchasesPanel() {
   );
 }
 
-/** "2026-07" → "Jul 26" */
-const shortMonth = (period: string) => new Date(`${period}-01T00:00:00`).toLocaleDateString(intlLocale(), { month: "short", year: "2-digit" });
-
 function IncomePanel({ q }: { q: ReturnType<typeof useFinance<InvestmentIncome>> }) {
   return (
     <Panel title={t("portfolio.income")} description={t("portfolio.last12")}>
@@ -380,7 +378,7 @@ function IncomePanel({ q }: { q: ReturnType<typeof useFinance<InvestmentIncome>>
             <p className="text-sm text-muted-foreground">{t("common.total")}</p>
             <Money value={data.total_eur} className="text-2xl" />
             <div className="mt-4">
-              <SimpleBars label={t("portfolio.incomeByMonth")} data={data.by_month.map((m) => ({ label: shortMonth(m.period), value: m.amount_eur }))} />
+              <SimpleBars label={t("portfolio.incomeByMonth")} data={data.by_month.map((m) => ({ label: monthTick(m.period), value: m.amount_eur }))} />
             </div>
           </div>
           <div className="max-h-80 overflow-y-auto modern-scrollbar">

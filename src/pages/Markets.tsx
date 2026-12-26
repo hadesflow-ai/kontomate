@@ -25,7 +25,7 @@ const Markets = () => {
   const { toast } = useToast();
 
   return (
-    <Page title={t("markets.title")} subtitle={t("markets.subtitle")} right={<AddWatchDialog />}>
+    <Page title={t("markets.title")} subtitle={t("markets.subtitle")} right={!!q.data?.items.length && <AddWatchDialog />}>
       {q.isLoading ? <LoadingRows rows={6} /> : q.error || !q.data ? <Panel><ErrorState error={q.error} onRetry={() => q.refetch()} /></Panel> : q.data.items.length ? (
         <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {q.data.items.map((w) => {

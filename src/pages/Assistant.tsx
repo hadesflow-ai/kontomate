@@ -146,14 +146,14 @@ const Assistant = () => {
             confirmLabel={t("assistant.clear")} onConfirm={clear} />
         ) : undefined} />
 
-      <main className="flex min-h-0 flex-1 flex-col">
+      <div className="flex min-h-0 flex-1 flex-col">
         <div className="flex-1 overflow-y-auto modern-scrollbar" aria-live="polite">
           <div className="mx-auto w-full max-w-3xl space-y-4 px-4 py-6 sm:px-6">
             <AiNeededNotice feature="assistant" />
             {history.isLoading ? <LoadingRows rows={4} /> : history.error ? <ErrorState error={history.error} onRetry={() => history.refetch()} /> : messages.length === 0 ? ready && (
               <div className="py-6">
                 <div className="flex items-center gap-3">
-                  <span className="flex h-10 w-10 items-center justify-center rounded-md bg-primary text-primary-foreground"><Sparkles className="h-5 w-5" aria-hidden /></span>
+                  <span className="flex h-10 w-10 items-center justify-center rounded-md bg-secondary text-foreground"><Sparkles className="h-5 w-5" aria-hidden /></span>
                   <div>
                     <p className="font-semibold">{t("assistant.intro")}</p>
                     <p className="text-sm text-muted-foreground">{config.features.voiceInput ? t("assistant.introText") : t("assistant.introTextNoVoice")}</p>
@@ -228,7 +228,7 @@ const Assistant = () => {
             </div>
           </form>
         ) : <div className="mx-auto w-full max-w-3xl px-4 sm:px-6"><PendingActions /></div>}
-      </main>
+      </div>
     </div>
   );
 };
@@ -279,15 +279,15 @@ function PendingActions() {
   if (!items.length) return null;
   const fail = (e: Error) => toast({ title: t("settings.failed"), description: e.message, variant: "destructive" });
   return (
-    <section aria-labelledby="pending-title" className="mb-3 rounded-md border border-primary/40 bg-primary/5 p-3">
+    <section aria-labelledby="pending-title" className="mb-3 rounded-md border border-border bg-secondary/60 p-3">
       <h2 id="pending-title" className="text-sm font-semibold">{t("assistant.pendingTitle")}</h2>
       <p className="text-xs text-muted-foreground">{t("assistant.pendingText")}</p>
       <ul className="mt-2 space-y-2">
         {items.map((a) => (
           <li key={a.id} className="flex flex-wrap items-center justify-between gap-2 rounded-sm bg-card px-3 py-2">
-            <span className="min-w-0 flex-1 break-words text-sm">{describeAction(a)}</span>
+            <span className="w-full min-w-0 break-words text-sm sm:w-auto sm:flex-1">{describeAction(a)}</span>
             <span className="flex gap-2">
-              <Button size="sm" disabled={confirm.isPending || dismiss.isPending}
+              <Button size="sm" variant="outline" disabled={confirm.isPending || dismiss.isPending}
                 onClick={() => confirm.mutate({ id: a.id }, { onSuccess: () => toast({ title: t("assistant.confirmed") }), onError: fail })}>
                 <Check /> {t("assistant.confirm")}
               </Button>
@@ -307,7 +307,7 @@ function Bubble({ message: m }: { message: ChatMessage }) {
   const mine = m.role === "user";
   return (
     <div className={cn("flex", mine ? "justify-end" : "justify-start")}>
-      <div className={cn("max-w-[88%] rounded-md border px-3.5 py-2.5", mine ? "border-primary/30 bg-primary/10" : "border-border bg-card")}>
+      <div className={cn("max-w-[88%] rounded-md border px-3.5 py-2.5", mine ? "border-border bg-secondary" : "border-border bg-card")}>
         {m.attachments && m.attachments.length > 0 && (
           <div className="mb-2 flex flex-wrap gap-2">
             {m.attachments.map((a, i) => a.preview

@@ -13,7 +13,6 @@ const ready = page(true);
 check("with AI: what to ask, and a box to ask it in", textOf(ready).includes("What did I spend the most on this month?") && ready.includes("<textarea"), textOf(ready));
 const none = page(false);
 check("without AI: only how to set it up", textOf(none).includes("Add your AI key to use this") && !textOf(none).includes("What did I spend the most") && !none.includes("<textarea"), textOf(none));
-check("the page has its main region", (ready.match(/<main/g) ?? []).length === 1, null);
 
 const action = (over: Record<string, unknown>) => ({ id: 1, method: "transactions.add", params: {}, recurring_name: null, asset_symbol: null, category_name: null, currency: null, ...over });
 const card = (over: Record<string, unknown>) => { const text = textOf(page(true, [action(over)])); return text.slice(text.indexOf("Waiting for your OK")); };

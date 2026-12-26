@@ -203,7 +203,7 @@ function MonthsPanel({ tk, overview: d, budget }: { tk: Tk; overview: Overview; 
               <span className="capitalize text-muted-foreground">{formatMonthName(m.period)}</span>
               <div className="min-w-0">
                 <div className="relative h-2.5 rounded-full bg-secondary" aria-hidden>
-                  {!hidden && <div className={cn("h-2.5 rounded-full", over ? "bg-destructive" : "bg-primary")} style={{ width: `${(m.total / max) * 100}%` }} />}
+                  {!hidden && <div className={cn("h-2.5 rounded-full", over ? "bg-destructive" : "bg-muted-foreground")} style={{ width: `${(m.total / max) * 100}%` }} />}
                   {!hidden && budget !== null && <div className="absolute inset-y-[-3px] w-px bg-foreground/60" style={{ left: `${(budget / max) * 100}%` }} />}
                 </div>
                 {(top || !!m.income) && (
@@ -395,7 +395,7 @@ function CostDialog({ cfg, tk, cost, items, itemId, onClose }: { cfg: TrackerCon
           {/* With several cars or properties, a bank payment's payee can be sent to the chosen one from now on. */}
           {items.length > 1 && fromBank && (
             <label className="flex items-start gap-2 text-sm">
-              <input type="checkbox" className="mt-0.5 h-4 w-4 accent-[hsl(var(--primary))]" checked={f.remember}
+              <input type="checkbox" className="mt-0.5 h-4 w-4 accent-foreground" checked={f.remember}
                 onChange={(e) => setF({ ...f, remember: e.target.checked })} />
               <span>{cost.bank_text ? t("costs.rememberPayee", { payee: cost.bank_text }) : t("costs.rememberPayeeGeneric")}</span>
             </label>

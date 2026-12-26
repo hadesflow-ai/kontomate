@@ -38,7 +38,7 @@ const Goals = () => {
 
   return (
     <Page title={t("goals.title")} subtitle={t("goals.subtitle")}
-      right={<Button size="sm" onClick={() => setEditing({ metric: "net_worth" })}><Plus /> {t("goals.new")}</Button>}>
+      right={!!q.data?.items.length && <Button size="sm" onClick={() => setEditing({ metric: "net_worth" })}><Plus /> {t("goals.new")}</Button>}>
       <QueryState query={q} loading={<LoadingRows rows={4} />} isEmpty={(d) => !d.items.length} empty={(
         <Panel><EmptyState icon={Target} title={t("dashboard.noGoals")} text={t("goals.emptyText")}
           action={<Button onClick={() => setEditing({ metric: "net_worth" })}><Plus /> {t("goals.setFirst")}</Button>} /></Panel>

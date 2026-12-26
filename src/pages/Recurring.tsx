@@ -40,7 +40,7 @@ const Recurring = () => {
 
   return (
     <Page title={t("recurring.title")} subtitle={t("recurring.subtitle")}
-      right={<Button size="sm" onClick={() => setEditing(blank)}><Plus /> {t("recurring.new")}</Button>}>
+      right={items.length > 0 && <Button size="sm" onClick={() => setEditing(blank)}><Plus /> {t("recurring.new")}</Button>}>
       {q.isLoading ? <LoadingRows rows={5} /> : q.error ? <Panel><ErrorState error={q.error} onRetry={() => q.refetch()} /></Panel> : items.length ? (
         <div className="space-y-4">
           <Panel>
@@ -239,8 +239,8 @@ function RecurringDialog({ item, onClose }: { item: Partial<RecurringInvestment>
             <div className="grid grid-cols-2 gap-2" role="radiogroup">
               {(["amount", "quantity"] as const).map((m) => (
                 <label key={m} className={cn("flex cursor-pointer items-center gap-2 rounded-md border px-3 py-2 text-sm",
-                  f.mode === m ? "border-primary bg-primary/10 font-medium" : "border-border")}>
-                  <input type="radio" name="ri-mode" className="accent-[hsl(var(--primary))]" checked={f.mode === m} onChange={() => setF({ ...f, mode: m })} />
+                  f.mode === m ? "border-foreground/60 bg-secondary font-medium" : "border-border")}>
+                  <input type="radio" name="ri-mode" className="accent-foreground" checked={f.mode === m} onChange={() => setF({ ...f, mode: m })} />
                   {m === "amount" ? t("recurring.byAmount") : t("recurring.byQuantity")}
                 </label>
               ))}

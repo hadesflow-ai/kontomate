@@ -3,12 +3,11 @@ import type { QueryClient } from "@tanstack/react-query";
 import { activate, check, done } from "@/lib/test/setup";
 import type { Connection } from "@/lib/finance-types";
 import Connections from "@/pages/Connections";
-import { pageHtml, textOf } from "./pages";
+import { pageHtml, textOf, yellow } from "./pages";
 
 await activate("en");
 const missing = (text: string, ...parts: string[]) => parts.filter((p) => !text.includes(p));
 /** The yellow buttons and links of a page. */
-const yellow = (html: string) => [...html.matchAll(/<(?:button|a)\b[^>]*class="([^"]*)"[^>]*>(.*?)<\/(?:button|a)>/gs)].filter((m) => /(^|\s)bg-primary(\s|$)/.test(m[1])).map((m) => m[2].replace(/<[^>]+>/g, "").trim());
 
 const conn = (over: Partial<Connection>): Connection => ({ id: 1, provider: "enable_banking", external_id: "s1", name: "Test Bank", status: "active", institution: "Test Bank", country: "DE", last_synced_at: "2026-12-25T10:00:00Z", last_error: null, accounts: [], ...over });
 const status = { secure_storage: true, platforms: [] as unknown[], enable_banking: null as unknown, redirect_url: "https://127.0.0.1:47615/bank-callback", bank_pending: false, last_bank: null };

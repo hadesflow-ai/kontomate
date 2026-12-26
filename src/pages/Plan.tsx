@@ -67,7 +67,7 @@ function ItemsPanel({ title, emptyTitle, kind, items, icon, emptyText, onEdit }:
   const del = useFinanceMutation(`${kind}.delete`);
   const { toast } = useToast();
   return (
-    <Panel title={title} action={<Button size="sm" variant="outline" onClick={() => onEdit({ frequency: "monthly", currency: "EUR", is_active: true })}><Plus /> {t("common.add")}</Button>}>
+    <Panel title={title} action={items.length > 0 && <Button size="sm" variant="outline" onClick={() => onEdit({ frequency: "monthly", currency: "EUR", is_active: true })}><Plus /> {t("common.add")}</Button>}>
       {items.length ? (
         <ul className="divide-y divide-border">
           {items.map((i) => (
@@ -89,7 +89,7 @@ function ItemsPanel({ title, emptyTitle, kind, items, icon, emptyText, onEdit }:
           ))}
         </ul>
       ) : <EmptyState icon={icon} title={emptyTitle} text={emptyText}
-        action={<Button onClick={() => onEdit({ frequency: "monthly", currency: "EUR", is_active: true })}><Plus /> {t("common.add")}</Button>} />}
+        action={<Button variant={kind === "income" ? "default" : "outline"} onClick={() => onEdit({ frequency: "monthly", currency: "EUR", is_active: true })}><Plus /> {t("common.add")}</Button>} />}
     </Panel>
   );
 }

@@ -5,6 +5,7 @@ import { suggestedThreshold, thresholdFor } from "@/lib/price-alert";
 import Alerts from "@/pages/Alerts";
 import Car from "@/pages/Car";
 import Markets from "@/pages/Markets";
+import Portfolio from "@/pages/Portfolio";
 import { pageHtml, pageText, textOf } from "./pages";
 
 await activate("en");
@@ -31,7 +32,14 @@ check("a price typed by the user stays, a suggested one follows the kind", thres
 const note = (id: number, link: string | null, read_at: string | null) => ({ id, title: `Alert ${id}`, body: "Text", link, read_at, created_at: "2026-12-25T10:00:00Z" });
 const feed = pageHtml(<Alerts />, [["notifications.list", { items: [note(1, "/goals", null), note(2, null, null)], unread: 2 }, { limit: 100 }], ["alerts.list", { items: [] }]]);
 const rows = feed.split("<li").slice(1);
+check("an unread alert is marked in ink and says so", rows[0].includes('bg-foreground"><span class="sr-only">Unread</span>') && !feed.includes("bg-primary\"></span>"), rows[0].slice(0, 400));
 check("only an alert that opens a page has a chevron", rows.length === 2 && rows[0].includes("chevron-right") && !rows[1].includes("chevron-right"), rows.map((r) => r.slice(0, 120)));
+
+// ---- the months of what investments paid
+const holdings = { items: [], totals: { value_eur: 0 }, by_class: {}, by_platform: {}, by_currency: {} };
+const paid = { total_eur: 12, by_kind: {}, by_month: [{ period: "2026-07", amount_eur: 12 }], by_asset: [], items: [{ id: 1, kind: "dividend", paid_at: "2026-07-05", amount: 12, currency: "EUR", amount_eur: 12, symbol: "VWCE", asset_name: null, platform: "Broker" }] };
+const income = pageText(<Portfolio />, [["portfolio.holdings", holdings], ["portfolio.income", paid], ["portfolio.purchases", { items: [] }]]);
+check("months are written as in the other charts", income.includes("Jul ’26: €12.00"), income.slice(0, 900));
 
 // ---- Costs of a car
 const year = new Date().getFullYear();

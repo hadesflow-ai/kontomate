@@ -54,7 +54,7 @@ const Alerts = () => {
                   <li key={it.id}>
                     <button type="button" className={cn("flex w-full items-start gap-3 px-4 py-3 text-left hover:bg-accent/60 focus-visible:bg-accent focus-visible:outline-none sm:px-5", it.read_at && "opacity-70")}
                       onClick={() => { if (!it.read_at) markRead.mutate({ id: it.id }); if (it.link) navigate(it.link); }}>
-                      <span className={cn("mt-1.5 h-2 w-2 shrink-0 rounded-full", it.read_at ? "bg-transparent" : "bg-primary")} aria-label={it.read_at ? undefined : t("dashboard.unread")} />
+                      <span className={cn("mt-1.5 h-2 w-2 shrink-0 rounded-full", !it.read_at && "bg-foreground")}>{!it.read_at && <span className="sr-only">{t("dashboard.unread")}</span>}</span>
                       <span className="min-w-0 flex-1">
                         <span className="block font-medium">{maskAmounts(it.title)}</span>
                         <span className="block text-sm text-muted-foreground">{maskAmounts(it.body)}</span>
@@ -72,7 +72,7 @@ const Alerts = () => {
         </TabsContent>
 
         <TabsContent value="rules" className="mt-4">
-          <Panel title={t("alerts.rules")} description={t("alerts.rulesText")} action={<RuleDialog />}>
+          <Panel title={t("alerts.rules")} description={t("alerts.rulesText")} action={!!rules.data?.items.length && <RuleDialog />}>
             {rules.isLoading ? <LoadingRows /> : rules.error ? <ErrorState error={rules.error} onRetry={() => rules.refetch()} /> : rules.data?.items.length ? (
               <ul className="divide-y divide-border">
                 {rules.data.items.map((r) => <RuleRow key={r.id} rule={r} />)}
