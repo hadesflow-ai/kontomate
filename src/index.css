@@ -293,6 +293,10 @@
 
   .chart-container { @apply rounded-lg p-4; }
 
+  /* A row that scrolls sideways on narrow windows, moved with the finger, the wheel or the arrow keys. */
+  .no-scrollbar { scrollbar-width: none; }
+  .no-scrollbar::-webkit-scrollbar { display: none; }
+
   .modern-scrollbar { scrollbar-width: thin; scrollbar-color: hsl(var(--muted-foreground) / 0.3) transparent; }
   .modern-scrollbar::-webkit-scrollbar { width: 8px; height: 8px; }
   .modern-scrollbar::-webkit-scrollbar-track { background: transparent; }

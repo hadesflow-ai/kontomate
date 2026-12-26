@@ -1,23 +1,24 @@
-import { useEffect, useState, type ReactNode } from "react";
-import { Link, useNavigate, useLocation } from "react-router";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Link, useLocation } from "react-router";
+import { Menu } from "lucide-react";
 import { Sheet, SheetContent, SheetTrigger, SheetTitle } from "@/components/ui/sheet";
-import { Badge } from "@/components/ui/badge";
-import { Menu, Lock } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { useAuth, type UserRole } from "@/contexts/AuthContext";
-import { NAV_SECTIONS } from "@/lib/nav";
+import { useAuth } from "@/contexts/AuthContext";
+import { useFinance } from "@/lib/api";
+import { NAV_FOOTER, navItemAt, visibleSections, type NavItem } from "@/lib/nav";
 import { useNavFilter } from "@/lib/nav-visibility";
 import { APP_NAME } from "@/lib/app";
 import { t } from "@/i18n";
-import { LanguageSelect } from "@/components/LanguageSelect";
 import { Logo } from "@/components/Logo";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { HideValuesToggle } from "@/components/HideValuesToggle";
 import { StaleNotice } from "@/components/StaleNotice";
-import { BUILD_ID } from "@/content/releases";
-import { releasesUnseen } from "@/lib/releases-seen";
+import { UnseenDot } from "@/components/UnseenDot";
 
 const SIDEBAR_WIDTH = "w-64"; // 16rem / 256px — must match the md:pl-64 content offset
+
+/** Row height: 44 px in the phone drawer and on touch screens, 36 px next to a mouse, so the whole menu fits the window. */
+const rowHeight = (inDrawer?: boolean) => (inDrawer ? "h-11" : "h-9 [@media(pointer:coarse)]:h-11");
 
 /** inDrawer: leaves room on the right for the drawer's own close button. */
 function Brand({ inDrawer }: { inDrawer?: boolean }) {
@@ -33,95 +34,80 @@ function Brand({ inDrawer }: { inDrawer?: boolean }) {
   );
 }
 
-/** Language, hide amounts, and the build line at the bottom of the menu. */
-function SidebarFooter() {
+function MenuLink({ item, pathname, inDrawer, onNavigate, children }: {
+  item: NavItem; pathname: string; inDrawer?: boolean; onNavigate?: () => void; children?: ReactNode;
+}) {
+  const Icon = item.icon;
+  const current = navItemAt(pathname) === item;
   return (
-    <div className="p-3 border-t border-sidebar-border shrink-0 space-y-0.5">
-      <LanguageSelect variant="row" />
-      <HideValuesToggle variant="row" />
-      <BuildLine />
-    </div>
-  );
-}
-
-/** The exact deploy (build ddmmyyyyhhmm, Sofia) and a link to What's new, with a dot until the latest notes are seen. */
-function BuildLine() {
-  const [unseen, setUnseen] = useState(releasesUnseen);
-  useEffect(() => {
-    const update = () => setUnseen(releasesUnseen());
-    window.addEventListener("releases-seen", update);
-    return () => window.removeEventListener("releases-seen", update);
-  }, []);
-  return (
-    <Link to="/releases" className="flex items-center justify-between gap-2 rounded-md px-3 pt-2 text-[11px] text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-      <span className="flex items-center gap-1.5">
-        {t("releases.whatsNew")}
-        {unseen && <span className="h-1.5 w-1.5 rounded-full bg-primary" aria-label={t("releases.unseen")} />}
-      </span>
-      <span className="font-mono">{t("releases.buildShort", { build: BUILD_ID })}</span>
+    <Link
+      to={item.route}
+      onClick={onNavigate}
+      // "true" on another page of the group: the entry is the current one, its own address isn't.
+      aria-current={current ? (pathname === item.route ? "page" : "true") : undefined}
+      className={cn(
+        "relative flex w-full items-center gap-3 rounded-md px-3 text-sm transition-colors", rowHeight(inDrawer),
+        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:ring-inset",
+        current
+          ? "bg-sidebar-accent text-foreground font-semibold before:absolute before:left-0 before:top-2 before:bottom-2 before:w-1 before:rounded-full before:bg-foreground"
+          : "font-medium text-muted-foreground hover:bg-sidebar-accent hover:text-foreground",
+      )}
+    >
+      <Icon className="h-5 w-5 shrink-0" aria-hidden />
+      <span className="min-w-0 flex-1 truncate">{t(item.title)}</span>
+      {children}
     </Link>
   );
 }
 
-interface NavListProps {
-  role: UserRole;
-  pathname: string;
-  onNavigate: (route: string) => void;
+function UnreadBadge() {
+  // New alerts come from the background jobs, so ask now and then; every change in the app asks again anyway.
+  const { data } = useFinance<{ unread: number }>("notifications.list", { limit: 1 }, { refetchInterval: 5 * 60_000 });
+  const unread = Number(data?.unread ?? 0);
+  if (!unread) return null;
+  return (
+    <span className="stat-number min-w-5 shrink-0 rounded-full bg-foreground px-1.5 text-center text-[11px] leading-5 text-background">
+      <span aria-hidden>{unread > 99 ? "99+" : unread}</span>
+      <span className="sr-only">{t("nav.unread", { count: unread })}</span>
+    </span>
+  );
 }
 
-function NavList({ role, pathname, onNavigate }: NavListProps) {
-  const visible = useNavFilter(role === "owner");
-  const sections = NAV_SECTIONS.map((section) => ({
-    ...section,
-    items: section.items.filter((item) => item.roles.includes(role) && visible(item)),
-  })).filter((section) => section.items.length > 0);
+function MainMenu({ inDrawer, onNavigate }: { inDrawer?: boolean; onNavigate?: () => void }) {
+  const { pathname } = useLocation();
+  const sections = visibleSections(useNavFilter());
+  const list = useRef<HTMLDivElement>(null);
+  const entries = sections.reduce((n, s) => n + s.items.length, 0);
+
+  // On a low window the list scrolls: keep the current entry in view.
+  useEffect(() => {
+    const show = () => list.current?.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest" });
+    show();
+    window.addEventListener("resize", show);
+    return () => window.removeEventListener("resize", show);
+  }, [pathname, entries]);
+
+  const link = (item: NavItem) => (
+    <MenuLink key={item.route} item={item} pathname={pathname} inDrawer={inDrawer} onNavigate={onNavigate}>
+      {item.route === "/alerts" && <UnreadBadge />}
+      {item.tabs?.some((tab) => tab.route === "/releases") && <UnseenDot />}
+    </MenuLink>
+  );
 
   return (
-    <nav className="flex-1 overflow-y-auto modern-scrollbar p-3 flex flex-col gap-0.5">
-      {sections.map((section, idx) => (
-        <div key={section.title ?? `top-${idx}`}>
-          {section.title && (
-            <div className="px-3 pt-5 pb-2">
-              <span className="eyebrow">{t(section.title)}</span>
-            </div>
-          )}
-          {section.items.map((item) => {
-            const Icon = item.icon;
-            const locked = !!item.locked;
-            const isActive = !locked && (pathname === item.route || pathname.startsWith(item.route + "/"));
-            return (
-              <button
-                key={item.route}
-                type="button"
-                disabled={locked}
-                aria-disabled={locked}
-                aria-current={isActive ? "page" : undefined}
-                onClick={() => {
-                  if (!locked) onNavigate(item.route);
-                }}
-                className={cn(
-                  "relative w-full flex items-center gap-3 rounded-md px-3 h-11 text-sm text-left transition-colors",
-                  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:ring-inset",
-                  locked
-                    ? "text-muted-foreground/60 cursor-not-allowed"
-                    : isActive
-                      ? "bg-sidebar-accent text-foreground font-semibold before:absolute before:left-0 before:top-2 before:bottom-2 before:w-1 before:rounded-full before:bg-foreground"
-                      : "font-medium text-muted-foreground hover:bg-sidebar-accent hover:text-foreground",
-                )}
-              >
-                <Icon className={cn("w-5 h-5 shrink-0", isActive && "text-foreground")} />
-                <span className="flex-1 truncate">{t(item.title)}</span>
-                {locked && (
-                  <Badge variant="secondary" className="gap-1 text-[10px] px-1.5 py-0">
-                    <Lock className="w-2.5 h-2.5" />
-                    {t("common.soon")}
-                  </Badge>
-                )}
-              </button>
-            );
-          })}
-        </div>
-      ))}
+    <nav aria-label={t("common.menu")} className="flex min-h-0 flex-1 flex-col">
+      <div ref={list} className="modern-scrollbar flex-1 overflow-y-auto p-3">
+        {sections.map((section, i) => (
+          <div key={section.items[0].route} className={cn(i > 0 && !section.title && "mt-3 border-t border-sidebar-border pt-3")}>
+            {section.title && <p className="eyebrow px-3 pb-1.5 pt-4">{t(section.title)}</p>}
+            {section.items.map(link)}
+          </div>
+        ))}
+      </div>
+      <div className="shrink-0 border-t border-sidebar-border p-3">
+        {NAV_FOOTER.map(link)}
+        <HideValuesToggle variant="row" className={rowHeight(inDrawer)} />
+      </div>
     </nav>
   );
 }
@@ -137,12 +123,10 @@ interface AppShellProps {
  */
 export function AppShell({ children }: AppShellProps) {
   const { user } = useAuth();
-  const location = useLocation();
-  const navigate = useNavigate();
+  const { pathname } = useLocation();
   const [open, setOpen] = useState(false);
 
   if (!user) return <>{children}</>;
-  const role = user.role;
 
   return (
     <>
@@ -154,8 +138,7 @@ export function AppShell({ children }: AppShellProps) {
         )}
       >
         <Brand />
-        <NavList role={role} pathname={location.pathname} onNavigate={(r) => navigate(r)} />
-        <SidebarFooter />
+        <MainMenu />
       </aside>
 
       {/* Mobile hamburger + drawer */}
@@ -164,30 +147,22 @@ export function AppShell({ children }: AppShellProps) {
           <button
             type="button"
             aria-label={t("common.menu")}
-            className="md:hidden data-[state=open]:invisible fixed top-3 right-3 z-[45] h-10 w-10 flex items-center justify-center rounded-md bg-card/95 backdrop-blur border border-border text-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="md:hidden data-[state=open]:invisible fixed top-3 right-3 z-[45] h-11 w-11 flex items-center justify-center rounded-md bg-card/95 backdrop-blur border border-border text-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <Menu className="h-6 w-6" />
           </button>
         </SheetTrigger>
-        <SheetContent side="right" className="sheet-safe w-72 p-0 flex flex-col gap-0 bg-sidebar border-sidebar-border">
+        <SheetContent side="right" aria-describedby={undefined} className="sheet-safe w-72 p-0 flex flex-col gap-0 bg-sidebar border-sidebar-border">
           <SheetTitle className="sr-only">{t("common.menu")}</SheetTitle>
           <Brand inDrawer />
-          <NavList
-            role={role}
-            pathname={location.pathname}
-            onNavigate={(r) => {
-              setOpen(false);
-              navigate(r);
-            }}
-          />
-          <SidebarFooter />
+          <MainMenu inDrawer onNavigate={() => setOpen(false)} />
         </SheetContent>
       </Sheet>
 
       {/* Page content — shifted right of the desktop sidebar */}
       <div className="md:pl-64 min-h-screen">{children}</div>
       {/* Above the message field on the assistant's page */}
-      <StaleNotice className={location.pathname === "/assistant" ? "bottom-28" : undefined} />
+      <StaleNotice className={pathname === "/assistant" ? "bottom-28" : undefined} />
     </>
   );
 }
