@@ -24,7 +24,7 @@ import { mergeTargets } from "@/lib/accounts";
 import type { Account, CoverageAccount } from "@/lib/finance-types";
 import { formatDate, formatMonthName, formatPeriod } from "@/lib/format";
 import {
-  addPurchase, checkPositions, checkRows, chooseFiles, chooseKind, discardReview, getDraft, LAST_ACCOUNT_KEY, readFiles, setDraft,
+  accountCurrency, addPurchase, checkPositions, checkRows, chooseFiles, chooseKind, discardReview, getDraft, LAST_ACCOUNT_KEY, readFiles, setDraft,
   targetAccount, targetReady, useImportDraft, type NewAccount,
 } from "@/lib/import-draft";
 import { positionRows, statementRows, type Kind } from "@/lib/import-review";
@@ -210,7 +210,7 @@ const Import = () => {
                 </NativeSelect>
               </Field>
               <Field id="im-new-cur" label={t("import.accountCurrency")}>
-                <CurrencySelect id="im-new-cur" value={newAccount.currency ?? review?.currency ?? "EUR"} onChange={(e) => setNew({ currency: e.target.value })} />
+                <CurrencySelect id="im-new-cur" value={accountCurrency(accounts)} onChange={(e) => setNew({ currency: e.target.value })} />
               </Field>
               <p className="text-xs text-muted-foreground sm:col-span-2 lg:col-span-4">{t("import.newAccountText")}</p>
             </div>

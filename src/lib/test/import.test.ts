@@ -3,7 +3,7 @@
  * Run: npm run test:ui-lib -- import
  */
 import type { Account } from "@/lib/finance-types";
-import { checkRows, chooseFiles, chooseKind, discardReview, getDraft, readFiles, saveReview, setDraft, updateRow } from "@/lib/import-draft";
+import { checkRows, chooseFiles, chooseKind, discardReview, getDraft, patchReview, readFiles, saveReview, setDraft, updateRow } from "@/lib/import-draft";
 import { closingAmount, closingDay, isSkipped, type HoldingRow, type TxRow } from "@/lib/import-review";
 import { activate, check, done } from "./setup";
 
@@ -171,11 +171,23 @@ await read({ currency: "BGN", rows: lines }, "new");
 check("a new account takes the statement's currency", getDraft().newAccount.currency === null && getDraft().review?.currency === "BGN");
 await saveReview(flow);
 check("and is created with it", (sent("transactions.import")[0].params.new_account as Body).currency === "BGN", sent("transactions.import")[0].params.new_account);
-setDraft({ newAccount: { bank: "DSK", name: "New", kind: "bank", currency: "EUR" } });
-await read({ currency: "BGN", rows: [{ ...lines[0], currency: "BGN" }, lines[1]] }, "new");
-await saveReview(flow);
-saved = sent("transactions.import")[0].params;
-check("the currency the user chose for a new account goes for its rows too", (saved.new_account as Body).currency === "EUR" && JSON.stringify((saved.rows as Body[]).map((r) => r.currency)) === '["EUR","USD"]', saved);
+/** What a save sends as currencies: the new account's, the rows', the closing balance's. */
+const currencies = async (over: Body, to: string, change?: () => void) => {
+  setDraft({ newAccount: { bank: "DSK", name: "New", kind: "bank", currency: "EUR" } });
+  await read({ closing_balance: { amount: 1955.83, date: "2025-11-30" }, rows: lines, ...over }, to);
+  change?.();
+  await saveReview(flow);
+  const p = sent("transactions.import")[0].params;
+  return [(p.new_account as Body)?.currency ?? "-", ...(p.rows as Body[]).map((r) => r.currency), (p.closing_balance as Body).currency].join(" ");
+};
+const said = async (name: string, got: Promise<string>, want: string) => check(name, await got === want, await got);
+await said("a statement in leva stays in leva in a new account in euros", currencies({ currency: "BGN", rows: [{ ...lines[0], currency: "BGN" }, lines[1]] }, "new"), "EUR BGN USD BGN");
+await said("the user can correct the currency that was read", currencies({ currency: "BGN" }, "new", () => patchReview({ amountsIn: "EUR" })), "EUR EUR USD EUR");
+await said("also in an account that is there", currencies({ currency: "BGN" }, "1", () => patchReview({ amountsIn: "EUR" })), "- EUR USD EUR");
+for (const written of ["лв.", "лева", "Lev", "bgn "]) await said(`"${written}" is leva`, currencies({ currency: written, rows: [{ ...lines[0], currency: "ЛВ" }, lines[1]] }, "1"), "- BGN USD BGN");
+await said("the rows name the currency when the statement doesn't", currencies({ currency: null, rows: lines.map((l) => ({ ...l, currency: "BGN" })) }, "1"), "- BGN BGN BGN");
+await said("one payment abroad doesn't name it", currencies({ currency: null }, "1"), "- EUR USD EUR");
+check("then the review doesn't know it", (await read({ currency: null, rows: lines }, "1"), getDraft().review?.currency === null), getDraft().review?.currency);
 
 // --- Warnings ---------------------------------------------------------------------------------------------------------
 await read({ warnings: [{ code: "rows_missing", file: "a.csv", rows: 3, lines: 5 }] });

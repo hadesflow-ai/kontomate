@@ -1,6 +1,7 @@
 import { memo } from "react";
 import { Link } from "react-router";
 import { CheckCircle2, Loader2, Plus, Trash2, X } from "lucide-react";
+import { CurrencySelect } from "@/components/finance/CurrencySelect";
 import { Notice } from "@/components/finance/Notice";
 import { NumberInput } from "@/components/finance/NumberInput";
 import { Field, Money, NativeSelect, Panel, Stat } from "@/components/finance/ui";
@@ -11,7 +12,7 @@ import { getLanguage, t } from "@/i18n";
 import type { Account } from "@/lib/finance-types";
 import { ASSET_CLASS_LABEL, formatDate, formatMoney, formatQuantity } from "@/lib/format";
 import {
-  addPurchase, amountsCurrency, getDraft, patchReview, removeRow, saveBlocker, saveReview, targetAccount, tickAll, updateRow, useImportDraft,
+  accountCurrency, addPurchase, amountsCurrency, getDraft, patchReview, removeRow, saveBlocker, saveReview, targetAccount, tickAll, updateRow, useImportDraft,
   type Flow, type Saved,
 } from "@/lib/import-draft";
 import {
@@ -72,7 +73,6 @@ function ReviewNotices({ review, accounts }: { review: Review; accounts: Account
   const statement = review.kind === "transactions";
   const facts = [review.iban, review.period && `${formatDate(review.period.from)} – ${formatDate(review.period.to)}`].filter(Boolean).join(", ");
   const otherIban = statement && review.iban && account?.iban && shortIban(account.iban) !== review.iban ? account.iban : null;
-  const otherCurrency = statement && review.currency && account && account.currency !== review.currency ? account.currency : null;
   const missing = review.missing ?? [];
   return (
     <div className="space-y-3 px-4 pb-4 pt-2 text-sm empty:hidden sm:px-5">
@@ -92,17 +92,7 @@ function ReviewNotices({ review, accounts }: { review: Review; accounts: Account
         </Notice>
       )}
       {otherIban && <Notice><p>{t("import.ibanMismatch", { statement: review.iban!, account: otherIban })}</p></Notice>}
-      {otherCurrency && (
-        <Notice>
-          <p>{t("import.currencyMismatch", { statement: review.currency!, account: otherCurrency })}</p>
-          <label className="flex flex-wrap items-center gap-2 pt-1">
-            {t("import.amountsIn")}
-            <NativeSelect className="h-10 w-24" value={review.amountsIn ?? review.currency!} onChange={(e) => patchReview({ amountsIn: e.target.value })}>
-              {[review.currency!, otherCurrency].map((c) => <option key={c}>{c}</option>)}
-            </NativeSelect>
-          </label>
-        </Notice>
-      )}
+      {statement && <CurrencyNotice review={review} accounts={accounts} />}
       {missing.length > 0 && (
         <Notice tone={review.keepMissing ? "info" : "warning"} title={t(review.keepMissing ? "import.missingKept" : "import.missingTitle", { count: missing.length })}>
           <ul className="gap-x-6 sm:columns-2">
@@ -120,6 +110,25 @@ function ReviewNotices({ review, accounts }: { review: Review; accounts: Account
         </Notice>
       )}
     </div>
+  );
+}
+
+/** A statement in another currency than its account, or in one that couldn't be read: the amounts are converted, and the user can correct what they are in. */
+function CurrencyNotice({ review, accounts }: { review: Review; accounts: Account[] }) {
+  const account = accountCurrency(accounts), amounts = amountsCurrency(accounts), read = review.currency;
+  if (read === account && amounts === account) return null;
+  return (
+    <Notice>
+      <p>
+        {amounts === "BGN" && account === "EUR" ? t("import.currencyLeva")
+          : amounts !== account ? `${t("import.currencyMismatch", { statement: amounts, account })}${targetAccount(accounts) ? ` ${t("import.checkAccount")}` : ""}`
+          : read ? t("import.currencyCorrected", { statement: read, account }) : t("import.currencyUnknown")}
+      </p>
+      <label className="flex flex-wrap items-center gap-2 pt-1">
+        {t("import.amountsIn")}
+        <CurrencySelect className="h-10 w-24" value={amounts} onChange={(e) => patchReview({ amountsIn: e.target.value, problem: null })} />
+      </label>
+    </Notice>
   );
 }
 
