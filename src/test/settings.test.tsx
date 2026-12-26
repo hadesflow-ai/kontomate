@@ -1,7 +1,10 @@
 // Settings: the order of its sections, the backup notes, what delete-all does to the backups, and the file dialogs.
-import type { QueryClient } from "@tanstack/react-query";
-import { LockForm } from "@/components/AppLock";
+import { QueryClient } from "@tanstack/react-query";
+import { AppLockPanel, LockForm } from "@/components/AppLock";
 import { AlertDialog } from "@/components/ui/alert-dialog";
+import { toastCount } from "@/hooks/use-toast";
+import { t } from "@/i18n";
+import { LOCK_KEY } from "@/lib/app-lock";
 import { activate, check, done } from "@/lib/test/setup";
 import { askInDialog, type BackupStatus } from "@/lib/backup";
 import { config } from "@/lib/config";
@@ -10,7 +13,7 @@ import type { Review } from "@/lib/import-review";
 import { namesFrom } from "@/lib/own-names";
 import Settings from "@/pages/Settings";
 import { pageText } from "./pages";
-import { elements, named, run, serve } from "./run";
+import { elements, named, run, serve, words } from "./run";
 
 await activate("en");
 const missing = (text: string, ...parts: string[]) => parts.filter((p) => !text.includes(p));
@@ -56,6 +59,24 @@ check("a forgotten password: the lock screen says which folder, with a button to
 check("without the path there is no button", !locked().includes("Copy the folder's path") && locked().includes("KontoMate is locked"), locked());
 
 check("names: one per line, without empty ones and doubles", JSON.stringify(namesFrom(" Ivan  Ivanov \n\nИван Иванов\nIvan Ivanov")) === JSON.stringify(["Ivan Ivanov", "Иван Иванов"]), namesFrom(" Ivan  Ivanov \n\nИван Иванов\nIvan Ivanov"));
+
+// --- a change of the app lock that is refused
+serve({ [config.routes.lock]: new Error("wrong_password") });
+const client = new QueryClient();
+client.setQueryData(LOCK_KEY, { enabled: true, locked: false, idle_minutes: 15, wait_seconds: 0 });
+const lock = run({ type: AppLockPanel, props: {} }, client);
+const answer = async (press: () => void) => {
+  const before = toastCount();
+  press();
+  await new Promise((r) => setTimeout(r, 50));
+  return { corner: toastCount() - before, form: lock.all().filter((e) => e.props.role === "alert").map(words) };
+};
+const idle = await answer(() => named(lock.all(), "IdleSelect").props.onChange(5));
+check("other idle minutes that couldn't be saved: a message, as no form is open", idle.corner === 1 && !idle.form.length, idle);
+lock.find((e) => words(e) === t("lock.change"))!.props.onClick();
+const opened = lock.all().filter((e) => e.props.role === "alert");
+const changed = await answer(() => lock.find((e) => e.type === "form")!.props.onSubmit({ preventDefault: () => {} }));
+check("a form says it itself, and not before it was sent", !opened.length && !changed.corner && changed.form.length === 1, changed);
 
 // --- deleting everything
 serve({ [config.routes.dataDelete]: (p: { confirm: string }) => (p.confirm === "ИЗТРИЙ" ? { ok: true, copies_left: 0 } : new Error("invalid_input")) });

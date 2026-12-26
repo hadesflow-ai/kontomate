@@ -200,7 +200,8 @@ export function AppLockPanel() {
       toast({ title: t(done) });
       reset();
     } catch (e) {
-      setError(errorText(e));
+      if (mode) setError(errorText(e));
+      else toast({ title: t("common.notSaved"), description: errorText(e), variant: "destructive" }); // the idle minutes have no form
     } finally {
       setBusy(false);
     }
