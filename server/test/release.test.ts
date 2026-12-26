@@ -20,6 +20,7 @@ check("only the publish job may write", files.flatMap(({ text }) => text.match(/
 check("…which runs nothing from the repository or npm", !/checkout|setup-node|npm|npx|node /.test(publish.replace(/^\s*#.*$/gm, "")) && /needs: build/.test(publish), null);
 const order = ["npm ci", "npm run test:server", "npm run package", "start-packaged.mjs", "upload-artifact@"].map((s) => build.indexOf(s));
 check("what is uploaded was tested and started once", order.every((at, i) => at > (order[i - 1] ?? 0)) && !/--publish (always|onTag)/.test(release), order);
+check("a failing command stops its step, also on Windows", /^ {4}defaults:\n {6}run:\n {8}shell: bash/m.test(build) && !/shell: (pwsh|powershell|cmd)/.test(build), null);
 check("nothing in it comes from a cache", /package-manager-cache: false/.test(build) && !/^\s*cache:/m.test(build), null);
 
 const { electronFuses: fuses } = createRequire(path.resolve("package.json"))("./electron-builder.config.cjs") as { electronFuses?: Record<string, boolean> };

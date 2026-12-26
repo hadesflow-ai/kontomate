@@ -28,6 +28,9 @@ jobs:
           - os: ubuntu-latest
             args: --linux
     runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash # stops at the first command that fails; PowerShell, the default on Windows, only looks at the last one
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -40,7 +43,6 @@ jobs:
 
       - name: The tag matches package.json
         if: github.ref_type == 'tag'
-        shell: bash
         run: |
           v="$(node -p "require('./package.json').version")"
           [ "v$v" = "$GITHUB_REF_NAME" ] || { echo "Tag $GITHUB_REF_NAME but package.json says $v"; exit 1; }
@@ -61,7 +63,6 @@ jobs:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
 
       - name: Start the packaged app once
-        shell: bash
         run: |
           screen=""
           if [ "$RUNNER_OS" = Linux ]; then
@@ -72,7 +73,6 @@ jobs:
           $screen node scripts/start-packaged.mjs
 
       - name: SHA-256 checksums
-        shell: bash
         run: |
           cd release/out
           files=$(ls KontoMate-* | grep -Ev '\.(blockmap|yml)$')
