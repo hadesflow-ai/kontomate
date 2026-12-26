@@ -2414,20 +2414,16 @@ LANGUAGE sql STABLE AS $$
 $$;
 
 -- What an import added and still holds (27.11.2026), for imports.undo and the Import page's history:
---   transactions: the rows that point at the file (before the link existed: the rows saved in the same
---     database transaction as the file, which is exact, since a save is one call);
---   purchases: the lots of the file (the same fallback);
+--   transactions and purchases: the rows that point at the file (kontomate-schema.sql links the ones from before the link);
 --   holdings: the platform's positions, only while this is its latest positions file (each one replaces them).
 CREATE OR REPLACE FUNCTION api.import_rows(f imported_files, OUT tx bigint[], OUT lots bigint[], OUT acc bigint, OUT positions int)
 LANGUAGE plpgsql STABLE AS $$
 BEGIN
   tx := '{}'; lots := '{}'; positions := 0; acc := f.account_id;
   IF f.kind = 'transactions' THEN
-    tx := ARRAY(SELECT t.id FROM transactions t WHERE t.import_id = f.id
-      OR (t.import_id IS NULL AND t.created_at = f.imported_at AND (t.external_id LIKE 'import-%' OR t.external_id LIKE 'merged-%')));
+    tx := ARRAY(SELECT t.id FROM transactions t WHERE t.import_id = f.id);
   ELSIF f.kind = 'purchases' THEN
-    lots := ARRAY(SELECT pu.id FROM purchases pu WHERE pu.import_id = f.id
-      OR (pu.import_id IS NULL AND pu.source = 'document' AND pu.created_at = f.imported_at AND lower(pu.platform) = lower(f.platform)));
+    lots := ARRAY(SELECT pu.id FROM purchases pu WHERE pu.import_id = f.id);
   ELSE
     acc := coalesce(f.account_id, api.import_portfolio_account(f.platform));
     positions := cardinality(api.file_holdings(f));
@@ -3757,19 +3753,29 @@ BEGIN
   RETURN jsonb_build_object('ok', true);
 END $$;
 
--- Everything KontoMate stores about the user, as one JSON document (GDPR export): every table of api.user_tables(), the
--- settings by key, and the assets they refer to. Keys aren't in the database.
+-- Everything KontoMate stores about the user (GDPR export): the settings by key, every other table of api.user_tables() and
+-- the assets they refer to. Keys aren't in the database. In parts, because an answer over about 16 MB (30,000 payments)
+-- breaks PGlite, and then it answers nothing any more until a restart; server/export.ts joins them.
+-- {} → { exported_at, settings, assets, tables: [name] }; { table, skip } → that table's next rows in the order of its key,
+-- up to 2000 of them or 4 MB; [] after the last one.
 CREATE OR REPLACE FUNCTION api.f_data__export(p jsonb) RETURNS jsonb
 LANGUAGE plpgsql STABLE AS $$
-DECLARE t text; rows jsonb; res jsonb;
+DECLARE tables text[] := array_remove(api.user_tables(), 'user_settings'); t text := p->>'table'; k text; rows jsonb;
 BEGIN
-  SELECT jsonb_build_object('exported_at', now(), 'settings', coalesce(jsonb_object_agg(key, value), '{}')) INTO res FROM user_settings;
-  FOREACH t IN ARRAY array_remove(api.user_tables(), 'user_settings') LOOP
-    EXECUTE format('SELECT coalesce(jsonb_agg(to_jsonb(x)), ''[]'') FROM %I x', t) INTO rows;
-    res := res || jsonb_build_object(t, rows);
-  END LOOP;
-  RETURN res || jsonb_build_object('assets', (SELECT coalesce(jsonb_agg(to_jsonb(x)), '[]') FROM assets x
-    WHERE x.owner_user_id IS NOT NULL OR x.id IN (SELECT asset_id FROM holdings UNION SELECT asset_id FROM watchlist)));
+  IF t IS NULL THEN
+    RETURN jsonb_build_object('exported_at', now(), 'tables', tables, 'settings', (SELECT coalesce(jsonb_object_agg(key, value), '{}') FROM user_settings),
+      'assets', (SELECT coalesce(jsonb_agg(to_jsonb(x) ORDER BY x.id), '[]') FROM assets x
+        WHERE x.owner_user_id IS NOT NULL OR x.id IN (SELECT asset_id FROM holdings UNION SELECT asset_id FROM watchlist)));
+  END IF;
+  IF t <> ALL(tables) THEN PERFORM api.fail('invalid_input'); END IF;
+  SELECT string_agg(format('x.%I', a.attname), ', ' ORDER BY c.n) INTO k FROM pg_index i CROSS JOIN LATERAL unnest(i.indkey) WITH ORDINALITY c(att, n)
+  JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = c.att WHERE i.indrelid = t::regclass AND i.indisprimary;
+  EXECUTE format('SELECT coalesce(jsonb_agg(z.r ORDER BY z.n), ''[]'') FROM (
+      SELECT y.r, y.n, sum(octet_length(y.r::text)) OVER (ORDER BY y.n) AS size
+      FROM (SELECT to_jsonb(x) AS r, row_number() OVER (ORDER BY %1$s) AS n FROM (SELECT * FROM %2$I x ORDER BY %1$s OFFSET $1 LIMIT 2000) x) y) z
+    WHERE z.n = 1 OR z.size <= 4000000', k, t)
+  INTO rows USING coalesce(api.opt_num(p, 'skip'), 0)::int;
+  RETURN rows;
 END $$;
 
 -- Delete all personal finance data and the stored platform keys: what is left is a new account that keeps its settings and

@@ -98,9 +98,10 @@ for (const old of [false, true]) {
   const db = await openTestDb();
   await db.finance("assistant.propose", { method: "transactions.add", params: { booked_at: "2026-12-10", amount: -5, description: "Coffee with Ann" } });
   const data = await db.finance("data.export");
-  const tables = (await db.one("SELECT api.user_tables() AS t")).t.map((t) => (t === "user_settings" ? "settings" : t));
-  check("the export has every table with the owner's data", tables.filter((t) => !(t in data)), []);
-  check("and what is in it", [data.assistant_actions.length, Array.isArray(data.cost_targets), data.categories.length > 10, "assets" in data], [1, true, true, true]);
+  const part = (table, skip = 0) => db.finance("data.export", { table, skip });
+  check("the export has every table with the owner's data", ["user_settings", ...data.tables], (await db.one("SELECT api.user_tables() AS t")).t);
+  check("and what is in it", [(await part("assistant_actions")).length, await part("cost_targets"), (await part("categories")).length > 10, "settings" in data, "assets" in data], [1, [], true, true, true]);
+  check("a table in parts, without gaps", (await part("categories")).slice(4), await part("categories", 4));
   await db.finance("chat.clear");
   check("clearing the chat takes the proposals from it", await count(db, "assistant_actions"), 0);
 }
