@@ -1751,6 +1751,7 @@ const de: Messages = {
   "error.wrong_password": "Falsches Passwort.",
   "error.lock_wait": "Zu viele falsche Passwörter. Warte 30 Sekunden und versuche es erneut.",
   "error.password_too_short": "Das Passwort braucht mindestens 4 Zeichen.",
+  "error.password_min_length": "Das Passwort braucht mindestens {param} Zeichen.",
   "error.password_too_long": "Das Passwort ist zu lang.",
   "error.invalid_idle": "Wähle eine der Zeiten aus der Liste.",
   "error.lock_not_set": "Die App-Sperre ist aus.",

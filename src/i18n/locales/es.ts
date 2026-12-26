@@ -1751,6 +1751,7 @@ const es: Messages = {
   "error.wrong_password": "Contraseña incorrecta.",
   "error.lock_wait": "Demasiadas contraseñas incorrectas. Espera 30 segundos y vuelve a intentarlo.",
   "error.password_too_short": "La contraseña necesita al menos 4 caracteres.",
+  "error.password_min_length": "La contraseña necesita al menos {param} caracteres.",
   "error.password_too_long": "La contraseña es demasiado larga.",
   "error.invalid_idle": "Elige uno de los tiempos de la lista.",
   "error.lock_not_set": "El bloqueo está desactivado.",

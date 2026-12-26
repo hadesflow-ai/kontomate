@@ -1750,6 +1750,7 @@ const en = {
   "error.wrong_password": "Wrong password.",
   "error.lock_wait": "Too many wrong passwords. Wait 30 seconds and try again.",
   "error.password_too_short": "The password needs at least 4 characters.",
+  "error.password_min_length": "The password needs at least {param} characters.",
   "error.password_too_long": "The password is too long.",
   "error.invalid_idle": "Choose one of the times in the list.",
   "error.lock_not_set": "The app lock is off.",

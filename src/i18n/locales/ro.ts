@@ -1751,6 +1751,7 @@ const ro: Messages = {
   "error.wrong_password": "Parolă greșită.",
   "error.lock_wait": "Prea multe parole greșite. Așteaptă 30 de secunde și încearcă din nou.",
   "error.password_too_short": "Parola trebuie să aibă cel puțin 4 caractere.",
+  "error.password_min_length": "Parola trebuie să aibă cel puțin {param} caractere.",
   "error.password_too_long": "Parola este prea lungă.",
   "error.invalid_idle": "Alege unul dintre timpii din listă.",
   "error.lock_not_set": "Blocarea este dezactivată.",

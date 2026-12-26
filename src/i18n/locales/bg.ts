@@ -1751,6 +1751,7 @@ const bg: Messages = {
   "error.wrong_password": "Грешна парола.",
   "error.lock_wait": "Твърде много грешни пароли. Изчакайте 30 секунди и опитайте отново.",
   "error.password_too_short": "Паролата трябва да е поне 4 знака.",
+  "error.password_min_length": "Паролата трябва да е поне {param} знака.",
   "error.password_too_long": "Паролата е твърде дълга.",
   "error.invalid_idle": "Изберете едно от времената в списъка.",
   "error.lock_not_set": "Заключването е изключено.",

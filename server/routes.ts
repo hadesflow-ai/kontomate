@@ -340,11 +340,12 @@ export function createRoutes({ db, files, lock, ai: aiSettings, connections, mcp
   };
 
   if (!lock) return routes;
-  // While locked, every other route answers 423; an allowed request counts as activity for the idle lock.
+  // While locked, every other route answers 423. A request counts as activity for the idle lock, but not one from an
+  // AI app: it may ask all day while nobody is at the computer (Settings only asks for "info").
   return Object.fromEntries(Object.entries(routes).map(([key, handler]): [string, Handler] => [key,
     key === "POST /api/lock" ? handler : async (b) => {
       if (lock.isLocked()) return fail("app_locked", 423);
-      lock.touch();
+      if (key !== "POST /api/mcp" || b.action === "info") lock.touch();
       return handler(b);
     }]));
 }

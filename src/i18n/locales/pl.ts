@@ -1751,6 +1751,7 @@ const pl: Messages = {
   "error.wrong_password": "Błędne hasło.",
   "error.lock_wait": "Za dużo błędnych haseł. Poczekaj 30 sekund i spróbuj ponownie.",
   "error.password_too_short": "Hasło musi mieć co najmniej 4 znaki.",
+  "error.password_min_length": "Hasło musi mieć co najmniej {param} znaków.",
   "error.password_too_long": "Hasło jest za długie.",
   "error.invalid_idle": "Wybierz jeden z czasów z listy.",
   "error.lock_not_set": "Blokada jest wyłączona.",

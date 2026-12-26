@@ -1751,6 +1751,7 @@ const fr: Messages = {
   "error.wrong_password": "Mot de passe incorrect.",
   "error.lock_wait": "Trop de mots de passe incorrects. Attendez 30 secondes et réessayez.",
   "error.password_too_short": "Le mot de passe doit comporter au moins 4 caractères.",
+  "error.password_min_length": "Le mot de passe doit comporter au moins {param} caractères.",
   "error.password_too_long": "Le mot de passe est trop long.",
   "error.invalid_idle": "Choisissez une des durées de la liste.",
   "error.lock_not_set": "Le verrouillage est désactivé.",
