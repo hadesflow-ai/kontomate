@@ -1,20 +1,25 @@
 import { useState } from "react";
 import { PriceAttribution } from "@/components/finance/PriceAttribution";
 import { Link } from "react-router";
-import { Coins, FileUp, Loader2, PieChart, Plus, ReceiptText, Trash2 } from "lucide-react";
+import { useMutation } from "@tanstack/react-query";
+import { Coins, FileUp, Loader2, MoreHorizontal, Pencil, PieChart, Plus, ReceiptText, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { useToast } from "@/hooks/use-toast";
-import { useFinance, useFinanceMutation } from "@/lib/api";
+import { type ApiError, finance, useFinance, useFinanceMutation, useRefreshFinance } from "@/lib/api";
 import type { Holding, InvestmentIncome, Portfolio as PortfolioData, Purchase } from "@/lib/finance-types";
-import { ASSET_CLASS_LABEL, formatDate, formatEur, formatPct, formatQuantity, formatPrice } from "@/lib/format";
-import { t } from "@/i18n";
+import { ASSET_CLASS_LABEL, formatDate, formatMoney, formatPct, formatQuantity, formatPrice } from "@/lib/format";
+import { intlLocale, t } from "@/i18n";
+import { assetDetail, assetTitle, isMetal } from "@/lib/asset-name";
 import { displayName } from "@/lib/seed-names";
-import { ChangePill, ConfirmAction, EmptyState, ErrorState, Field, LoadingRows, Money, NativeSelect, Page, Panel, Stat } from "@/components/finance/ui";
+import { ChangePill, ConfirmAction, EmptyState, Field, LoadingRows, Money, NativeSelect, Page, Panel, QueryState, Stat } from "@/components/finance/ui";
 import { Breakdown, SimpleBars } from "@/components/finance/charts";
-import { cn } from "@/lib/utils";
 import { amountError, invalidProps, parseNum, quantityError } from "@/lib/validate";
 
 const Portfolio = () => {
@@ -24,149 +29,247 @@ const Portfolio = () => {
   return (
     <Page title={t("portfolio.title")} subtitle={t("portfolio.subtitle")} wide
       right={<AddAssetDialog />}>
-      {q.isLoading ? <LoadingRows rows={8} /> : q.error || !q.data ? <Panel><ErrorState error={q.error} onRetry={() => q.refetch()} /></Panel> : (
+      <QueryState query={q} loading={<LoadingRows rows={8} />}>
+        {(data) => (
         <div className="space-y-4">
           {/* Tablet (sidebar open, ~500 px of content): two columns, the profit/loss across both. */}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 md:grid-cols-2 lg:grid-cols-3">
-            <Stat label={t("portfolio.value")} value={<Money value={q.data.totals.value_eur} />} />
-            <Stat label={t("portfolio.invested")} value={<Money value={q.data.totals.cost_eur} />} />
-            <Stat className="md:col-span-2 lg:col-span-1" label={t("portfolio.pnl")} value={<Money value={q.data.totals.pnl_eur} tone="auto" sign />}
-              hint={q.data.totals.cost_eur ? formatPct((q.data.totals.pnl_eur / q.data.totals.cost_eur) * 100) : undefined} />
+            <Stat label={t("portfolio.value")} value={<Money value={data.totals.value_eur} />}
+              hint={data.totals.unpriced ? t("portfolio.unpriced", { count: data.totals.unpriced }) : undefined} />
+            <Stat label={t("portfolio.invested")} value={<Money value={data.totals.cost_eur} />} />
+            <Stat className="md:col-span-2 lg:col-span-1" label={t("portfolio.pnl")} value={<Money value={data.totals.pnl_eur} tone="auto" sign />}
+              hint={data.totals.cost_eur ? formatPct((data.totals.pnl_eur / data.totals.cost_eur) * 100) : undefined} />
           </div>
 
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
-            <Panel title={t("portfolio.allocation")}>
-              <Tabs defaultValue="class">
-                <TabsList className="mb-4 w-full">
-                  <TabsTrigger value="class" className="flex-1">{t("portfolio.byClass")}</TabsTrigger>
-                  <TabsTrigger value="platform" className="flex-1">{t("portfolio.byPlatform")}</TabsTrigger>
-                  <TabsTrigger value="currency" className="flex-1">{t("portfolio.byCurrency")}</TabsTrigger>
-                </TabsList>
-                <TabsContent value="class"><Breakdown data={q.data.by_class} stack /></TabsContent>
-                <TabsContent value="platform"><Breakdown data={q.data.by_platform} labels={{}} stack /></TabsContent>
-                <TabsContent value="currency"><Breakdown data={q.data.by_currency} labels={{}} stack /></TabsContent>
-              </Tabs>
+          {/* One under the other at every width: beside each other the table loses its last columns. */}
+          <Tabs defaultValue="class">
+            <Panel title={t("portfolio.allocation")} action={(
+              <TabsList>
+                <TabsTrigger value="class">{t("portfolio.byClass")}</TabsTrigger>
+                <TabsTrigger value="platform">{t("portfolio.byPlatform")}</TabsTrigger>
+                <TabsTrigger value="currency">{t("portfolio.byCurrency")}</TabsTrigger>
+              </TabsList>
+            )}>
+              <div className="max-w-2xl">
+                <TabsContent value="class" className="mt-0"><Breakdown data={data.by_class} /></TabsContent>
+                <TabsContent value="platform" className="mt-0"><Breakdown data={data.by_platform} labels={{}} /></TabsContent>
+                <TabsContent value="currency" className="mt-0"><Breakdown data={data.by_currency} labels={{}} /></TabsContent>
+              </div>
             </Panel>
-            <Panel title={t("portfolio.assets")} description={t("portfolio.positions", { count: q.data.items.length })} bodyClassName="p-0">
-              {q.data.items.length ? <HoldingsTable items={q.data.items} /> : (
-                <EmptyState icon={PieChart} title={t("portfolio.noAssets")}
-                  text={t("portfolio.noAssetsText")}
-                  action={<Button asChild variant="outline"><Link to="/import?kind=holdings">{t("import.positionsCta")}</Link></Button>} />
-              )}
-            </Panel>
-          </div>
+          </Tabs>
+          <Panel title={t("portfolio.assets")} description={t("portfolio.positions", { count: data.items.length })} bodyClassName="p-0">
+            {data.items.length ? <HoldingsTable items={data.items} /> : (
+              <EmptyState icon={PieChart} title={t("portfolio.noAssets")}
+                text={t("portfolio.noAssetsText")}
+                action={<Button asChild variant="outline"><Link to="/import?kind=holdings">{t("import.positionsCta")}</Link></Button>} />
+            )}
+          </Panel>
 
           <PurchasesPanel />
           <IncomePanel q={income} />
         </div>
-      )}
+        )}
+      </QueryState>
       <PriceAttribution />
     </Page>
   );
 };
 
+/** Positions typed in by hand or read from a file belong to the user: they can be priced and removed here. */
+const isOwn = (h: Holding) => h.provider === "manual" || h.provider === "import";
+/** The user sets the price where there is none, and changes the ones typed by hand (a price from the feed has a 24h change). */
+const canPrice = (h: Holding) => isOwn(h) && (h.unvalued !== null || h.price_source === "manual" || (h.provider === "manual" && h.change_24h_pct === null));
+
 function HoldingsTable({ items }: { items: Holding[] }) {
-  const del = useFinanceMutation("portfolio.manual_delete");
-  const { toast } = useToast();
-  const removeButton = (h: Holding) => (
-    <ConfirmAction
-      trigger={<Button variant="ghost" size="icon" aria-label={t("portfolio.remove", { symbol: h.symbol })}><Trash2 className="h-4 w-4" /></Button>}
-      title={t("portfolio.removeTitle", { symbol: h.symbol })} description={t("portfolio.removeText")}
-      confirmLabel={t("portfolio.removeConfirm")} pending={del.isPending}
-      onConfirm={() => del.mutate({ id: h.id }, {
-        onSuccess: () => toast({ title: t("portfolio.removed", { symbol: h.symbol }) }),
-        onError: (e) => toast({ title: t("portfolio.notRemoved"), description: e.message, variant: "destructive" }),
-      })} />
+  const [dialog, setDialog] = useState<{ kind: "price" | "remove"; item: Holding } | null>(null);
+  const grams = (h: Holding) => (h.unit === "g" ? ` ${t("portfolio.grams")}` : "");
+  const menu = (h: Holding) => isOwn(h) && (
+    <DropdownMenu modal={false}>
+      <DropdownMenuTrigger asChild>
+        <Button size="icon" variant="ghost" aria-label={t("importHub.moreFor", { name: assetTitle(h.symbol) })}><MoreHorizontal /></Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        {canPrice(h) && (
+          <DropdownMenuItem className="gap-2.5 py-2" onSelect={() => setDialog({ kind: "price", item: h })}>
+            <Pencil className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden /> {h.unvalued ? t("portfolio.addPrice") : t("portfolio.changePrice")}
+          </DropdownMenuItem>
+        )}
+        <DropdownMenuItem className="gap-2.5 py-2 text-destructive focus:text-destructive" onSelect={() => setDialog({ kind: "remove", item: h })}>
+          <Trash2 className="h-4 w-4 shrink-0" aria-hidden /> {t("portfolio.removeItem")}
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
+  // Never an empty or zero value: why there is none, and what to do about it.
+  const value = (h: Holding) => h.unvalued ? (
+    <span className="text-xs text-muted-foreground">
+      {h.unvalued === "no_rate" ? t("portfolio.noRate", { currency: h.value_currency ?? "" }) : t("portfolio.noPrice")}
+      {canPrice(h) && <button type="button" className="tap-target ml-auto block font-medium text-foreground underline underline-offset-4 hover:no-underline"
+        onClick={() => setDialog({ kind: "price", item: h })}>{t("portfolio.addPrice")}</button>}
+    </span>
+  ) : (
+    <>
+      <Money value={h.value_eur} />
+      {h.value_currency && h.value_currency !== "EUR" && <p className="stat-number text-xs text-muted-foreground">{formatMoney(h.value, h.value_currency)}</p>}
+    </>
+  );
+  const profit = (h: Holding) => h.pnl_eur !== null ? (
+    <>
+      <Money value={h.pnl_eur} tone="auto" sign />
+      {h.pnl_pct !== null && <p className="stat-number text-xs text-muted-foreground">{formatPct(h.pnl_pct)}</p>}
+    </>
+  ) : (
+    <span className="text-xs text-muted-foreground">
+      {h.avg_cost === null ? t("portfolio.noCost") : h.cost_eur === null && h.cost_currency ? t("portfolio.noRate", { currency: h.cost_currency }) : "—"}
+    </span>
+  );
+  const heading = (h: Holding) => (
+    <div className="flex items-center gap-2">
+      <span className="stat-number font-semibold">{assetTitle(h.symbol)}</span>
+      {!isMetal(h.symbol) && <span className="rounded border border-border px-1.5 text-[11px] text-muted-foreground">{ASSET_CLASS_LABEL[h.asset_class] ?? h.asset_class}</span>}
+    </div>
+  );
+
   return (
     <>
-    {/* Phones: one card per position, value and profit always on screen. */}
+    {/* Phones and tablets: one card per position, value and profit always on screen. */}
     <ul className="divide-y divide-border/60 lg:hidden">
-      {items.map((h) => {
-        const removable = h.provider === "manual" || h.provider === "import";
-        return (
-          <li key={h.id} className="px-4 py-3">
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <span className="stat-number font-semibold">{h.symbol}</span>
-                  <span className="rounded border border-border px-1.5 text-[11px] text-muted-foreground">{ASSET_CLASS_LABEL[h.asset_class] ?? h.asset_class}</span>
-                </div>
-                <p className="truncate text-xs text-muted-foreground">{displayName(h.name)}, {displayName(h.platform)}</p>
-              </div>
-              <div className="shrink-0 text-right text-sm">
-                <Money value={h.value_eur} />
-                {h.pnl_eur !== null
-                  ? <p className="text-xs"><Money value={h.pnl_eur} tone="auto" sign />{h.pnl_pct !== null && <span className="stat-number text-muted-foreground"> · {formatPct(h.pnl_pct)}</span>}</p>
-                  : <p className="text-xs text-muted-foreground">{t("portfolio.noCost")}</p>}
-              </div>
+      {items.map((h) => (
+        <li key={h.id} className="px-4 py-3">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              {heading(h)}
+              <p className="truncate text-xs text-muted-foreground">{assetDetail(h.symbol, h.name, h.platform)}</p>
             </div>
-            <div className="mt-1.5 flex items-center justify-between gap-2 text-xs text-muted-foreground">
-              <span className="stat-number">
-                {formatQuantity(h.quantity, 6)}{h.unit === "g" ? ` ${t("portfolio.grams")}` : ""} × {formatPrice(h.price, h.price_currency ?? "EUR")}
-              </span>
-              <span className="flex items-center gap-1">
-                {h.change_24h_pct !== null && <ChangePill pct={h.change_24h_pct} suffix={t("portfolio.h24")} className="min-w-0 px-1.5 py-0.5" />}
-                {removable && removeButton(h)}
-              </span>
+            <div className="shrink-0 text-right text-sm">
+              {value(h)}
+              {!h.unvalued && <div className="mt-0.5 text-xs">{profit(h)}</div>}
             </div>
-          </li>
-        );
-      })}
+          </div>
+          <div className="mt-1.5 flex items-center justify-between gap-2 text-xs text-muted-foreground">
+            <span className="stat-number">
+              {formatQuantity(h.quantity, 6)}{grams(h)}{h.price !== null && ` × ${formatPrice(h.price, h.price_currency ?? "EUR")}`}
+            </span>
+            <span className="flex items-center gap-1">
+              {h.change_24h_pct !== null && <ChangePill pct={h.change_24h_pct} suffix={t("portfolio.h24")} className="min-w-0 px-1.5 py-0.5" />}
+              {menu(h)}
+            </span>
+          </div>
+        </li>
+      ))}
     </ul>
     <div className="relative hidden overflow-x-auto modern-scrollbar lg:block">
-      <table className="w-full min-w-[760px] text-sm">
+      <table className="w-full text-sm">
         <thead>
           <tr className="border-b border-border text-left text-muted-foreground">
             <th scope="col" className="px-4 py-2.5 font-medium">{t("portfolio.asset")}</th>
             <th scope="col" className="px-2 py-2.5 text-right font-medium">{t("portfolio.quantity")}</th>
             <th scope="col" className="px-2 py-2.5 text-right font-medium">{t("portfolio.price")}</th>
             <th scope="col" className="px-2 py-2.5 text-right font-medium">{t("portfolio.valueCol")}</th>
-            <th scope="col" className="px-2 py-2.5 text-right font-medium">{t("portfolio.profit")}</th>
-            <th scope="col" className="w-10 px-2 py-2.5"><span className="sr-only">{t("portfolio.actions")}</span></th>
+            <th scope="col" className="hidden px-2 py-2.5 text-right font-medium xl:table-cell">{t("portfolio.profit")}</th>
+            <th scope="col" className="w-14 px-2 py-2.5"><span className="sr-only">{t("portfolio.actions")}</span></th>
           </tr>
         </thead>
         <tbody>
-          {items.map((h) => {
-            const removable = h.provider === "manual" || h.provider === "import";
-            return (
-              <tr key={h.id} className="border-b border-border/60 last:border-0">
-                <td className="px-4 py-2.5">
-                  <div className="flex items-center gap-2">
-                    <span className="stat-number font-semibold">{h.symbol}</span>
-                    <span className="rounded border border-border px-1.5 text-[11px] text-muted-foreground">{ASSET_CLASS_LABEL[h.asset_class] ?? h.asset_class}</span>
-                  </div>
-                  <p className="max-w-[16rem] truncate text-xs text-muted-foreground">{displayName(h.name)}, {displayName(h.platform)}</p>
-                </td>
-                <td className="px-2 py-2.5 text-right stat-number">{formatQuantity(h.quantity, 6)}{h.unit === "g" ? ` ${t("portfolio.grams")}` : ""}</td>
-                <td className="whitespace-nowrap px-2 py-2.5 text-right">
-                  <span className="stat-number">{formatPrice(h.price, h.price_currency ?? "EUR")}</span>
-                  {h.change_24h_pct !== null && (
-                    <div className="mt-1"><ChangePill pct={h.change_24h_pct} suffix={t("portfolio.h24")} className="min-w-0 px-1.5 py-0.5" /></div>
-                  )}
-                </td>
-                <td className="px-2 py-2.5 text-right">
-                  <Money value={h.value_eur} />
-                  {h.value_currency && h.value_currency !== "EUR" && <p className="stat-number text-xs text-muted-foreground">{formatPrice(h.value, h.value_currency)}</p>}
-                </td>
-                <td className="px-2 py-2.5 text-right">
-                  {h.pnl_eur !== null ? (
-                    <>
-                      <Money value={h.pnl_eur} tone="auto" sign />
-                      {h.pnl_pct !== null && <p className="stat-number text-xs text-muted-foreground">{formatPct(h.pnl_pct)}</p>}
-                    </>
-                  ) : <span className="text-xs text-muted-foreground">{t("portfolio.noCost")}</span>}
-                </td>
-                <td className="px-2 py-2.5 text-right">
-                  {removable && removeButton(h)}
-                </td>
-              </tr>
-            );
-          })}
+          {items.map((h) => (
+            <tr key={h.id} className="border-b border-border/60 last:border-0">
+              <td className="px-4 py-2.5">
+                {heading(h)}
+                <p className="max-w-[18rem] truncate text-xs text-muted-foreground">{assetDetail(h.symbol, h.name, h.platform)}</p>
+              </td>
+              <td className="whitespace-nowrap px-2 py-2.5 text-right stat-number">{formatQuantity(h.quantity, 6)}{grams(h)}</td>
+              <td className="whitespace-nowrap px-2 py-2.5 text-right">
+                <span className="stat-number">{formatPrice(h.price, h.price_currency ?? "EUR")}</span>
+                {h.change_24h_pct !== null && (
+                  <div className="mt-1"><ChangePill pct={h.change_24h_pct} suffix={t("portfolio.h24")} className="min-w-0 px-1.5 py-0.5" /></div>
+                )}
+              </td>
+              {/* A narrow window has no room for a profit column: it goes under the value, like on the cards. */}
+              <td className="px-2 py-2.5 text-right">{value(h)}{!h.unvalued && <div className="mt-0.5 text-xs xl:hidden">{profit(h)}</div>}</td>
+              <td className="hidden px-2 py-2.5 text-right xl:table-cell">{profit(h)}</td>
+              <td className="px-2 py-2.5 text-right">{menu(h)}</td>
+            </tr>
+          ))}
         </tbody>
       </table>
     </div>
+    {dialog?.kind === "price" && <PriceDialog item={dialog.item} onClose={() => setDialog(null)} />}
+    {dialog?.kind === "remove" && <RemoveDialog item={dialog.item} onClose={() => setDialog(null)} />}
     </>
+  );
+}
+
+/** The price of one unit, typed by the user. In euros when the position's currency has no exchange rate. */
+function PriceDialog({ item: h, onClose }: { item: Holding; onClose: () => void }) {
+  const noRate = h.unvalued === "no_rate";
+  const currency = noRate ? "EUR" : h.price_currency ?? h.cost_currency ?? "EUR";
+  const [price, setPrice] = useState(h.price !== null && !noRate ? String(h.price) : "");
+  const refresh = useRefreshFinance();
+  const { toast } = useToast();
+  const save = useMutation<unknown, ApiError, number>({
+    mutationFn: async (value) => {
+      // Marked as priced by hand: otherwise the file's price would win, and the typed one couldn't be changed later.
+      if (h.provider === "import") await finance("assets.upsert", { id: h.asset_id, price_source: "manual" });
+      try {
+        await finance("assets.set_price", { asset_id: h.asset_id, price: value, currency });
+      } catch (e) {
+        // An asset a connected platform reports too: the price then belongs to this position only.
+        if ((e as ApiError).code !== "asset_shared" || h.provider !== "manual") throw e;
+        await finance("portfolio.manual_upsert", { id: h.id, quantity: h.quantity, avg_cost: h.avg_cost, cost_currency: h.cost_currency ?? "EUR", note: h.note, price: value, price_currency: currency });
+      }
+    },
+    onSuccess: () => { refresh(); toast({ title: t("portfolio.priceSaved") }); onClose(); },
+    onError: (e) => toast({ title: t("portfolio.priceNotSaved"), description: e.message, variant: "destructive" }),
+  });
+  const error = amountError(price, { positive: true });
+  const valid = price.trim() !== "" && !error;
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{t("portfolio.priceOf", { name: assetTitle(h.symbol) })}</DialogTitle>
+          <DialogDescription>{noRate ? t("portfolio.priceNoRateText", { currency: h.value_currency ?? "" }) : t("portfolio.priceText")}</DialogDescription>
+        </DialogHeader>
+        <form id="price-form" onSubmit={(e) => { e.preventDefault(); if (valid && !save.isPending) save.mutate(parseNum(price)); }}>
+          <Field id="pr-price" label={t("markets.priceIn", { currency })} required error={error}>
+            <Input id="pr-price" inputMode="decimal" autoFocus value={price} {...invalidProps("pr-price", error)} onChange={(e) => setPrice(e.target.value)} />
+          </Field>
+        </form>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>{t("common.cancel")}</Button>
+          <Button type="submit" form="price-form" disabled={!valid || save.isPending}>{save.isPending && <Loader2 className="animate-spin" />}{t("common.save")}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function RemoveDialog({ item: h, onClose }: { item: Holding; onClose: () => void }) {
+  const del = useFinanceMutation("portfolio.manual_delete");
+  const { toast } = useToast();
+  const symbol = assetTitle(h.symbol);
+  return (
+    <AlertDialog open onOpenChange={(o) => !o && onClose()}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{t("portfolio.removeTitle", { symbol })}</AlertDialogTitle>
+          <AlertDialogDescription>{t("portfolio.removeText")}</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>{t("common.cancel")}</AlertDialogCancel>
+          <AlertDialogAction disabled={del.isPending} className="bg-destructive text-destructive-foreground hover:brightness-110"
+            onClick={(e) => {
+              e.preventDefault(); // stays open until the answer is there
+              del.mutate({ id: h.id }, {
+                onSuccess: () => { toast({ title: t("portfolio.removed", { symbol }) }); onClose(); },
+                onError: (err) => toast({ title: t("portfolio.notRemoved"), description: err.message, variant: "destructive" }),
+              });
+            }}>
+            {del.isPending && <Loader2 className="h-4 w-4 animate-spin" />} {t("portfolio.removeConfirm")}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }
 
@@ -175,19 +278,22 @@ function PurchasesPanel() {
   const q = useFinance<{ items: Purchase[] }>("portfolio.purchases");
   const del = useFinanceMutation("portfolio.delete_purchase");
   const { toast } = useToast();
-  const items = q.data?.items ?? [];
   const unitLabel = (p: Purchase) => (p.unit === "g" ? ` ${t("portfolio.grams")}` : "");
   return (
-    <Panel title={t("portfolio.purchases")} description={t("portfolio.purchasesText")} bodyClassName={items.length ? "p-0" : undefined}
+    <Panel title={t("portfolio.purchases")} description={t("portfolio.purchasesText")} bodyClassName={q.data?.items.length ? "p-0" : undefined}
       action={<Button asChild size="sm" variant="outline"><Link to="/import?kind=purchases"><Plus /> {t("portfolio.addPurchases")}</Link></Button>}>
-      {q.isLoading ? <LoadingRows rows={3} /> : q.error ? <ErrorState error={q.error} onRetry={() => q.refetch()} /> : items.length ? (
+      <QueryState query={q} loading={<LoadingRows rows={3} />} isEmpty={(d) => !d.items.length} empty={(
+        <EmptyState icon={ReceiptText} title={t("portfolio.noPurchases")} text={t("portfolio.noPurchasesText")}
+          action={<Button asChild variant="outline"><Link to="/import?kind=purchases"><FileUp /> {t("portfolio.addPurchases")}</Link></Button>} />
+      )}>
+        {({ items }) => (
         <>
         {/* Phones: one card per lot, what was paid always on screen. */}
         <ul className="divide-y divide-border/60 lg:hidden">
           {items.map((p) => (
             <li key={p.id} className="flex items-start justify-between gap-3 px-4 py-3">
               <div className="min-w-0">
-                <p className="text-sm"><span className="stat-number font-semibold">{p.symbol}</span>
+                <p className="text-sm"><span className="stat-number font-semibold">{assetTitle(p.symbol)}</span>
                   <span className="stat-number text-muted-foreground"> · {formatQuantity(p.quantity, 6)}{unitLabel(p)}</span></p>
                 <p className="truncate text-xs text-muted-foreground">
                   <span className="stat-number">{formatDate(p.bought_at)}</span> · {displayName(p.platform)}, {p.ref ? t("portfolio.orderRef", { ref: p.ref }) : t(p.source === "tick" ? "portfolio.fromTick" : "portfolio.byHand")}
@@ -211,7 +317,7 @@ function PurchasesPanel() {
           ))}
         </ul>
         <div className="relative hidden overflow-x-auto modern-scrollbar lg:block">
-          <table className="w-full min-w-[640px] text-sm">
+          <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-border text-left text-muted-foreground">
                 <th scope="col" className="px-4 py-2.5 font-medium">{t("accounts.date")}</th>
@@ -227,7 +333,7 @@ function PurchasesPanel() {
                 <tr key={p.id} className="border-b border-border/60 last:border-0">
                   <td className="whitespace-nowrap px-4 py-2.5">{formatDate(p.bought_at)}</td>
                   <td className="px-2 py-2.5">
-                    <span className="stat-number font-semibold">{p.symbol}</span>
+                    <span className="stat-number font-semibold">{assetTitle(p.symbol)}</span>
                     <p className="max-w-[16rem] truncate text-xs text-muted-foreground">
                       {displayName(p.platform)}, {p.ref ? t("portfolio.orderRef", { ref: p.ref }) : t(p.source === "tick" ? "portfolio.fromTick" : "portfolio.byHand")}
                     </p>
@@ -251,24 +357,29 @@ function PurchasesPanel() {
           </table>
         </div>
         </>
-      ) : (
-        <EmptyState icon={ReceiptText} title={t("portfolio.noPurchases")} text={t("portfolio.noPurchasesText")}
-          action={<Button asChild variant="outline"><Link to="/import?kind=purchases"><FileUp /> {t("portfolio.addPurchases")}</Link></Button>} />
-      )}
+        )}
+      </QueryState>
     </Panel>
   );
 }
 
+/** "2026-07" → "Jul 26" */
+const shortMonth = (period: string) => new Date(`${period}-01T00:00:00`).toLocaleDateString(intlLocale(), { month: "short", year: "2-digit" });
+
 function IncomePanel({ q }: { q: ReturnType<typeof useFinance<InvestmentIncome>> }) {
   return (
     <Panel title={t("portfolio.income")} description={t("portfolio.last12")}>
-      {q.isLoading ? <LoadingRows rows={3} /> : q.error || !q.data ? <ErrorState error={q.error} onRetry={() => q.refetch()} /> : q.data.items.length ? (
+      <QueryState query={q} loading={<LoadingRows rows={3} />} isEmpty={(d) => !d.items.length} empty={(
+        <EmptyState icon={Coins} title={t("portfolio.noIncome")} text={t("portfolio.noIncomeText")}
+          action={<Button asChild variant="outline"><Link to="/import?kind=holdings">{t("import.positionsCta")}</Link></Button>} />
+      )}>
+        {(data) => (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
           <div>
             <p className="text-sm text-muted-foreground">{t("common.total")}</p>
-            <Money value={q.data.total_eur} className="text-2xl" />
+            <Money value={data.total_eur} className="text-2xl" />
             <div className="mt-4">
-              <SimpleBars label={t("portfolio.incomeByMonth")} data={q.data.by_month.map((m) => ({ label: m.period.slice(5) + "." + m.period.slice(2, 4), value: m.amount_eur }))} />
+              <SimpleBars label={t("portfolio.incomeByMonth")} data={data.by_month.map((m) => ({ label: shortMonth(m.period), value: m.amount_eur }))} />
             </div>
           </div>
           <div className="max-h-80 overflow-y-auto modern-scrollbar">
@@ -277,21 +388,19 @@ function IncomePanel({ q }: { q: ReturnType<typeof useFinance<InvestmentIncome>>
                 <th scope="col" className="py-2 font-medium">{t("accounts.date")}</th><th scope="col" className="py-2 font-medium">{t("portfolio.asset")}</th><th scope="col" className="py-2 text-right font-medium">{t("accounts.amount")}</th>
               </tr></thead>
               <tbody>
-                {q.data.items.map((i) => (
+                {data.items.map((i) => (
                   <tr key={i.id} className="border-b border-border/60">
                     <td className="py-2 stat-number text-muted-foreground">{formatDate(i.paid_at)}</td>
-                    <td className="py-2">{i.symbol ?? "—"} <span className="text-xs text-muted-foreground">{i.kind === "interest" ? t("portfolio.interest") : t("portfolio.dividend")}, {displayName(i.platform)}</span></td>
-                    <td className="py-2 text-right"><Money value={i.amount_eur} /></td>
+                    <td className="py-2">{i.symbol ? assetTitle(i.symbol) : "—"} <span className="text-xs text-muted-foreground">{i.kind === "interest" ? t("portfolio.interest") : t("portfolio.dividend")}, {displayName(i.platform)}</span></td>
+                    <td className="py-2 text-right">{i.amount_eur === null ? <Money value={i.amount} currency={i.currency} /> : <Money value={i.amount_eur} />}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
         </div>
-      ) : (
-        <EmptyState icon={Coins} title={t("portfolio.noIncome")} text={t("portfolio.noIncomeText")}
-          action={<Button asChild variant="outline"><Link to="/import?kind=holdings">{t("import.positionsCta")}</Link></Button>} />
-      )}
+        )}
+      </QueryState>
     </Panel>
   );
 }
@@ -301,8 +410,9 @@ const PRESETS: Record<string, { asset_class: string; price_source: string; symbo
   gold: { asset_class: "gold", price_source: "metals", symbol: "XAU", price_symbol: "XAU", name: "Злато (грам)", unit: "g" },
   silver: { asset_class: "silver", price_source: "metals", symbol: "XAG", price_symbol: "XAG", name: "Сребро (грам)", unit: "g" },
   crypto: { asset_class: "crypto", price_source: "coingecko" },
-  stock: { asset_class: "stock", price_source: "twelvedata" },
-  etf: { asset_class: "etf", price_source: "twelvedata" },
+  // No feed for these: the price is the one the user types, or the one a connected platform reports.
+  stock: { asset_class: "stock", price_source: "manual" },
+  etf: { asset_class: "etf", price_source: "manual" },
   other: { asset_class: "other", price_source: "manual" },
 };
 
@@ -329,7 +439,7 @@ function AddAssetDialog() {
         symbol: metal ? preset.symbol : f.symbol.trim().toUpperCase(),
         name: metal ? preset.name : f.name.trim() || f.symbol.trim().toUpperCase(),
         asset_class: preset.asset_class, currency: "EUR", price_source: preset.price_source,
-        price_symbol: metal ? preset.price_symbol : f.price_symbol.trim() || null, unit: preset.unit ?? "unit",
+        price_symbol: metal ? preset.price_symbol : kind === "crypto" ? f.price_symbol.trim() || null : null, unit: preset.unit ?? "unit",
       },
       quantity: num(f.quantity), avg_cost: num(f.avg_cost), cost_currency: "EUR",
       price: preset.price_source === "manual" ? num(f.price) : null, note: f.note.trim() || null,
@@ -364,9 +474,8 @@ function AddAssetDialog() {
               <Field id="as-name" label={t("portfolio.name")}><Input id="as-name" value={f.name} maxLength={120} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
             </div>
           )}
-          {(kind === "crypto" || kind === "stock" || kind === "etf") && (
-            <Field id="as-psym" label={kind === "crypto" ? "CoinGecko ID" : t("portfolio.twelveSymbol")}
-              hint={kind === "crypto" ? t("portfolio.coingeckoHint") : t("portfolio.twelveHint")}>
+          {kind === "crypto" && (
+            <Field id="as-psym" label="CoinGecko ID" hint={t("portfolio.coingeckoHint")}>
               <Input id="as-psym" value={f.price_symbol} maxLength={60} onChange={(e) => setF({ ...f, price_symbol: e.target.value })} />
             </Field>
           )}
