@@ -804,7 +804,7 @@ const fr: Messages = {
   "portfolio.addPrice": "Ajouter un cours",
   "portfolio.changePrice": "Modifier le cours",
   "portfolio.priceOf": "Cours de {name}",
-  "portfolio.priceText": "Ce que vaut une unité aujourd’hui. KontoMate l’utilise jusqu’à ce que vous le modifiiez.",
+  "portfolio.priceText": "Ce que vaut une unité aujourd’hui. KontoMate l’utilise jusqu’à ce que vous le modifiiez ou importiez un fichier avec un nouveau prix.",
   "portfolio.priceNoRateText": "Il n’y a pas de taux de change pour {currency}. Saisissez en euros ce que vaut une unité aujourd’hui.",
   "portfolio.priceSaved": "Cours enregistré",
   "portfolio.priceNotSaved": "Cours non enregistré",

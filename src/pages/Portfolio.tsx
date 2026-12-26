@@ -210,7 +210,7 @@ function PriceDialog({ item: h, onClose }: { item: Holding; onClose: () => void 
   const { toast } = useToast();
   const save = useMutation<unknown, ApiError, number>({
     mutationFn: async (value) => {
-      // Marked as priced by hand: otherwise the file's price would win, and the typed one couldn't be changed later.
+      // Marked as priced by hand: otherwise the file's price would win, and the typed one couldn't be changed later. The next file with a price replaces it.
       if (h.provider === "import") await finance("assets.upsert", { id: h.asset_id, price_source: "manual" });
       try {
         await finance("assets.set_price", { asset_id: h.asset_id, price: value, currency });

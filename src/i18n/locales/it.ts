@@ -804,7 +804,7 @@ const it: Messages = {
   "portfolio.addPrice": "Aggiungi un prezzo",
   "portfolio.changePrice": "Cambia il prezzo",
   "portfolio.priceOf": "Prezzo di {name}",
-  "portfolio.priceText": "Quanto costa oggi una unità. KontoMate lo usa finché non lo cambi.",
+  "portfolio.priceText": "Quanto costa oggi una unità. KontoMate lo usa finché non lo cambi o non importi un file con un nuovo prezzo.",
   "portfolio.priceNoRateText": "Non c’è un cambio per {currency}. Inserisci in euro quanto costa oggi una unità.",
   "portfolio.priceSaved": "Prezzo salvato",
   "portfolio.priceNotSaved": "Prezzo non salvato",

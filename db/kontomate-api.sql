@@ -2120,6 +2120,10 @@ BEGIN
     n := n + 1;
   END LOOP;
   UPDATE holdings SET import_id = api.first_file_id(ids) WHERE account_id = acc_id AND asset_id = ANY (seen);
+  -- A price typed by hand (assets.set_price) holds until a file brings one that has an exchange rate.
+  PERFORM api.f_assets__set_price(jsonb_build_object('asset_id', a.id, 'price', h.provider_price, 'currency', h.provider_price_currency))
+  FROM holdings h JOIN assets a ON a.id = h.asset_id
+  WHERE h.account_id = acc_id AND a.id = ANY (seen) AND api.to_eur(h.provider_price, h.provider_price_currency) > 0 AND a.price_source = 'manual' AND a.owner_user_id = api.uid();
   IF NOT coalesce((p->>'keep_missing')::boolean, false) THEN
     SELECT coalesce(jsonb_agg(jsonb_build_object('id', id, 'asset_id', asset_id, 'symbol', symbol, 'name', asset_name, 'asset_class', asset_class,
       'quantity', quantity, 'value_eur', value_eur) ORDER BY value_eur DESC NULLS LAST, symbol), '[]') INTO removed

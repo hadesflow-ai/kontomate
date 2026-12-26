@@ -804,7 +804,7 @@ const de: Messages = {
   "portfolio.addPrice": "Kurs eintragen",
   "portfolio.changePrice": "Kurs ändern",
   "portfolio.priceOf": "Kurs von {name}",
-  "portfolio.priceText": "Was ein Stück heute kostet. KontoMate rechnet damit, bis du ihn änderst.",
+  "portfolio.priceText": "Was ein Stück heute kostet. KontoMate rechnet damit, bis du ihn änderst oder eine Datei mit einem neuen Preis importierst.",
   "portfolio.priceNoRateText": "Für {currency} gibt es keinen Wechselkurs. Gib in Euro ein, was ein Stück heute kostet.",
   "portfolio.priceSaved": "Kurs gespeichert",
   "portfolio.priceNotSaved": "Kurs nicht gespeichert",

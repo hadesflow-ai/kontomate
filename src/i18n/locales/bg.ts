@@ -804,7 +804,7 @@ const bg: Messages = {
   "portfolio.addPrice": "Добавяне на цена",
   "portfolio.changePrice": "Промяна на цената",
   "portfolio.priceOf": "Цена на {name}",
-  "portfolio.priceText": "Колко струва една бройка днес. KontoMate я използва, докато не я промените.",
+  "portfolio.priceText": "Колко струва една бройка днес. KontoMate я използва, докато не я промените или не импортирате файл с нова цена.",
   "portfolio.priceNoRateText": "Няма обменен курс за {currency}. Въведете в евро колко струва една бройка днес.",
   "portfolio.priceSaved": "Цената е записана",
   "portfolio.priceNotSaved": "Цената не е записана",

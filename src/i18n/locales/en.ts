@@ -803,7 +803,7 @@ const en = {
   "portfolio.addPrice": "Add a price",
   "portfolio.changePrice": "Change the price",
   "portfolio.priceOf": "Price of {name}",
-  "portfolio.priceText": "What one unit costs today. KontoMate uses it until you change it.",
+  "portfolio.priceText": "What one unit costs today. KontoMate uses it until you change it or import a file with a new price.",
   "portfolio.priceNoRateText": "There is no exchange rate for {currency}. Enter in euros what one unit costs today.",
   "portfolio.priceSaved": "Price saved",
   "portfolio.priceNotSaved": "Price not saved",

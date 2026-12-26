@@ -804,7 +804,7 @@ const ro: Messages = {
   "portfolio.addPrice": "Adaugă un preț",
   "portfolio.changePrice": "Schimbă prețul",
   "portfolio.priceOf": "Prețul pentru {name}",
-  "portfolio.priceText": "Cât costă azi o unitate. KontoMate îl folosește până îl schimbi.",
+  "portfolio.priceText": "Cât costă azi o unitate. KontoMate îl folosește până îl schimbi sau imporți un fișier cu un preț nou.",
   "portfolio.priceNoRateText": "Nu există curs de schimb pentru {currency}. Introdu în euro cât costă azi o unitate.",
   "portfolio.priceSaved": "Preț salvat",
   "portfolio.priceNotSaved": "Prețul nu a fost salvat",
