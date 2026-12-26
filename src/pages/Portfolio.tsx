@@ -295,9 +295,9 @@ function PurchasesPanel() {
             <li key={p.id} className="flex items-start justify-between gap-3 px-4 py-3">
               <div className="min-w-0">
                 <p className="text-sm"><span className="stat-number font-semibold">{assetTitle(p.symbol)}</span>
-                  <span className="stat-number text-muted-foreground"> · {formatQuantity(p.quantity, 6)}{unitLabel(p)}</span></p>
+                  <span className="stat-number text-muted-foreground">, {formatQuantity(p.quantity, 6)}{unitLabel(p)}</span></p>
                 <p className="truncate text-xs text-muted-foreground">
-                  <span className="stat-number">{formatDate(p.bought_at)}</span> · {displayName(p.platform)}, {p.ref ? t("portfolio.orderRef", { ref: p.ref }) : t(p.source === "tick" ? "portfolio.fromTick" : "portfolio.byHand")}
+                  <span className="stat-number">{formatDate(p.bought_at)}</span>, {displayName(p.platform)}, {p.ref ? t("portfolio.orderRef", { ref: p.ref }) : t(p.source === "tick" ? "portfolio.fromTick" : "portfolio.byHand")}
                 </p>
               </div>
               <div className="flex shrink-0 items-start gap-1">

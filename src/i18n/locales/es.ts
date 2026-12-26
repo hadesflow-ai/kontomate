@@ -664,7 +664,7 @@ const es: Messages = {
   "support.subtitle": "Respuestas sobre cómo usar KontoMate",
   "support.reportProblem": "Informar de un problema",
   "support.articles": "Artículos de ayuda",
-  "support.articlesText": "Guías breves de cada parte de KontoMate. El soporte con IA responde en tu idioma.",
+  "support.articlesText": "Guías breves de cada parte de KontoMate.",
   "support.searchArticles": "Buscar en los artículos",
   "support.noArticles": "Ningún artículo coincide",
   "settings.failed": "No funcionó",

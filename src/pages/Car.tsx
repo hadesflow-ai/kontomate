@@ -80,7 +80,7 @@ function CarDialog({ item: car, onClose, onSaved }: ItemDialogProps) {
               onConfirm={() => del.mutate({ id: car.id }, { onSuccess: () => { toast({ title: t("car.itemDeleted") }); onClose(); } })} />
           )}
           <Button variant="outline" onClick={onClose}>{t("common.cancel")}</Button>
-          <Button type="submit" form="car-form" disabled={!f.name.trim() || !!yearError || !!budgetErr || save.isPending}>{save.isPending && <Loader2 className="animate-spin" />}{t("plan.saveChanges")}</Button>
+          <Button type="submit" form="car-form" disabled={!f.name.trim() || !!yearError || !!budgetErr || save.isPending}>{save.isPending && <Loader2 className="animate-spin" />}{car.id ? t("plan.saveChanges") : t("car.addItem")}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

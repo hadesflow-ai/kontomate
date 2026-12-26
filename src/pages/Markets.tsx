@@ -6,11 +6,12 @@ import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 import { useFinance, useFinanceMutation } from "@/lib/api";
+import { assetDetail, assetTitle, isMetal } from "@/lib/asset-name";
 import type { Asset, WatchItem } from "@/lib/finance-types";
 import { ASSET_CLASS_LABEL, formatPrice, formatRelative } from "@/lib/format";
 import { t } from "@/i18n";
-import { displayName } from "@/lib/seed-names";
-import { amountError, invalidProps, numText, parseNum, percentError } from "@/lib/validate";
+import { suggestedThreshold, thresholdFor, type PriceAlertKind } from "@/lib/price-alert";
+import { amountError, invalidProps, parseNum, percentError } from "@/lib/validate";
 import { NumberInput } from "@/components/finance/NumberInput";
 import { ChangePill, EmptyState, ErrorState, Field, LoadingRows, NativeSelect, Page, Panel } from "@/components/finance/ui";
 import { Sparkline } from "@/components/finance/charts";
@@ -28,15 +29,16 @@ const Markets = () => {
       {q.isLoading ? <LoadingRows rows={6} /> : q.error || !q.data ? <Panel><ErrorState error={q.error} onRetry={() => q.refetch()} /></Panel> : q.data.items.length ? (
         <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {q.data.items.map((w) => {
+            const title = assetTitle(w.symbol);
             return (
               <li key={w.asset_id} className="rounded-md border border-border bg-card p-4">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <p className="stat-number font-semibold">{w.symbol}</p>
-                    <p className="truncate text-xs text-muted-foreground">{displayName(w.name)}, {ASSET_CLASS_LABEL[w.asset_class] ?? w.asset_class}{w.held ? `, ${t("markets.inPortfolio")}` : ""}</p>
+                    <p className="stat-number font-semibold">{title}</p>
+                    <p className="truncate text-xs text-muted-foreground">{assetDetail(w.symbol, w.name, isMetal(w.symbol) ? null : ASSET_CLASS_LABEL[w.asset_class] ?? w.asset_class, w.held ? t("markets.inPortfolio") : null)}</p>
                   </div>
-                  <Button variant="ghost" size="icon" className="-mr-2 -mt-2" aria-label={t("markets.removeFromList", { symbol: w.symbol })}
-                    onClick={() => remove.mutate({ asset_id: w.asset_id }, { onSuccess: () => toast({ title: t("markets.removed", { symbol: w.symbol }) }) })}>
+                  <Button variant="ghost" size="icon" className="-mr-2 -mt-2" aria-label={t("markets.removeFromList", { symbol: title })}
+                    onClick={() => remove.mutate({ asset_id: w.asset_id }, { onSuccess: () => toast({ title: t("markets.removed", { symbol: title }) }) })}>
                     <X className="h-4 w-4" />
                   </Button>
                 </div>
@@ -47,7 +49,7 @@ const Markets = () => {
                       {w.change_24h_pct === null ? <span className="text-sm text-muted-foreground">{t("markets.no24h")}</span> : <ChangePill pct={w.change_24h_pct} suffix={t("portfolio.h24")} />}
                     </p>
                   </div>
-                  <Sparkline data={w.history} up={w.history.length > 1 ? w.history[w.history.length - 1].close >= w.history[0].close : undefined} />
+                  {w.history.length > 1 && <Sparkline data={w.history} up={w.history[w.history.length - 1].close >= w.history[0].close} />}
                 </div>
                 <div className="mt-3 flex items-center justify-between border-t border-border pt-3 text-xs text-muted-foreground">
                   <span>{w.updated_at ? t("markets.updated", { when: formatRelative(w.updated_at) }) : t("markets.noPrice")}</span>
@@ -104,9 +106,9 @@ function AddWatchDialog() {
               {search.isLoading ? <li className="p-3"><LoadingRows rows={2} /></li> : (search.data?.items ?? []).map((a) => (
                 <li key={a.id}>
                   <button type="button" className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-accent focus-visible:bg-accent focus-visible:outline-none"
-                    onClick={() => add.mutate({ asset_id: a.id }, done(a.symbol))}>
-                    <span className="stat-number w-16 font-semibold">{a.symbol}</span>
-                    <span className="min-w-0 flex-1 truncate text-muted-foreground">{displayName(a.name)}</span>
+                    onClick={() => add.mutate({ asset_id: a.id }, done(assetTitle(a.symbol)))}>
+                    <span className="stat-number min-w-16 font-semibold">{assetTitle(a.symbol)}</span>
+                    <span className="min-w-0 flex-1 truncate text-muted-foreground">{assetDetail(a.symbol, a.name)}</span>
                     <span className="stat-number">{a.price !== null ? formatPrice(a.price, a.price_currency ?? "EUR") : ""}</span>
                   </button>
                 </li>
@@ -150,8 +152,8 @@ function AddWatchDialog() {
 }
 
 function PriceAlertDialog({ item, onClose }: { item: WatchItem; onClose: () => void }) {
-  const [kind, setKind] = useState("price_above");
-  const [threshold, setThreshold] = useState(item.price ? numText(Number((item.price * 1.1).toPrecision(4)), "quantity") : "");
+  const [kind, setKind] = useState<PriceAlertKind>("price_above");
+  const [threshold, setThreshold] = useState(suggestedThreshold("price_above", item.price));
   const save = useFinanceMutation("alerts.upsert");
   const { toast } = useToast();
   const thErr = kind === "price_change_pct" ? percentError(threshold, 100) : amountError(threshold, { positive: true, kind: "quantity" });
@@ -159,7 +161,7 @@ function PriceAlertDialog({ item, onClose }: { item: WatchItem; onClose: () => v
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{t("markets.alertFor", { symbol: item.symbol })}</DialogTitle>
+          <DialogTitle>{t("markets.alertFor", { symbol: assetTitle(item.symbol) })}</DialogTitle>
           <DialogDescription>{t("markets.alertNow", { price: item.price !== null ? formatPrice(item.price, item.currency ?? "EUR") : "—", unit: item.unit === "g" ? t("markets.perGramLong") : "" })}</DialogDescription>
         </DialogHeader>
         <form id="alert-form" className="grid gap-3" onSubmit={(e) => {
@@ -171,7 +173,11 @@ function PriceAlertDialog({ item, onClose }: { item: WatchItem; onClose: () => v
           });
         }}>
           <Field id="al-kind" label={t("markets.when")}>
-            <NativeSelect id="al-kind" value={kind} onChange={(e) => setKind(e.target.value)}>
+            <NativeSelect id="al-kind" value={kind} onChange={(e) => {
+              const next = e.target.value as PriceAlertKind;
+              setThreshold(thresholdFor(next, { kind, value: threshold }, item.price));
+              setKind(next);
+            }}>
               <option value="price_above">{t("markets.priceAbove")}</option>
               <option value="price_below">{t("markets.priceBelow")}</option>
               <option value="price_change_pct">{t("markets.changeAbove")}</option>

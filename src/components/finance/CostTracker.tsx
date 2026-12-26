@@ -73,10 +73,11 @@ export function CostTracker({ cfg }: { cfg: TrackerConfig }) {
   return (
     <Page title={tk("title")} subtitle={tk("subtitle")} wide
       right={item && (
-        <>
+        // The two buttons go below each other where the window is too narrow for both.
+        <div className="flex max-w-[calc(100vw-1.5rem)] flex-wrap justify-end gap-2">
           <Button size="sm" variant="outline" onClick={() => setEditingItem(blank)}><Plus /> {tk("addItem")}</Button>
           <Button size="sm" onClick={() => setEditingCost({ kind: cfg.defaultCostKind, spent_at: todayIso(), currency: item.currency })}><Plus /> {tk("addCost")}</Button>
-        </>
+        </div>
       )}>
       {list.isLoading ? <LoadingRows rows={6} /> : list.error ? <Panel><ErrorState error={list.error} onRetry={() => list.refetch()} /></Panel> : !item ? (
         <Panel>
@@ -128,7 +129,7 @@ function ItemOverview({ cfg, tk, item, onEditItem, onEditCost }: { cfg: TrackerC
             <p className="text-lg font-semibold">{item.name}{!item.is_active && <span className="ml-2 text-sm font-normal text-muted-foreground">{tk("inactive")}</span>}</p>
             <p className="text-sm text-muted-foreground">
               {cfg.describe(item) || tk("noDetails")}
-              {item.is_default && <> · {tk("bankDefault")}</>}
+              {item.is_default && `, ${tk("bankDefault")}`}
             </p>
           </div>
           <NativeSelect aria-label={tk("year")} className="h-9 w-24" value={year} onChange={(e) => setYear(Number(e.target.value))}>
@@ -206,9 +207,10 @@ function MonthsPanel({ tk, overview: d, budget }: { tk: Tk; overview: Overview; 
                   {!hidden && budget !== null && <div className="absolute inset-y-[-3px] w-px bg-foreground/60" style={{ left: `${(budget / max) * 100}%` }} />}
                 </div>
                 {(top || !!m.income) && (
-                  <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                    {top}{over && <span className="text-destructive"> · {tk("overBudget")}</span>}
-                    {!!m.income && <span className="text-success">{top ? " · " : ""}{tk("incomeMonth", { amount: formatMoney(m.income, "EUR") })}</span>}
+                  <p className="mt-0.5 flex flex-wrap gap-x-3 text-xs text-muted-foreground">
+                    {top && <span>{top}</span>}
+                    {over && <span className="text-destructive">{tk("overBudget")}</span>}
+                    {!!m.income && <span className="text-success">{tk("incomeMonth", { amount: formatMoney(m.income, "EUR") })}</span>}
                   </p>
                 )}
               </div>
@@ -281,8 +283,8 @@ function CostsPanel({ cfg, tk, costs, lastOdometer, onEdit }: { cfg: TrackerConf
                     <p className="text-sm font-medium">{tk(`kind.${c.kind}`)}</p>
                     <p className="truncate text-xs text-muted-foreground" title={c.note ?? c.bank_text ?? ""}>
                       <span className="stat-number">{formatDate(c.spent_at)}</span>
-                      {(c.note || c.bank_text) ? ` · ${c.note || c.bank_text}` : ""}
-                      {cfg.odometer && c.odometer != null ? ` · ${formatNumber(c.odometer, 0)} ${tk("km")}` : ""}
+                      {(c.note || c.bank_text) ? `, ${c.note || c.bank_text}` : ""}
+                      {cfg.odometer && c.odometer != null ? `, ${formatNumber(c.odometer, 0)} ${tk("km")}` : ""}
                     </p>
                     <p className="flex items-center gap-1 text-xs text-muted-foreground">
                       {c.transaction_id ? <><Landmark className="h-3.5 w-3.5" aria-hidden /> {tk("fromBank")}</> : tk("byHand")}
@@ -416,7 +418,7 @@ function CostDialog({ cfg, tk, cost, items, itemId, onClose }: { cfg: TrackerCon
         </form>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>{t("common.cancel")}</Button>
-          <Button type="submit" form="cost-form" disabled={!valid || save.isPending}>{save.isPending && <Loader2 className="animate-spin" />}{t("plan.saveChanges")}</Button>
+          <Button type="submit" form="cost-form" disabled={!valid || save.isPending}>{save.isPending && <Loader2 className="animate-spin" />}{cost.id ? t("plan.saveChanges") : tk("addCost")}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -482,7 +484,7 @@ function ReminderDialog({ cfg, tk, reminder, itemId, onClose }: { cfg: TrackerCo
         </form>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>{t("common.cancel")}</Button>
-          <Button type="submit" form="rem-form" disabled={!f.due_date || !!dateErr || !!amountErr || save.isPending}>{save.isPending && <Loader2 className="animate-spin" />}{t("plan.saveChanges")}</Button>
+          <Button type="submit" form="rem-form" disabled={!f.due_date || !!dateErr || !!amountErr || save.isPending}>{save.isPending && <Loader2 className="animate-spin" />}{reminder.id ? t("plan.saveChanges") : t("common.add")}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

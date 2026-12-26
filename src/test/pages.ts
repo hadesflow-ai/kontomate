@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router";
 import { LanguageProvider } from "@/i18n/provider";
+import { PrivacyProvider } from "@/lib/privacy";
 import { ThemeProvider } from "@/lib/theme";
 
 // The theme asks the window for the system's colours; nothing else needs one to render.
@@ -16,8 +17,8 @@ export function pageHtml(page: ReactElement, answers: Answer[], at = "/", seed?:
   const client = new QueryClient();
   for (const [method, data, params = {}] of answers) client.setQueryData(["finance", 1, method, params], data); // as in useFinance
   seed?.(client);
-  return renderToStaticMarkup(createElement(ThemeProvider, null, createElement(LanguageProvider, null,
-    createElement(QueryClientProvider, { client }, createElement(MemoryRouter, { initialEntries: [at] }, page)))));
+  return renderToStaticMarkup(createElement(ThemeProvider, null, createElement(LanguageProvider, null, createElement(PrivacyProvider, null,
+    createElement(QueryClientProvider, { client }, createElement(MemoryRouter, { initialEntries: [at] }, page))))));
 }
 
 const ENTITIES: Record<string, string> = { "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": '"', "&#x27;": "'" };

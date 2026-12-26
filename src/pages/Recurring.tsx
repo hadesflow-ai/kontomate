@@ -11,8 +11,7 @@ import type { PlanSummary, RecurringInvestment } from "@/lib/finance-types";
 import { formatDate, formatMoney, formatPeriod, formatQuantity } from "@/lib/format";
 import { sumsByCurrency } from "@/lib/currencies";
 import { CurrencySelect } from "@/components/finance/CurrencySelect";
-import { assetTitle } from "@/lib/asset-name";
-import { displayName } from "@/lib/seed-names";
+import { assetDetail, assetTitle } from "@/lib/asset-name";
 import { NumberInput } from "@/components/finance/NumberInput";
 import { ConfirmAction, EmptyState, ErrorState, Field, LoadingRows, Money, NativeSelect, Page, Panel } from "@/components/finance/ui";
 import { cn } from "@/lib/utils";
@@ -260,7 +259,7 @@ function RecurringDialog({ item, onClose }: { item: Partial<RecurringInvestment>
                 <Field id="ri-asset" label={t("recurring.asset")} required className="col-span-2">
                   <NativeSelect id="ri-asset" value={f.asset_id} onChange={(e) => setF({ ...f, asset_id: e.target.value })}>
                     <option value="">{assets.isLoading ? t("common.loading") : t("recurring.chooseAsset")}</option>
-                    {(assets.data?.items ?? []).map((a) => <option key={a.id} value={a.id}>{a.symbol} · {displayName(a.name)}</option>)}
+                    {(assets.data?.items ?? []).map((a) => <option key={a.id} value={a.id}>{[assetTitle(a.symbol), assetDetail(a.symbol, a.name)].filter(Boolean).join(", ")}</option>)}
                   </NativeSelect>
                 </Field>
                 <Field id="ri-qty" label={unit === "g" ? `${t("recurring.quantity")} (${t("portfolio.grams")})` : t("recurring.quantity")} required error={qtyErr}>

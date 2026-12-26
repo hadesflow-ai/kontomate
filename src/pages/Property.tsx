@@ -85,7 +85,7 @@ function PropertyDialog({ item: p, onClose, onSaved }: ItemDialogProps) {
               onConfirm={() => del.mutate({ id: p.id }, { onSuccess: () => { toast({ title: t("property.itemDeleted") }); onClose(); } })} />
           )}
           <Button variant="outline" onClick={onClose}>{t("common.cancel")}</Button>
-          <Button type="submit" form="property-form" disabled={!f.name.trim() || !!budgetErr || save.isPending}>{save.isPending && <Loader2 className="animate-spin" />}{t("plan.saveChanges")}</Button>
+          <Button type="submit" form="property-form" disabled={!f.name.trim() || !!budgetErr || save.isPending}>{save.isPending && <Loader2 className="animate-spin" />}{p.id ? t("plan.saveChanges") : t("property.addItem")}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

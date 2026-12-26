@@ -38,7 +38,7 @@ const Support = () => {
                     <summary className="cursor-pointer list-none text-sm font-semibold marker:hidden">
                       <span className="flex items-center justify-between gap-2">{a.title}<span className="text-muted-foreground transition-transform group-open:rotate-90" aria-hidden>›</span></span>
                     </summary>
-                    <p className="mt-2 text-sm leading-relaxed text-muted-foreground" lang="en">{a.body}</p>
+                    <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{a.body}</p>
                   </details>
                 </li>
               ))}

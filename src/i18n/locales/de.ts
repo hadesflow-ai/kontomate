@@ -664,7 +664,7 @@ const de: Messages = {
   "support.subtitle": "Antworten zur Nutzung von KontoMate",
   "support.reportProblem": "Problem melden",
   "support.articles": "Hilfeartikel",
-  "support.articlesText": "Kurze Anleitungen zu jedem Teil von KontoMate. Der KI-Support antwortet in deiner Sprache.",
+  "support.articlesText": "Kurze Anleitungen zu jedem Teil von KontoMate.",
   "support.searchArticles": "Artikel durchsuchen",
   "support.noArticles": "Kein passender Artikel",
   "settings.failed": "Hat nicht geklappt",

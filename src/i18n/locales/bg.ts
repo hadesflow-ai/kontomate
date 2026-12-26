@@ -664,7 +664,7 @@ const bg: Messages = {
   "support.subtitle": "Отговори как да използвате KontoMate",
   "support.reportProblem": "Съобщете за проблем",
   "support.articles": "Помощни статии",
-  "support.articlesText": "Кратки ръководства за всяка част от KontoMate. AI поддръжката отговаря на вашия език.",
+  "support.articlesText": "Кратки ръководства за всяка част от KontoMate.",
   "support.searchArticles": "Търсене в статиите",
   "support.noArticles": "Няма подходяща статия",
   "settings.failed": "Не успя",

@@ -663,7 +663,7 @@ const en = {
   "support.subtitle": "Answers about using KontoMate",
   "support.reportProblem": "Report a problem",
   "support.articles": "Help articles",
-  "support.articlesText": "Short guides to every part of KontoMate. The AI support answers in your language.",
+  "support.articlesText": "Short guides to every part of KontoMate.",
   "support.searchArticles": "Search the articles",
   "support.noArticles": "No article matches",
   "settings.failed": "Didn't work",

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router";
-import { Bell, BellRing, CheckCheck, Loader2, Plus, Trash2 } from "lucide-react";
+import { Bell, BellRing, CheckCheck, ChevronRight, Loader2, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -13,6 +13,7 @@ import { NumberInput } from "@/components/finance/NumberInput";
 import { ConfirmAction, EmptyState, ErrorState, Field, LoadingRows, NativeSelect, Page, Panel } from "@/components/finance/ui";
 import { cn } from "@/lib/utils";
 import { t, type MessageKey } from "@/i18n";
+import { assetTitle } from "@/lib/asset-name";
 import { displayName } from "@/lib/seed-names";
 import { amountError, invalidProps, parseNum, percentError } from "@/lib/validate";
 
@@ -20,8 +21,8 @@ const kindLabel = (k: AlertKind) => t(`alerts.kind.${k}` as MessageKey);
 
 function describe(r: AlertRule): string {
   switch (r.kind) {
-    case "price_above": case "price_below": return `${r.asset_symbol}: ${kindLabel(r.kind).toLowerCase()} ${formatPrice(r.threshold, r.asset_currency ?? "EUR")}`;
-    case "price_change_pct": return t("alerts.desc.change", { symbol: r.asset_symbol ?? "", pct: r.threshold });
+    case "price_above": case "price_below": return `${assetTitle(r.asset_symbol ?? "")}: ${kindLabel(r.kind).toLowerCase()} ${formatPrice(r.threshold, r.asset_currency ?? "EUR")}`;
+    case "price_change_pct": return t("alerts.desc.change", { symbol: assetTitle(r.asset_symbol ?? ""), pct: r.threshold });
     case "budget_exceeded": return t("alerts.desc.budget", { category: r.category_name ? displayName(r.category_name) : t("alerts.desc.wholeBudget"), pct: r.threshold });
     case "large_expense": return t("alerts.desc.largeExpense", { amount: formatEur(r.threshold) });
     case "low_balance": return t("alerts.desc.lowBalance", { account: displayName(r.account_name), amount: formatEur(r.threshold) });
@@ -59,6 +60,8 @@ const Alerts = () => {
                         <span className="block text-sm text-muted-foreground">{maskAmounts(it.body)}</span>
                       </span>
                       <span className="shrink-0 text-xs text-muted-foreground">{formatRelative(it.created_at)}</span>
+                      {/* Only the rows that open a page have a chevron; the others keep its room, so the times line up. */}
+                      {it.link ? <ChevronRight className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden /> : <span className="w-4 shrink-0" aria-hidden />}
                     </button>
                   </li>
                 ))}
