@@ -1,5 +1,6 @@
 import type { Account } from "@/lib/finance-types";
 import { t } from "@/i18n";
+import { formatDate, formatMoney } from "@/lib/format";
 import { amountError, typedNumber } from "@/lib/validate";
 
 /** What the pages do with accounts, without the drawing. Numbers may arrive as strings. */
@@ -24,10 +25,19 @@ export const mergeTargets = (a: Account, all: Account[]) => all.filter((o) => o.
 export const suggestedTarget = (a: Account, targets: Account[]) =>
   String((targets.find((o) => o.id === a.same_as) ?? (targets.length === 1 ? targets[0] : undefined))?.id ?? "");
 
-/** Marked as a credit card, a balance above zero could be a debt or money paid in advance: only the user knows. */
-export const asksOwed = (a: Account) => a.kind === "bank" && a.provider === "import" && Number(a.anchor_amount ?? 0) > 0;
+/**
+ * On a card, a known balance above zero (typed in, or a statement's) could be a debt read with the wrong sign or money
+ * paid in advance: only the user knows. The server turns that balance around (accounts.update owed), not today's.
+ */
+const mayBeOwed = (a: Account) => a.provider === "import" && Number(a.anchor_amount ?? 0) > 0;
+/** Asked when a bank account is marked as a credit card. */
+export const asksOwed = (a: Account) => a.kind === "bank" && mayBeOwed(a);
+/** Whether a card's menu offers to make it a debt. */
+export const canBeOwed = (a: Account) => a.kind === "credit_card" && mayBeOwed(a);
+/** The balance those questions are about, and its day. */
+export const knownBalance = (a: Account) => ({ amount: formatMoney(a.anchor_amount, a.currency), date: formatDate(a.anchor_date) });
 
-/** A card whose balance is above zero: paid in advance, or a debt that was read with the wrong sign. */
+/** A card whose balance today is above zero. */
 export const isPaidAhead = (a: Account) => a.kind === "credit_card" && Number(a.balance ?? 0) > 0;
 
 export const canSwitchToEuro = (a: Account) => a.currency === "BGN" && (a.provider === "import" || a.provider === "manual");

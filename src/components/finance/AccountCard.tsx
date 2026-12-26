@@ -9,7 +9,7 @@ import { DeleteImportedAccount, MergeAccount, RenameAccount } from "@/components
 import { Notice } from "@/components/finance/Notice";
 import { NumberInput } from "@/components/finance/NumberInput";
 import { Field, Money } from "@/components/finance/ui";
-import { asksOwed, canSwitchToEuro, isPaidAhead, mergeTargets } from "@/lib/accounts";
+import { asksOwed, canBeOwed, canSwitchToEuro, isPaidAhead, knownBalance, mergeTargets } from "@/lib/accounts";
 import { useFinanceMutation } from "@/lib/api";
 import type { Account } from "@/lib/finance-types";
 import { formatDate, formatEur, formatMoney, MASK, todayIso, valuesHidden } from "@/lib/format";
@@ -65,7 +65,7 @@ export function AccountCard({ account: a, all, onShow }: { account: Account; all
             {imported && item("rename", Pencil, t("accounts.rename"))}
             {imported && item("merge", Combine, t("accounts.merge"))}
             {canSwitchToEuro(a) && item("euro", Euro, t("accounts.toEuro"))}
-            {imported && ahead && item("owed", HandCoins, t("accounts.oweThis"))}
+            {canBeOwed(a) && item("owed", HandCoins, t("accounts.oweThis"))}
             {(a.kind === "bank" || isCard) && item("kind", isCard ? Landmark : CreditCard, t(isCard ? "accounts.markBank" : "accounts.markCard"))}
             {imported && (
               <>
@@ -99,7 +99,7 @@ export function AccountCard({ account: a, all, onShow }: { account: Account; all
       {imported && <MergeAccount account={a} targets={mergeTargets(a, all)} {...dialog("merge")} />}
       {imported && <DeleteImportedAccount id={a.id} name={`${displayName(a.platform)} · ${accountLabel(a)}`} {...dialog("delete")} />}
       <KindDialog account={a} {...dialog("kind")} />
-      <Ask {...dialog("owed")} title={t("accounts.oweTitle", { name })} text={t("accounts.oweText", { amount: formatMoney(Math.abs(a.balance ?? 0), currency) })}
+      <Ask {...dialog("owed")} title={t("accounts.oweTitle", { name })} text={t("accounts.oweText", knownBalance(a))}
         confirm={t("accounts.oweConfirm")} method="accounts.update" params={{ id: a.id, kind: "credit_card", owed: true }} done={t("accounts.balanceSaved")} />
       <Ask {...dialog("euro")} title={t("accounts.toEuroTitle", { name })} confirm={t("accounts.toEuro")} method="accounts.to_euro" params={{ id: a.id }} done={t("accounts.toEuroDone", { name })}
         text={`${a.balance === null ? "" : `${t("accounts.toEuroBalance", { from: formatMoney(a.balance, "BGN"), to: formatEur(a.balance_eur) })} `}${t("accounts.toEuroText")}`} />
@@ -177,7 +177,7 @@ function KindDialog({ account: a, ...dialog }: { account: Account; open: boolean
   const [owed, setOwed] = useState<boolean | null>(null);
   const [missing, setMissing] = useState(false);
   useEffect(() => { if (dialog.open) { setOwed(null); setMissing(false); } }, [dialog.open]);
-  const name = displayName(a.name), amount = formatMoney(Math.abs(Number(a.balance ?? a.anchor_amount ?? 0)), a.balance_currency ?? a.currency);
+  const name = displayName(a.name), amount = formatMoney(Math.abs(Number(a.balance ?? 0)), a.balance_currency ?? a.currency);
   return (
     <Ask {...dialog} title={t(toCard ? "accounts.cardTitle" : "accounts.bankTitle", { name })}
       text={t(toCard ? "accounts.cardText" : Number(a.balance ?? 0) < 0 ? "accounts.bankOverdraft" : "accounts.bankText", { amount })}
@@ -186,7 +186,7 @@ function KindDialog({ account: a, ...dialog }: { account: Account; open: boolean
       ready={() => { setMissing(question && owed === null); return !question || owed !== null; }}>
       {question && (
         <fieldset aria-describedby={missing ? `owed-${a.id}-error` : undefined}>
-          <legend className="mb-2 text-sm font-medium">{t("accounts.oweQuestion", { amount })}</legend>
+          <legend className="mb-2 text-sm font-medium">{t("accounts.oweQuestion", knownBalance(a))}</legend>
           <div className="grid gap-2">
             {[true, false].map((v) => (
               <label key={String(v)} className={cn("flex cursor-pointer items-start gap-3 rounded-md border p-3 text-sm has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring",

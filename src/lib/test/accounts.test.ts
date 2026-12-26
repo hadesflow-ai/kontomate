@@ -1,7 +1,8 @@
 /** Accounts: what a new one sends, which ones can be merged, what a total leaves out. Run: npm run test:ui-lib accounts */
 import type { Account } from "@/lib/finance-types";
 import { activate, check, done } from "./setup";
-import { asksOwed, bankAccounts, cashTotal, canSwitchToEuro, emptyAccount, mergeTargets, newAccountErrors, newAccountCall, suggestedTarget } from "@/lib/accounts";
+import { asksOwed, bankAccounts, canBeOwed, cashTotal, canSwitchToEuro, emptyAccount, isPaidAhead, knownBalance, mergeTargets, newAccountErrors, newAccountCall, suggestedTarget } from "@/lib/accounts";
+import { t } from "@/i18n";
 
 await activate("en");
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -23,6 +24,14 @@ const account = (id: number, more: Partial<Account> = {}) =>
   check("a balance above zero on a statement's account needs the question", asksOwed(account(1, { anchor_amount: 450 })));
   check("a minus, no balance or a connected account doesn't",
     !asksOwed(account(1, { anchor_amount: -320 })) && !asksOwed(account(1)) && !asksOwed(account(1, { anchor_amount: 450, provider: "enable_banking" })));
+  // The server turns the last known balance around, whatever came after it: that is the one to ask about.
+  const spent = account(1, { anchor_amount: "100.00" as unknown as number, anchor_date: "2026-12-10", balance: -200 });
+  check("the question names the known balance and its day", t("accounts.oweQuestion", knownBalance(spent)) === "The balance as of 10/12/2026 is €100.00. Do you owe it?", t("accounts.oweQuestion", knownBalance(spent)));
+  check("in the account's own currency", knownBalance({ ...spent, currency: "USD", balance_currency: "EUR" }).amount === "$100.00", knownBalance({ ...spent, currency: "USD" }));
+  const card = (anchor_amount: number | null, balance: number) => account(1, { kind: "credit_card", anchor_amount, anchor_date: "2026-12-10", balance });
+  check("a card read with the wrong sign can be turned into a debt, also after payments", canBeOwed(card(100, 150)) && canBeOwed(card(100, -50)));
+  check("one that was owed and then overpaid can't", isPaidAhead(card(-100, 200)) && !canBeOwed(card(-100, 200)) && !canBeOwed(card(null, 20)));
+  check("nor a connected one", !canBeOwed({ ...card(100, 100), provider: "enable_banking" }) && !canBeOwed(spent));
   check("only leva typed in or imported can become euro", canSwitchToEuro(account(1, { currency: "BGN" })) && canSwitchToEuro(account(1, { currency: "BGN", provider: "manual", kind: "manual" }))
     && !canSwitchToEuro(account(1)) && !canSwitchToEuro(account(1, { currency: "BGN", provider: "enable_banking" })));
 }
