@@ -1,0 +1,28 @@
+# Once a week: one pull request with the small updates, one per big one, and one for the GitHub actions. A new version
+# waits a week first, since a hijacked one is usually found within days. Fixes for known security holes don't wait.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+    groups:
+      small-updates:
+        update-types: [minor, patch]
+    ignore:
+      # A newer PGlite can't open the databases of this one: that needs a step that moves the user's data over.
+      - dependency-name: "@electric-sql/pglite"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]
