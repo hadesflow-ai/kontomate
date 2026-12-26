@@ -1,24 +1,24 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
-import { ArrowLeftRight, CheckCircle2, CreditCard, Landmark, Loader2, Plus, Receipt, RotateCcw } from "lucide-react";
+import { ArrowLeftRight, CheckCircle2, Landmark, Plus, Receipt, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
 import { useFinance, useFinanceMutation } from "@/lib/api";
 import type { Account, Category, Transaction, TransactionList, TransferCandidate } from "@/lib/finance-types";
-import { formatDate, formatEur, PROVIDER_LABEL, todayIso } from "@/lib/format";
+import { bankAccounts, cashTotal, mergeTargets } from "@/lib/accounts";
+import { formatDate, formatEur } from "@/lib/format";
 import { ConfirmAction, EmptyState, ErrorState, LoadingRows, Money, Page, Panel } from "@/components/finance/ui";
 import { cn } from "@/lib/utils";
 import { t } from "@/i18n";
-import { accountLabel, displayName } from "@/lib/seed-names";
-import { amountError, dateError, invalidProps, numText, parseNum } from "@/lib/validate";
-import { changeFilters, filterQuery, listParams, NO_FILTERS, readFilters, type TxFilters } from "@/lib/transactions";
+import { displayName } from "@/lib/seed-names";
+import { accountName, changeFilters, filterQuery, listParams, NO_FILTERS, readFilters, type TxFilters } from "@/lib/transactions";
+import { AccountCard } from "@/components/finance/AccountCard";
+import { AddAccountDialog } from "@/components/finance/AddAccountDialog";
 import { Notice } from "@/components/finance/Notice";
-import { NumberInput } from "@/components/finance/NumberInput";
 import { TransactionDialog } from "@/components/finance/TransactionDialog";
 import { TransactionFilters } from "@/components/finance/TransactionFilters";
 import { TransactionTable } from "@/components/finance/TransactionTable";
-import { DeleteImportedAccount, MergeAccount, RenameAccount } from "@/components/finance/ImportedAccountActions";
+import { MergeAccount } from "@/components/finance/ImportedAccountActions";
 
 const PAGE = 100;
 /** Prices and the bank sync change balances while the page is open. */
@@ -53,11 +53,16 @@ const Accounts = () => {
 
   const all = accounts.data?.items ?? [];
   const visible = all.filter((a) => !a.is_hidden);
-  const totalCash = visible.reduce((s, a) => s + (a.balance_eur ?? 0), 0);
+  const money = cashTotal(visible);
+  const banks = bankAccounts(visible);
+  // Accounts from statements that are connected by now: both count until they are merged.
+  const twins = visible.flatMap((a) => { const other = all.find((o) => o.id === a.same_as); return other ? [{ a, other }] : []; });
+  const [merging, setMerging] = useState<{ open: boolean; account?: Account }>({ open: false });
+  const [adding, setAdding] = useState(query.get("add") === "account"); // /accounts?add=account opens the dialog
 
   // A link to a chosen list opens at the list, not at the accounts above it.
   const list = useRef<HTMLDivElement>(null);
-  const arrived = useRef(query.size > 0);
+  const arrived = useRef(filterQuery(filters).size > 0);
   const loading = accounts.isLoading || txs.isLoading; // the page has its full height after both
   useEffect(() => {
     if (!arrived.current || loading) return;
@@ -68,15 +73,33 @@ const Accounts = () => {
   return (
     <Page title={t("accounts.title")} subtitle={t("accounts.subtitle")}>
       <div className="space-y-4">
-        <Panel title={t("accounts.accounts")} description={visible.length ? t("accounts.totalAvailable", { amount: formatEur(totalCash) }) : undefined}>
-          {accounts.isLoading ? <LoadingRows rows={3} /> : accounts.error ? <ErrorState error={accounts.error} onRetry={() => accounts.refetch()} /> : visible.length ? (
-            <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {visible.map((a) => <AccountCard key={a.id} account={a} others={visible} />)}
-            </ul>
-          ) : (
-            // Banks: manual statement import only for now.
-            <EmptyState icon={Landmark} title={t("accounts.noAccounts")} text={t("accounts.noAccountsTextImport")}
-              action={<Button asChild><Link to="/import?kind=transactions">{t("import.statementCta")}</Link></Button>} />
+        <Panel title={t("accounts.accounts")}
+          description={visible.length ? [t("accounts.totalAvailable", { amount: formatEur(money.eur) }), money.unvalued.length && t("accounts.notCounted", { names: money.unvalued.map(accountName).join(", ") })].filter(Boolean).join(". ") : undefined}
+          action={banks.length > 0 && <Button size="sm" className="h-11 sm:h-9" onClick={() => setAdding(true)}><Plus /> {t("accounts.addAccount")}</Button>}>
+          {accounts.isLoading ? <LoadingRows rows={3} /> : accounts.error ? <ErrorState error={accounts.error} onRetry={() => accounts.refetch()} /> : (
+            <div className="space-y-3">
+              {twins.map(({ a, other }) => (
+                <Notice key={a.id} tone="warning" title={t("accounts.sameTitle", { name: accountName(a), other: accountName(other) })}
+                  action={<Button size="sm" variant="outline" className="h-11 shrink-0 sm:h-9" onClick={() => setMerging({ open: true, account: a })}>{t("accounts.mergeConfirm")}</Button>}>
+                  <p className="text-muted-foreground">{t("accounts.sameText")}</p>
+                </Notice>
+              ))}
+              {!banks.length && (
+                <EmptyState icon={Landmark} title={t("accounts.noAccounts")} text={t("accounts.noAccountsTextImport")}
+                  action={(
+                    <div className="flex flex-wrap justify-center gap-2">
+                      <Button onClick={() => setAdding(true)}><Plus /> {t("accounts.addAccount")}</Button>
+                      <Button variant="outline" asChild><Link to="/import?kind=transactions">{t("import.statementCta")}</Link></Button>
+                    </div>
+                  )} />
+              )}
+              <ul className="grid grid-cols-1 gap-3 min-[900px]:grid-cols-2 xl:grid-cols-3">
+                {visible.map((a) => (
+                  <AccountCard key={a.id} account={a} all={all}
+                    onShow={() => { show({ ...NO_FILTERS, period: "all", account: String(a.id) }); list.current?.scrollIntoView({ block: "start" }); }} />
+                ))}
+              </ul>
+            </div>
           )}
         </Panel>
 
@@ -138,111 +161,13 @@ const Accounts = () => {
           </Panel>
         </div>
       </div>
+      <AddAccountDialog open={adding} onOpenChange={(o) => { setAdding(o); if (!o && query.has("add")) show(filters); }} />
+      {merging.account && <MergeAccount account={merging.account} targets={mergeTargets(merging.account, all)} open={merging.open} onOpenChange={(open) => setMerging((m) => ({ ...m, open }))} />}
       <TransactionDialog open={dialog.open} tx={dialog.tx} onOpenChange={(o) => setDialog((d) => ({ ...d, open: o }))}
         accounts={all} categories={categories.data?.items ?? []} account={filters.account} />
     </Page>
   );
 };
-
-/**
- * One account. Manual accounts and imported ones (statements, credit cards) get their balance typed in; an
- * imported account then follows its imported transactions from that balance on its date. A credit card shows
- * what is owed (its balance is negative), and any bank account can be marked as a credit card and back.
- */
-function AccountCard({ account: a, others }: { account: Account; others: Account[] }) {
-  const [editing, setEditing] = useState(false);
-  const [amount, setAmount] = useState("");
-  const [asOf, setAsOf] = useState(todayIso());
-  const setBalance = useFinanceMutation("accounts.set_balance");
-  const update = useFinanceMutation("accounts.update");
-  const { toast } = useToast();
-  const isCard = a.kind === "credit_card";
-  const imported = a.balance_editable && a.kind !== "manual";
-  const owed = isCard && a.balance !== null ? -a.balance : null;
-  const amountErr = amountError(amount, { negative: true });
-  const asOfErr = imported ? dateError(asOf, { max: todayIso() }) : undefined;
-  const startEdit = () => {
-    setAmount(a.balance === null ? "" : numText(isCard ? -a.balance : a.balance));
-    setAsOf(todayIso());
-    setEditing(true);
-  };
-  return (
-    <li className="rounded-md border border-border bg-background/40 p-4">
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <p className="flex items-center gap-1.5 truncate font-semibold">
-            {isCard && <CreditCard className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />}
-            <span className="truncate">{displayName(a.name)}</span>
-          </p>
-          <p className="truncate text-xs text-muted-foreground">{displayName(a.platform)}{a.iban ? `, ${a.iban}` : ""}</p>
-        </div>
-        <span className="shrink-0 rounded border border-border px-1.5 py-0.5 text-[11px] text-muted-foreground">
-          {isCard ? t("accounts.creditCard") : PROVIDER_LABEL[a.provider] ?? a.provider}
-        </span>
-      </div>
-      {isCard ? (
-        <>
-          <p className="mt-3 text-xs text-muted-foreground">{t("accounts.owed")}</p>
-          <p><Money value={owed} currency={a.balance_currency ?? a.currency} className="text-xl" /></p>
-        </>
-      ) : (
-        <p className="mt-3"><Money value={a.balance} currency={a.balance_currency ?? a.currency} className="text-xl" /></p>
-      )}
-      <p className="mt-0.5 text-xs text-muted-foreground">
-        {a.balance_as_of ? t("accounts.asOf", { date: formatDate(a.balance_as_of) }) : imported ? t("accounts.noBalanceImported") : t("accounts.noBalance")}
-        {a.balance_currency && a.balance_currency !== "EUR" && a.balance_eur !== null ? `, ≈ ${formatEur(Math.abs(a.balance_eur))}` : ""}
-      </p>
-      {imported && a.anchor_date && <p className="text-[11px] text-muted-foreground">{t("accounts.followsImports", { date: formatDate(a.anchor_date) })}</p>}
-      {a.balance_editable && (editing ? (
-        <form className="mt-3 space-y-2" onSubmit={(e) => {
-          e.preventDefault();
-          if (amountErr || asOfErr) return;
-          const n = parseNum(amount);
-          setBalance.mutate({ id: a.id, amount: isCard ? -n : n, ...(imported ? { as_of: asOf } : {}) }, {
-            onSuccess: () => { setEditing(false); toast({ title: t("accounts.balanceSaved") }); },
-            onError: (err) => toast({ title: t("accounts.balanceNotSaved"), description: err.message, variant: "destructive" }),
-          });
-        }}>
-          <NumberInput aria-label={isCard ? t("accounts.owedFor", { name: displayName(a.name) }) : t("accounts.newBalance", { name: displayName(a.name) })}
-            signed value={amount} {...invalidProps(`bal-${a.id}`, amountErr)} onChange={(e) => setAmount(e.target.value)} autoFocus />
-          {amountErr && <p id={`bal-${a.id}-error`} className="text-xs text-destructive">{amountErr}</p>}
-          {imported && (
-            <label className="block space-y-1 text-xs text-muted-foreground">
-              <span>{t("accounts.balanceOn")}</span>
-              <Input type="date" min="1900-01-01" max={todayIso()} value={asOf} {...invalidProps(`asof-${a.id}`, asOfErr)} onChange={(e) => setAsOf(e.target.value)} />
-            </label>
-          )}
-          {asOfErr && <p id={`asof-${a.id}-error`} className="text-xs text-destructive">{asOfErr}</p>}
-          <div className="flex gap-2">
-            <Button type="submit" size="sm" disabled={setBalance.isPending || !amount || !!amountErr || !!asOfErr}>{setBalance.isPending && <Loader2 className="animate-spin" />}{t("common.save")}</Button>
-            <Button type="button" size="sm" variant="ghost" onClick={() => setEditing(false)}>{t("common.cancel")}</Button>
-          </div>
-        </form>
-      ) : (
-        <Button variant="link" size="sm" className="tap-target mt-1 h-auto px-0" onClick={startEdit}>
-          {isCard ? t("accounts.setOwed") : imported ? t("accounts.setBalance") : t("accounts.changeBalance")}
-        </Button>
-      ))}
-      {imported && (
-        <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1">
-          <RenameAccount account={a} />
-          <MergeAccount account={a} targets={others.filter((o) => o.id !== a.id && o.provider === "import" && o.currency === a.currency && (o.kind === "bank" || o.kind === "credit_card"))} />
-          <DeleteImportedAccount id={a.id} name={`${displayName(a.platform)} · ${accountLabel(a)}`} />
-        </div>
-      )}
-      {(a.kind === "bank" || isCard) && (
-        <button type="button" className="tap-target mt-1 block text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground disabled:opacity-50"
-          disabled={update.isPending}
-          onClick={() => update.mutate({ id: a.id, kind: isCard ? "bank" : "credit_card" }, {
-            onSuccess: () => toast({ title: isCard ? t("accounts.markedBank") : t("accounts.markedCard") }),
-            onError: (err) => toast({ title: t("accounts.balanceNotSaved"), description: err.message, variant: "destructive" }),
-          })}>
-          {isCard ? t("accounts.markBank") : t("accounts.markCard")}
-        </button>
-      )}
-    </li>
-  );
-}
 
 /**
  * Money out of one own account and the same money into another within a few days (transfers.candidates).
