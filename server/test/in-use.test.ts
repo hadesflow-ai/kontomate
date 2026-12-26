@@ -130,13 +130,17 @@ check("one that was taken over stops, once, and leaves the other's lock alone", 
 d = folder();
 left(d, {});
 let launches = 0;
-const server = http.createServer((_req, res) => { res.setHeader("Content-Type", "application/json"); res.end(`{"tools":[]}`); });
-await new Promise<void>((ok) => server.listen(0, "127.0.0.1", ok));
-const call = createBridgeClient({ appDir: () => d, version: "test", startTimeout: 5_000, launch: () => { launches += 1; } });
-setTimeout(() => {
+let server: http.Server;
+/** Stands in for the app: the two files the bridge looks for, and an answer. */
+const appStarts = async () => {
+  server = http.createServer((_req, res) => { res.setHeader("Content-Type", "application/json"); res.end(`{"tools":[]}`); });
+  await new Promise<void>((ok) => server.listen(0, "127.0.0.1", ok));
   fs.writeFileSync(path.join(d, "token"), "t");
   fs.writeFileSync(path.join(d, "server.json"), JSON.stringify({ port: (server.address() as net.AddressInfo).port, pid: process.pid }));
-}, 700);
+};
+const appEnds = () => { server.close(); server.closeAllConnections(); };
+const call = createBridgeClient({ appDir: () => d, version: "test", startTimeout: 5_000, launch: () => { launches += 1; void appStarts(); } });
+setTimeout(appStarts, 700);
 const answer = await call({ action: "tools" }).catch((e: Error) => e.message);
 check("the bridge waits for an app that is starting, and doesn't start a second one", typeof answer === "object" && launches === 0, [answer, launches]);
 const old = d;
@@ -144,6 +148,10 @@ d = folder();
 for (const f of ["token", "server.json"]) fs.copyFileSync(path.join(old, f), path.join(d, f));
 fs.rmSync(old, { recursive: true });
 check("…and finds the app after the data was moved", typeof await call({ action: "tools" }).catch((e: Error) => e.message) === "object" && launches === 0, launches);
-server.close();
+for (const n of [1, 2]) {
+  appEnds();
+  check(`the app was closed ${n === 1 ? "" : "once more "}while the AI app stays open: the bridge starts it again`, typeof await call({ action: "tools" }).catch((e: Error) => e.message) === "object" && launches === n, launches);
+}
+appEnds();
 
 done();
