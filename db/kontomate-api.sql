@@ -765,13 +765,15 @@ $$;
 -- The known balance an account counts from: the newest day, and on one day the one that came last, among the
 -- balance the owner typed in and the closing balances of the statements imported after it. So an older statement
 -- never replaces a newer balance, and what the owner typed replaces everything known before.
-CREATE OR REPLACE FUNCTION api.anchor(p_acc bigint, OUT amount numeric, OUT day date, OUT seq bigint)
+-- typed / day_end: typed in, and for a day that was over (accounts.anchor_day_end).
+DROP FUNCTION IF EXISTS api.anchor(bigint);
+CREATE FUNCTION api.anchor(p_acc bigint, OUT amount numeric, OUT day date, OUT seq bigint, OUT typed boolean, OUT day_end boolean)
 LANGUAGE sql STABLE AS $$
-  SELECT x.amount, x.day, x.seq FROM (
-    SELECT a.anchor_amount AS amount, a.anchor_date AS day, coalesce(a.anchor_seq, 0) AS seq FROM accounts a
+  SELECT x.amount, x.day, x.seq, x.typed, x.day_end FROM (
+    SELECT a.anchor_amount AS amount, a.anchor_date AS day, coalesce(a.anchor_seq, 0) AS seq, true AS typed, a.anchor_day_end AS day_end FROM accounts a
     WHERE a.id = p_acc AND a.anchor_date IS NOT NULL AND a.anchor_amount IS NOT NULL
     UNION ALL
-    SELECT f.closing_amount, f.closing_date, f.closing_seq FROM accounts a JOIN imported_files f ON f.account_id = a.id
+    SELECT f.closing_amount, f.closing_date, f.closing_seq, false, false FROM accounts a JOIN imported_files f ON f.account_id = a.id
     WHERE a.id = p_acc AND f.closing_seq > coalesce(a.anchor_seq, 0)
   ) x ORDER BY x.day DESC, x.seq DESC LIMIT 1
 $$;
@@ -867,7 +869,7 @@ BEGIN
     UPDATE imported_files SET closing_amount = NULL, closing_date = NULL, closing_seq = NULL WHERE account_id = dst.id;
   ELSIF ks.day IS NOT NULL AND (kd.day IS NULL OR (ks.day, ks.seq) > (kd.day, kd.seq))
      AND (SELECT k.seq FROM api.anchor(dst.id) k) IS DISTINCT FROM ks.seq THEN
-    UPDATE accounts SET anchor_amount = ks.amount, anchor_date = ks.day, anchor_seq = ks.seq WHERE id = dst.id;
+    UPDATE accounts SET anchor_amount = ks.amount, anchor_date = ks.day, anchor_seq = ks.seq, anchor_day_end = ks.day_end WHERE id = dst.id;
   END IF;
   UPDATE alert_rules SET account_id = dst.id WHERE account_id = src.id;
   UPDATE holdings SET account_id = dst.id WHERE account_id = src.id;
@@ -959,7 +961,8 @@ END $$;
 
 -- The balance of a cash, hand-added or imported account follows its transactions from the known balance (the
 -- anchor): anchor + everything booked after that day, or on that day but added later, in the account's currency.
--- Written as today's snapshot after every import, new, changed or deleted transaction and new anchor.
+-- A typed balance has that day's payments in it whenever their statement comes: on that day only what is typed in
+-- after it counts, and nothing when the day was over. Written as today's snapshot after every import, new, changed or deleted transaction and new anchor.
 CREATE OR REPLACE FUNCTION api.roll_balance(p_acc bigint) RETURNS void
 LANGUAGE plpgsql AS $$
 DECLARE a accounts; k record;
@@ -973,7 +976,8 @@ BEGIN
   VALUES (a.id, current_date, k.amount + coalesce((
     SELECT sum(api.to_currency(x.amount, x.currency, a.currency)) FROM (
       SELECT t.currency, sum(t.amount) AS amount FROM transactions t
-      WHERE t.account_id = a.id AND NOT t.is_pending AND (t.booked_at > k.day OR (t.booked_at = k.day AND t.id > k.seq))
+      WHERE t.account_id = a.id AND NOT t.is_pending AND (t.booked_at > k.day
+        OR (t.booked_at = k.day AND t.id > k.seq AND NOT k.day_end AND (NOT k.typed OR t.external_id LIKE 'manual-%')))
       GROUP BY t.currency) x), 0), a.currency)
   ON CONFLICT (account_id, as_of) DO UPDATE SET amount = EXCLUDED.amount, currency = EXCLUDED.currency;
 END $$;
@@ -1004,7 +1008,7 @@ BEGIN
   END IF;
   IF d > current_date THEN PERFORM api.fail('invalid_date'); END IF;
   UPDATE accounts SET anchor_amount = api.check_amount(api.req_num(p, 'amount'), true), anchor_date = d,
-    anchor_seq = nextval('transactions_id_seq'), updated_at = now() WHERE id = acc.id;
+    anchor_seq = nextval('transactions_id_seq'), anchor_day_end = d < current_date, updated_at = now() WHERE id = acc.id;
   PERFORM api.roll_balance(acc.id);
   RETURN jsonb_build_object('ok', true);
 END $$;
@@ -1446,7 +1450,7 @@ BEGIN
     IF fid IS NOT NULL THEN
       UPDATE imported_files SET closing_amount = cb_amount, closing_date = cb_day, closing_seq = cb_seq WHERE id = fid;
     ELSE
-      UPDATE accounts SET anchor_amount = cb_amount, anchor_date = cb_day, anchor_seq = cb_seq
+      UPDATE accounts SET anchor_amount = cb_amount, anchor_date = cb_day, anchor_seq = cb_seq, anchor_day_end = false
       WHERE id = acc_id AND cb_day >= coalesce((SELECT k.day FROM api.anchor(acc_id) k), cb_day);
     END IF;
     kept := (SELECT k.seq FROM api.anchor(acc_id) k) IS DISTINCT FROM cb_seq;

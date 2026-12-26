@@ -93,7 +93,7 @@ const LATE: Pay = ["r10", "2026-12-11", 5, "COFFEE", true];
   await spend(db, -10, "Market");
   same("the next cash payment counts from there", await balance(db, own), 185);
   await db.finance("transactions.import", { account_id: statement.account_id, files: [{ sha256: "c".repeat(64), name: "december-2.csv", rows: 2 }],
-    rows: [{ date: "2026-12-15", amount: -50, description: "DENTIST" }, { date: "2026-12-16", amount: -10, description: "PARKING" }] });
+    rows: [{ date: "2026-12-15", amount: -50, description: "DENTIST" }, { date: "2026-12-15", amount: -3, description: "BUS" }, { date: "2026-12-16", amount: -10, description: "PARKING" }] });
   same("and the next statement's rows", await balance(db, statement.account_id), 840);
   await db.internal("sync.store", batch([...PAYS, LATER, LATE], true));
   const after = (await list()).map((t) => [t.booked_at, t.description, Number(t.amount)]).sort((a, b) => (JSON.stringify(a) < JSON.stringify(b) ? -1 : 1));
