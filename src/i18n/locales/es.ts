@@ -134,9 +134,6 @@ const es: Messages = {
   // login
 
   // home
-  "home.greeting": "Hola",
-  "home.greetingName": "Hola, {name}",
-  "home.pick": "Elige por dónde empezar.",
 
   // role
 
@@ -146,17 +143,17 @@ const es: Messages = {
 
   // dashboard
   "dashboard.askAssistant": "Preguntar al asistente",
-  "dashboard.accessExpired": "el acceso ha caducado",
-  "dashboard.syncError": "error de sincronización",
   "dashboard.netWorth": "Patrimonio neto (EUR)",
   "dashboard.in30days": "en 30 días",
   "dashboard.changeLater": "La variación aparece tras 30 días de historial.",
   "dashboard.updated": "Actualizado {when}",
+  "dashboard.notInTotal": "Fuera del total: {list}",
+  "dashboard.noRate": "sin tipo de cambio para {currency}",
+  "dashboard.noPrice": "sin precio",
+  "dashboard.paymentsNotCounted": "{count, plural, one {# movimiento} other {# movimientos}} en {currency} sin contar: no hay tipo de cambio",
   "dashboard.chartStarts": "El gráfico se construye desde hoy: se guarda un punto cada día.",
   "dashboard.cash": "Efectivo",
   "dashboard.investments": "Inversiones",
-  "dashboard.noData": "Aún no hay datos. {connect} o {manual}.",
-  "dashboard.noDataManual": "añade un activo a mano",
   "dashboard.budget": "Presupuesto",
   "dashboard.left": "Quedan",
   "dashboard.budgetUsed": "Presupuesto gastado",
@@ -172,7 +169,6 @@ const es: Messages = {
   "dashboard.unread": "No leído",
   "dashboard.noAlerts": "No hay avisos",
   "dashboard.noAlertsText": "Aquí verás alertas de precio, recordatorios y advertencias.",
-  "dashboard.byPlatform": "Por plataforma",
   "dashboard.goals": "Objetivos",
   "dashboard.manage": "Gestionar",
   "dashboard.goalProgress": "Progreso: {name}",
@@ -183,7 +179,6 @@ const es: Messages = {
   "dashboard.noGoalsText": "Fija un objetivo, p. ej. 50.000 € para 2028, y sigue tu progreso.",
   "dashboard.startHere": "Empieza aquí",
   "dashboard.startHereTextImport": "Importa un extracto bancario (PDF, CSV, Excel, XML o una foto), importa las posiciones de una plataforma como Binance, Trading 212 o IBKR, o introduce tus activos a mano.",
-  "dashboard.noDataImport": "Importa un extracto bancario",
 
   // seed
   "seed.groceries": "Supermercado",
@@ -1764,6 +1759,22 @@ const es: Messages = {
   "ai.altBank": "Conectar tu banco",
   "ai.altManual": "Añadir a mano",
   "dashboard.setUpAssistant": "Configurar el asistente",
+  "attention.title": "Necesita atención",
+  "attention.andMore": "{name} y {count} más",
+  "attention.expired": "El acceso a {name} ha caducado y no llega nada nuevo",
+  "attention.failed": "La última actualización de {name} falló",
+  "attention.consentEnding": "El acceso a {name} termina el {date}",
+  "attention.consentEndingMany": "El acceso a {count} conexiones termina pronto, primero {name} el {date}",
+  "attention.direction": "En {count, plural, one {# movimiento} other {# movimientos}} no se sabe si el dinero entró o salió",
+  "attention.sameAccount": "El dinero de {name} cuenta dos veces: importado y conectado",
+  "attention.budgetOver": "{name}: {amount} por encima del límite del mes",
+  "attention.budgetOverMany": "{count} categorías superan el límite del mes, sobre todo {name}: {amount}",
+  "attention.uncategorized": "{count, plural, one {# movimiento} other {# movimientos}} sin categoría",
+  "attention.why": "Ver por qué",
+  "attention.renew": "Renovar",
+  "attention.check": "Revisar",
+  "attention.openBudget": "Ver el presupuesto",
+  "attention.categorise": "Elegir categorías",
   "ai.advanced": "Avanzado",
   "connections.bankAppAlt": "¿No compensa el esfuerzo? Puedes importar extractos bancarios en su lugar; no necesita configuración aquí.",
 };

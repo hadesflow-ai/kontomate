@@ -134,9 +134,6 @@ const de: Messages = {
   // login
 
   // home
-  "home.greeting": "Hallo",
-  "home.greetingName": "Hallo, {name}",
-  "home.pick": "Wähle, womit du beginnen möchtest.",
 
   // role
 
@@ -146,17 +143,17 @@ const de: Messages = {
 
   // dashboard
   "dashboard.askAssistant": "Assistenten fragen",
-  "dashboard.accessExpired": "Zugriff abgelaufen",
-  "dashboard.syncError": "Synchronisierungsfehler",
   "dashboard.netWorth": "Nettovermögen (EUR)",
   "dashboard.in30days": "in 30 Tagen",
   "dashboard.changeLater": "Die Veränderung erscheint nach 30 Tagen Verlauf.",
   "dashboard.updated": "Aktualisiert {when}",
+  "dashboard.notInTotal": "Nicht in der Summe: {list}",
+  "dashboard.noRate": "kein Kurs für {currency}",
+  "dashboard.noPrice": "kein Preis",
+  "dashboard.paymentsNotCounted": "{count, plural, one {# Buchung} other {# Buchungen}} in {currency} nicht mitgezählt: kein Kurs",
   "dashboard.chartStarts": "Das Diagramm baut sich ab heute auf: Jeden Tag wird ein Punkt gespeichert.",
   "dashboard.cash": "Bargeld",
   "dashboard.investments": "Investitionen",
-  "dashboard.noData": "Noch keine Daten. {connect} oder {manual}.",
-  "dashboard.noDataManual": "füge eine Anlage manuell hinzu",
   "dashboard.budget": "Budget",
   "dashboard.left": "Übrig",
   "dashboard.budgetUsed": "Verbrauchtes Budget",
@@ -172,7 +169,6 @@ const de: Messages = {
   "dashboard.unread": "Ungelesen",
   "dashboard.noAlerts": "Keine Hinweise",
   "dashboard.noAlertsText": "Preisalarme, Erinnerungen und Warnungen erscheinen hier.",
-  "dashboard.byPlatform": "Nach Plattform",
   "dashboard.goals": "Ziele",
   "dashboard.manage": "Verwalten",
   "dashboard.goalProgress": "Fortschritt: {name}",
@@ -183,7 +179,6 @@ const de: Messages = {
   "dashboard.noGoalsText": "Setze ein Ziel, z. B. 50.000 € bis 2028, und verfolge deinen Fortschritt.",
   "dashboard.startHere": "Hier anfangen",
   "dashboard.startHereTextImport": "Importiere einen Kontoauszug (PDF, CSV, Excel, XML oder Foto), importiere die Positionen einer Plattform wie Binance, Trading 212 oder IBKR oder trage dein Vermögen von Hand ein.",
-  "dashboard.noDataImport": "Importiere einen Kontoauszug",
 
   // seed
   "seed.groceries": "Lebensmittel",
@@ -1764,6 +1759,22 @@ const de: Messages = {
   "ai.altBank": "Bank verbinden",
   "ai.altManual": "Von Hand hinzufügen",
   "dashboard.setUpAssistant": "Assistenten einrichten",
+  "attention.title": "Braucht Aufmerksamkeit",
+  "attention.andMore": "{name} und {count} weitere",
+  "attention.expired": "Der Zugriff auf {name} ist abgelaufen, es kommt nichts Neues mehr",
+  "attention.failed": "Die letzte Aktualisierung von {name} ist fehlgeschlagen",
+  "attention.consentEnding": "Der Zugriff auf {name} endet am {date}",
+  "attention.consentEndingMany": "Der Zugriff auf {count} Verbindungen endet bald, zuerst {name} am {date}",
+  "attention.direction": "Bei {count, plural, one {# Buchung} other {# Buchungen}} ist unklar, ob das Geld rein- oder rausging",
+  "attention.sameAccount": "Das Geld auf {name} zählt doppelt: importiert und verbunden",
+  "attention.budgetOver": "{name}: {amount} über dem Monatslimit",
+  "attention.budgetOverMany": "{count} Kategorien liegen über dem Monatslimit, am meisten {name}: {amount}",
+  "attention.uncategorized": "{count, plural, one {# Buchung} other {# Buchungen}} ohne Kategorie",
+  "attention.why": "Grund ansehen",
+  "attention.renew": "Erneuern",
+  "attention.check": "Prüfen",
+  "attention.openBudget": "Zum Budget",
+  "attention.categorise": "Kategorien wählen",
   "ai.advanced": "Erweitert",
   "connections.bankAppAlt": "Zu aufwendig? Du kannst stattdessen Kontoauszüge importieren; dafür ist hier keine Einrichtung nötig.",
 };

@@ -134,9 +134,6 @@ const pl: Messages = {
   // login
 
   // home
-  "home.greeting": "Cześć",
-  "home.greetingName": "Cześć, {name}",
-  "home.pick": "Wybierz, od czego zacząć.",
 
   // role
 
@@ -146,17 +143,17 @@ const pl: Messages = {
 
   // dashboard
   "dashboard.askAssistant": "Zapytaj asystenta",
-  "dashboard.accessExpired": "dostęp wygasł",
-  "dashboard.syncError": "błąd synchronizacji",
   "dashboard.netWorth": "Wartość netto (EUR)",
   "dashboard.in30days": "w 30 dni",
   "dashboard.changeLater": "Zmiana pojawi się po 30 dniach historii.",
   "dashboard.updated": "Zaktualizowano {when}",
+  "dashboard.notInTotal": "Poza sumą: {list}",
+  "dashboard.noRate": "brak kursu {currency}",
+  "dashboard.noPrice": "brak ceny",
+  "dashboard.paymentsNotCounted": "{count, plural, one {# transakcja} few {# transakcje} other {# transakcji}} w {currency} poza sumą: brak kursu",
   "dashboard.chartStarts": "Wykres buduje się od dziś: codziennie zapisywany jest jeden punkt.",
   "dashboard.cash": "Gotówka",
   "dashboard.investments": "Inwestycje",
-  "dashboard.noData": "Brak danych. {connect} lub {manual}.",
-  "dashboard.noDataManual": "dodaj aktywo ręcznie",
   "dashboard.budget": "Budżet",
   "dashboard.left": "Zostaje",
   "dashboard.budgetUsed": "Wykorzystany budżet",
@@ -172,7 +169,6 @@ const pl: Messages = {
   "dashboard.unread": "Nieprzeczytane",
   "dashboard.noAlerts": "Brak powiadomień",
   "dashboard.noAlertsText": "Tutaj zobaczysz alerty cenowe, przypomnienia i ostrzeżenia.",
-  "dashboard.byPlatform": "Według platformy",
   "dashboard.goals": "Cele",
   "dashboard.manage": "Zarządzaj",
   "dashboard.goalProgress": "Postęp: {name}",
@@ -183,7 +179,6 @@ const pl: Messages = {
   "dashboard.noGoalsText": "Ustaw cel, np. 50 000 € do 2028, i śledź postępy.",
   "dashboard.startHere": "Zacznij tutaj",
   "dashboard.startHereTextImport": "Zaimportuj wyciąg bankowy (PDF, CSV, Excel, XML lub zdjęcie), zaimportuj pozycje z platformy takiej jak Binance, Trading 212 czy IBKR albo wpisz aktywa ręcznie.",
-  "dashboard.noDataImport": "Zaimportuj wyciąg bankowy",
 
   // seed
   "seed.groceries": "Zakupy spożywcze",
@@ -1764,6 +1759,22 @@ const pl: Messages = {
   "ai.altBank": "Połącz bank",
   "ai.altManual": "Dodaj ręcznie",
   "dashboard.setUpAssistant": "Skonfiguruj asystenta",
+  "attention.title": "Wymaga uwagi",
+  "attention.andMore": "{name} i jeszcze {count}",
+  "attention.expired": "Dostęp do {name} wygasł i nic nowego nie przychodzi",
+  "attention.failed": "Ostatnia aktualizacja {name} nie powiodła się",
+  "attention.consentEnding": "Dostęp do {name} wygasa {date}",
+  "attention.consentEndingMany": "Dostęp do {count} połączeń wkrótce wygaśnie, najpierw {name}, {date}",
+  "attention.direction": "Przy {count, plural, one {# transakcji} other {# transakcjach}} nie wiadomo, czy pieniądze wpłynęły, czy wypłynęły",
+  "attention.sameAccount": "Pieniądze z {name} liczą się podwójnie: z importu i z połączenia",
+  "attention.budgetOver": "{name}: {amount} ponad miesięczny limit",
+  "attention.budgetOverMany": "{count, plural, few {# kategorie przekraczają} other {# kategorii przekracza}} miesięczny limit, najbardziej {name}: {amount}",
+  "attention.uncategorized": "{count, plural, one {# transakcja} few {# transakcje} other {# transakcji}} bez kategorii",
+  "attention.why": "Zobacz dlaczego",
+  "attention.renew": "Odnów",
+  "attention.check": "Sprawdź",
+  "attention.openBudget": "Otwórz budżet",
+  "attention.categorise": "Wybierz kategorie",
   "ai.advanced": "Zaawansowane",
   "connections.bankAppAlt": "Za dużo zachodu? Możesz zamiast tego zaimportować wyciągi bankowe; nie wymaga to tu żadnej konfiguracji.",
 };

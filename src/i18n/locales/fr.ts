@@ -134,9 +134,6 @@ const fr: Messages = {
   // login
 
   // home
-  "home.greeting": "Bonjour",
-  "home.greetingName": "Bonjour, {name}",
-  "home.pick": "Choisissez par où commencer.",
 
   // role
 
@@ -146,17 +143,17 @@ const fr: Messages = {
 
   // dashboard
   "dashboard.askAssistant": "Demander à l’assistant",
-  "dashboard.accessExpired": "l’accès a expiré",
-  "dashboard.syncError": "erreur de synchronisation",
   "dashboard.netWorth": "Patrimoine net (EUR)",
   "dashboard.in30days": "sur 30 jours",
   "dashboard.changeLater": "La variation apparaît après 30 jours d’historique.",
   "dashboard.updated": "Mis à jour {when}",
+  "dashboard.notInTotal": "Hors du total : {list}",
+  "dashboard.noRate": "pas de taux pour {currency}",
+  "dashboard.noPrice": "pas de cours",
+  "dashboard.paymentsNotCounted": "{count, plural, one {# opération} other {# opérations}} en {currency} non {count, plural, one {comptée} other {comptées}} : pas de taux de change",
   "dashboard.chartStarts": "Le graphique se construit à partir d’aujourd’hui : un point est enregistré chaque jour.",
   "dashboard.cash": "Liquidités",
   "dashboard.investments": "Investissements",
-  "dashboard.noData": "Pas encore de données. {connect} ou {manual}.",
-  "dashboard.noDataManual": "ajoutez un actif à la main",
   "dashboard.budget": "Budget",
   "dashboard.left": "Reste",
   "dashboard.budgetUsed": "Budget utilisé",
@@ -172,7 +169,6 @@ const fr: Messages = {
   "dashboard.unread": "Non lu",
   "dashboard.noAlerts": "Aucune alerte",
   "dashboard.noAlertsText": "Les alertes de prix, rappels et avertissements apparaîtront ici.",
-  "dashboard.byPlatform": "Par plateforme",
   "dashboard.goals": "Objectifs",
   "dashboard.manage": "Gérer",
   "dashboard.goalProgress": "Progression : {name}",
@@ -183,7 +179,6 @@ const fr: Messages = {
   "dashboard.noGoalsText": "Fixez un objectif, par ex. 50 000 € d’ici 2028, et suivez votre progression.",
   "dashboard.startHere": "Commencez ici",
   "dashboard.startHereTextImport": "Importez un relevé bancaire (PDF, CSV, Excel, XML ou photo), importez les positions d’une plateforme comme Binance, Trading 212 ou IBKR, ou saisissez vos avoirs à la main.",
-  "dashboard.noDataImport": "Importez un relevé bancaire",
 
   // seed
   "seed.groceries": "Courses",
@@ -1764,6 +1759,22 @@ const fr: Messages = {
   "ai.altBank": "Connecter votre banque",
   "ai.altManual": "Ajouter à la main",
   "dashboard.setUpAssistant": "Configurer l’assistant",
+  "attention.title": "À regarder",
+  "attention.andMore": "{name} et {count, plural, one {# autre} other {# autres}}",
+  "attention.expired": "L’accès à {name} a expiré, rien de nouveau n’arrive",
+  "attention.failed": "La dernière mise à jour de {name} a échoué",
+  "attention.consentEnding": "L’accès à {name} se termine le {date}",
+  "attention.consentEndingMany": "L’accès à {count} connexions se termine bientôt, d’abord {name} le {date}",
+  "attention.direction": "Pour {count, plural, one {# opération} other {# opérations}}, on ne sait pas si l’argent est entré ou sorti",
+  "attention.sameAccount": "L’argent de {name} compte deux fois : importé et connecté",
+  "attention.budgetOver": "{name} : {amount} au-dessus de la limite du mois",
+  "attention.budgetOverMany": "{count} catégories dépassent la limite du mois, surtout {name} : {amount}",
+  "attention.uncategorized": "{count, plural, one {# opération} other {# opérations}} sans catégorie",
+  "attention.why": "Voir pourquoi",
+  "attention.renew": "Renouveler",
+  "attention.check": "Vérifier",
+  "attention.openBudget": "Voir le budget",
+  "attention.categorise": "Choisir les catégories",
   "ai.advanced": "Avancé",
   "connections.bankAppAlt": "Trop long ? Vous pouvez importer vos relevés bancaires à la place ; aucune configuration n’est nécessaire ici.",
 };

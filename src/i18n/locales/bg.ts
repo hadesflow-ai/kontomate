@@ -134,9 +134,6 @@ const bg: Messages = {
   // login
 
   // home
-  "home.greeting": "Здравейте",
-  "home.greetingName": "Здравейте, {name}",
-  "home.pick": "Изберете с какво да започнете.",
 
   // role
 
@@ -146,17 +143,17 @@ const bg: Messages = {
 
   // dashboard
   "dashboard.askAssistant": "Попитай асистента",
-  "dashboard.accessExpired": "достъпът е изтекъл",
-  "dashboard.syncError": "грешка при синхронизация",
   "dashboard.netWorth": "Нетна стойност (EUR)",
   "dashboard.in30days": "за 30 дни",
   "dashboard.changeLater": "Промяната се появява след 30 дни история.",
   "dashboard.updated": "Обновено {when}",
+  "dashboard.notInTotal": "Не е в общата сума: {list}",
+  "dashboard.noRate": "няма курс за {currency}",
+  "dashboard.noPrice": "няма цена",
+  "dashboard.paymentsNotCounted": "{count, plural, one {# транзакция} other {# транзакции}} в {currency} не {count, plural, one {е включена} other {са включени}}: няма курс",
   "dashboard.chartStarts": "Графиката се изгражда от днес — всеки ден се записва по една точка.",
   "dashboard.cash": "Пари",
   "dashboard.investments": "Инвестиции",
-  "dashboard.noData": "Още няма данни. {connect} или {manual}.",
-  "dashboard.noDataManual": "добавете актив ръчно",
   "dashboard.budget": "Бюджет",
   "dashboard.left": "Остават",
   "dashboard.budgetUsed": "Изразходван бюджет",
@@ -172,7 +169,6 @@ const bg: Messages = {
   "dashboard.unread": "Непрочетено",
   "dashboard.noAlerts": "Няма известия",
   "dashboard.noAlertsText": "Тук ще виждате ценови сигнали, напомняния и предупреждения.",
-  "dashboard.byPlatform": "По платформи",
   "dashboard.goals": "Цели",
   "dashboard.manage": "Управление",
   "dashboard.goalProgress": "Напредък: {name}",
@@ -183,7 +179,6 @@ const bg: Messages = {
   "dashboard.noGoalsText": "Поставете цел — напр. 50 000 € до 2028 — и следете напредъка.",
   "dashboard.startHere": "Започнете оттук",
   "dashboard.startHereTextImport": "Импортирайте банково извлечение (PDF, CSV, Excel, XML или снимка), импортирайте позициите от платформа като Binance, Trading 212 или IBKR, или въведете активите си ръчно.",
-  "dashboard.noDataImport": "Импортирайте банково извлечение",
 
   // seed
   "seed.groceries": "Храна и супермаркет",
@@ -1764,6 +1759,22 @@ const bg: Messages = {
   "ai.altBank": "Свържете банката си",
   "ai.altManual": "Добавете на ръка",
   "dashboard.setUpAssistant": "Настройте асистента",
+  "attention.title": "Изисква внимание",
+  "attention.andMore": "{name} и още {count}",
+  "attention.expired": "Достъпът до {name} е изтекъл и нови данни не идват",
+  "attention.failed": "Последното обновяване на {name} не успя",
+  "attention.consentEnding": "Достъпът до {name} изтича на {date}",
+  "attention.consentEndingMany": "Достъпът до {count} връзки изтича скоро, първо {name} на {date}",
+  "attention.direction": "При {count, plural, one {# транзакция} other {# транзакции}} не се знае дали парите са влезли, или излезли",
+  "attention.sameAccount": "Парите в {name} се броят два пъти: от импорт и от връзка",
+  "attention.budgetOver": "{name}: {amount} над лимита за месеца",
+  "attention.budgetOverMany": "{count} категории са над лимита за месеца, най-много {name}: {amount}",
+  "attention.uncategorized": "{count, plural, one {# транзакция} other {# транзакции}} без категория",
+  "attention.why": "Виж защо",
+  "attention.renew": "Поднови",
+  "attention.check": "Провери",
+  "attention.openBudget": "Към бюджета",
+  "attention.categorise": "Избери категории",
   "ai.advanced": "За напреднали",
   "connections.bankAppAlt": "Не си струва усилието? Можете вместо това да импортирате банкови извлечения; за това тук не е нужна настройка.",
 };

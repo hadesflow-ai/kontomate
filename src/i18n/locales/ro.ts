@@ -134,9 +134,6 @@ const ro: Messages = {
   // login
 
   // home
-  "home.greeting": "Bună",
-  "home.greetingName": "Bună, {name}",
-  "home.pick": "Alege de unde să începi.",
 
   // role
 
@@ -146,17 +143,17 @@ const ro: Messages = {
 
   // dashboard
   "dashboard.askAssistant": "Întreabă asistentul",
-  "dashboard.accessExpired": "accesul a expirat",
-  "dashboard.syncError": "eroare de sincronizare",
   "dashboard.netWorth": "Avere netă (EUR)",
   "dashboard.in30days": "în 30 de zile",
   "dashboard.changeLater": "Variația apare după 30 de zile de istoric.",
   "dashboard.updated": "Actualizat {when}",
+  "dashboard.notInTotal": "În afara totalului: {list}",
+  "dashboard.noRate": "fără curs pentru {currency}",
+  "dashboard.noPrice": "fără preț",
+  "dashboard.paymentsNotCounted": "{count, plural, one {# tranzacție} few {# tranzacții} other {# de tranzacții}} în {currency} fără curs, deci în afara sumelor",
   "dashboard.chartStarts": "Graficul se construiește de azi: în fiecare zi se salvează un punct.",
   "dashboard.cash": "Numerar",
   "dashboard.investments": "Investiții",
-  "dashboard.noData": "Încă nu există date. {connect} sau {manual}.",
-  "dashboard.noDataManual": "adaugă un activ manual",
   "dashboard.budget": "Buget",
   "dashboard.left": "Rămân",
   "dashboard.budgetUsed": "Buget consumat",
@@ -172,7 +169,6 @@ const ro: Messages = {
   "dashboard.unread": "Necitit",
   "dashboard.noAlerts": "Nicio notificare",
   "dashboard.noAlertsText": "Aici vei vedea alerte de preț, mementouri și avertismente.",
-  "dashboard.byPlatform": "Pe platforme",
   "dashboard.goals": "Obiective",
   "dashboard.manage": "Gestionează",
   "dashboard.goalProgress": "Progres: {name}",
@@ -183,7 +179,6 @@ const ro: Messages = {
   "dashboard.noGoalsText": "Setează un obiectiv, de ex. 50.000 € până în 2028, și urmărește-ți progresul.",
   "dashboard.startHere": "Începe de aici",
   "dashboard.startHereTextImport": "Importă un extras bancar (PDF, CSV, Excel, XML sau o fotografie), importă pozițiile unei platforme precum Binance, Trading 212 sau IBKR ori introdu activele de mână.",
-  "dashboard.noDataImport": "Importă un extras bancar",
 
   // seed
   "seed.groceries": "Alimente și supermarket",
@@ -1764,6 +1759,22 @@ const ro: Messages = {
   "ai.altBank": "Conectează banca",
   "ai.altManual": "Adaugă manual",
   "dashboard.setUpAssistant": "Configurează asistentul",
+  "attention.title": "Necesită atenție",
+  "attention.andMore": "{name} și încă {count}",
+  "attention.expired": "Accesul la {name} a expirat și nu mai vine nimic nou",
+  "attention.failed": "Ultima actualizare a {name} a eșuat",
+  "attention.consentEnding": "Accesul la {name} expiră pe {date}",
+  "attention.consentEndingMany": "Accesul la {count} conexiuni expiră curând, întâi {name}, pe {date}",
+  "attention.direction": "La {count, plural, one {# tranzacție} few {# tranzacții} other {# de tranzacții}} nu se știe dacă banii au intrat sau au ieșit",
+  "attention.sameAccount": "Banii din {name} se numără de două ori: importați și conectați",
+  "attention.budgetOver": "{name}: {amount} peste limita lunii",
+  "attention.budgetOverMany": "{count} categorii depășesc limita lunii, cel mai mult {name}: {amount}",
+  "attention.uncategorized": "{count, plural, one {# tranzacție} few {# tranzacții} other {# de tranzacții}} fără categorie",
+  "attention.why": "Vezi de ce",
+  "attention.renew": "Reînnoiește",
+  "attention.check": "Verifică",
+  "attention.openBudget": "Vezi bugetul",
+  "attention.categorise": "Alege categoriile",
   "ai.advanced": "Avansat",
   "connections.bankAppAlt": "Prea complicat? Poți importa în schimb extrase de cont; aici nu e nevoie de nicio configurare.",
 };

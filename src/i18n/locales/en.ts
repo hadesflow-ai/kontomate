@@ -133,9 +133,6 @@ const en = {
   // login
 
   // home
-  "home.greeting": "Hello",
-  "home.greetingName": "Hello, {name}",
-  "home.pick": "Choose where to start.",
 
   // role
 
@@ -145,19 +142,19 @@ const en = {
 
   // dashboard
   "dashboard.askAssistant": "Ask the assistant",
-  "dashboard.accessExpired": "access has expired",
-  "dashboard.syncError": "sync error",
   "dashboard.netWorth": "Net worth (EUR)",
   "dashboard.in30days": "in 30 days",
   "dashboard.changeLater": "The change appears after 30 days of history.",
   "dashboard.updated": "Updated {when}",
+  "dashboard.notInTotal": "Not in the total: {list}",
+  "dashboard.noRate": "no {currency} rate",
+  "dashboard.noPrice": "no price",
+  "dashboard.paymentsNotCounted": "{count, plural, one {# transaction} other {# transactions}} in {currency} not counted: no exchange rate",
   "dashboard.chartStarts": "The chart builds up from today: one point is recorded each day.",
   "dashboard.cash": "Cash",
   "dashboard.investments": "Investments",
-  "dashboard.noData": "No data yet. {connect} or {manual}.",
-  "dashboard.noDataManual": "add an asset by hand",
   "dashboard.budget": "Budget",
-  "dashboard.left": "Left",
+  "dashboard.left": "Left over",
   "dashboard.budgetUsed": "Budget used",
   "dashboard.setBudget": "Set a monthly budget per category to track the limits.",
   "dashboard.investmentsThisMonth": "Investments this month",
@@ -171,7 +168,6 @@ const en = {
   "dashboard.unread": "Unread",
   "dashboard.noAlerts": "No alerts",
   "dashboard.noAlertsText": "Price alerts, reminders and warnings will show up here.",
-  "dashboard.byPlatform": "By platform",
   "dashboard.goals": "Goals",
   "dashboard.manage": "Manage",
   "dashboard.goalProgress": "Progress: {name}",
@@ -182,7 +178,6 @@ const en = {
   "dashboard.noGoalsText": "Set a goal, e.g. €50,000 by 2028, and track your progress.",
   "dashboard.startHere": "Start here",
   "dashboard.startHereTextImport": "Import a bank statement (PDF, CSV, Excel, XML or a photo), import the positions of a platform such as Binance, Trading 212 or IBKR, or enter your assets by hand.",
-  "dashboard.noDataImport": "Import a bank statement",
 
   // seed
   "seed.groceries": "Groceries",
@@ -1763,6 +1758,22 @@ const en = {
   "ai.altBank": "Connect your bank",
   "ai.altManual": "Add by hand",
   "dashboard.setUpAssistant": "Set up the assistant",
+  "attention.title": "Needs attention",
+  "attention.andMore": "{name} and {count} more",
+  "attention.expired": "Access to {name} has expired, so nothing new comes in",
+  "attention.failed": "The last update of {name} failed",
+  "attention.consentEnding": "Access to {name} ends on {date}",
+  "attention.consentEndingMany": "Access to {count} connections ends soon, first {name} on {date}",
+  "attention.direction": "{count, plural, one {# transaction doesn't} other {# transactions don't}} say whether the money came in or went out",
+  "attention.sameAccount": "The money in {name} counts twice: imported and connected",
+  "attention.budgetOver": "{name}: {amount} over this month's limit",
+  "attention.budgetOverMany": "{count} categories are over this month's limit, {name} the most: {amount}",
+  "attention.uncategorized": "{count, plural, one {# transaction} other {# transactions}} without a category",
+  "attention.why": "See why",
+  "attention.renew": "Renew",
+  "attention.check": "Check",
+  "attention.openBudget": "Open the budget",
+  "attention.categorise": "Choose categories",
   "ai.advanced": "Advanced",
   "connections.bankAppAlt": "Not worth the effort? You can import bank statements instead; that needs no setup here.",
 };

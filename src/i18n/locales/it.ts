@@ -134,9 +134,6 @@ const it: Messages = {
   // login
 
   // home
-  "home.greeting": "Ciao",
-  "home.greetingName": "Ciao, {name}",
-  "home.pick": "Scegli da dove iniziare.",
 
   // role
 
@@ -146,17 +143,17 @@ const it: Messages = {
 
   // dashboard
   "dashboard.askAssistant": "Chiedi all’assistente",
-  "dashboard.accessExpired": "accesso scaduto",
-  "dashboard.syncError": "errore di sincronizzazione",
   "dashboard.netWorth": "Patrimonio netto (EUR)",
   "dashboard.in30days": "in 30 giorni",
   "dashboard.changeLater": "La variazione compare dopo 30 giorni di storico.",
   "dashboard.updated": "Aggiornato {when}",
+  "dashboard.notInTotal": "Fuori dal totale: {list}",
+  "dashboard.noRate": "nessun cambio per {currency}",
+  "dashboard.noPrice": "nessun prezzo",
+  "dashboard.paymentsNotCounted": "{count, plural, one {# movimento} other {# movimenti}} in {currency} fuori dal conteggio: nessun cambio",
   "dashboard.chartStarts": "Il grafico si costruisce da oggi: ogni giorno viene salvato un punto.",
   "dashboard.cash": "Liquidità",
   "dashboard.investments": "Investimenti",
-  "dashboard.noData": "Ancora nessun dato. {connect} oppure {manual}.",
-  "dashboard.noDataManual": "aggiungi un asset a mano",
   "dashboard.budget": "Budget",
   "dashboard.left": "Restano",
   "dashboard.budgetUsed": "Budget usato",
@@ -172,7 +169,6 @@ const it: Messages = {
   "dashboard.unread": "Non letto",
   "dashboard.noAlerts": "Nessun avviso",
   "dashboard.noAlertsText": "Qui vedrai avvisi di prezzo, promemoria e avvertenze.",
-  "dashboard.byPlatform": "Per piattaforma",
   "dashboard.goals": "Obiettivi",
   "dashboard.manage": "Gestisci",
   "dashboard.goalProgress": "Avanzamento: {name}",
@@ -183,7 +179,6 @@ const it: Messages = {
   "dashboard.noGoalsText": "Fissa un obiettivo, ad es. 50.000 € entro il 2028, e segui i progressi.",
   "dashboard.startHere": "Inizia da qui",
   "dashboard.startHereTextImport": "Importa un estratto conto (PDF, CSV, Excel, XML o una foto), importa le posizioni di una piattaforma come Binance, Trading 212 o IBKR, oppure inserisci i tuoi beni a mano.",
-  "dashboard.noDataImport": "Importa un estratto conto",
 
   // seed
   "seed.groceries": "Spesa alimentare",
@@ -1764,6 +1759,22 @@ const it: Messages = {
   "ai.altBank": "Collega la tua banca",
   "ai.altManual": "Aggiungi a mano",
   "dashboard.setUpAssistant": "Configura l'assistente",
+  "attention.title": "Richiede attenzione",
+  "attention.andMore": "{name} e {count, plural, one {un altro} other {altri #}}",
+  "attention.expired": "L’accesso a {name} è scaduto e non arriva nulla di nuovo",
+  "attention.failed": "L’ultimo aggiornamento di {name} non è riuscito",
+  "attention.consentEnding": "L’accesso a {name} scade il {date}",
+  "attention.consentEndingMany": "L’accesso a {count} connessioni scade presto, prima {name} il {date}",
+  "attention.direction": "Per {count, plural, one {# movimento} other {# movimenti}} non si sa se il denaro è entrato o uscito",
+  "attention.sameAccount": "Il denaro di {name} conta due volte: importato e collegato",
+  "attention.budgetOver": "{name}: {amount} oltre il limite del mese",
+  "attention.budgetOverMany": "{count} categorie superano il limite del mese, soprattutto {name}: {amount}",
+  "attention.uncategorized": "{count, plural, one {# movimento} other {# movimenti}} senza categoria",
+  "attention.why": "Vedi perché",
+  "attention.renew": "Rinnova",
+  "attention.check": "Controlla",
+  "attention.openBudget": "Vai al budget",
+  "attention.categorise": "Scegli le categorie",
   "ai.advanced": "Avanzate",
   "connections.bankAppAlt": "Troppo impegnativo? Puoi importare gli estratti conto al suo posto; qui non serve alcuna configurazione.",
 };
