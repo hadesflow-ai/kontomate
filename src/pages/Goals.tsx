@@ -6,14 +6,29 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { useToast } from "@/hooks/use-toast";
 import { useFinance, useFinanceMutation } from "@/lib/api";
 import type { Goal } from "@/lib/finance-types";
-import { formatDate, formatEur, maskAmounts } from "@/lib/format";
+import { formatDate, formatEur, maskAmounts, todayIso } from "@/lib/format";
 import { NumberInput } from "@/components/finance/NumberInput";
-import { ConfirmAction, EmptyState, ErrorState, Field, LoadingRows, Money, NativeSelect, Page, Panel, ProgressBar } from "@/components/finance/ui";
-import { t, tNode, type MessageKey } from "@/i18n";
+import { ConfirmAction, EmptyState, Field, LoadingRows, Money, NativeSelect, Page, Panel, ProgressBar, QueryState } from "@/components/finance/ui";
+import { t, type MessageKey } from "@/i18n";
 import { amountError, dateError, invalidProps, numText, parseNum } from "@/lib/validate";
 
 const METRICS: Goal["metric"][] = ["net_worth", "investments", "cash", "manual"];
 const metricLabel = (m: Goal["metric"]) => t(`goals.metric.${m}` as MessageKey);
+
+/** What the pace says about a goal: `monthly_growth_eur` is how fast its own kind of money grows (null: not known, or a goal by hand). */
+function outlook(g: Goal): string {
+  if (g.current >= g.target_amount) return t("goals.reached");
+  const pace = g.monthly_growth_eur;
+  const amount = formatEur(pace, { sign: true });
+  const parts = [
+    pace === null ? t("goals.pctDone", { pct: Math.max(g.progress_pct ?? 0, 0) })
+      : g.eta ? t("goals.paceEta", { amount, date: formatDate(g.eta) })
+      : t(pace > 0 ? "goals.paceLong" : "goals.paceNever", { amount }),
+  ];
+  if (g.needed_per_month) parts.push(t("goals.needed", { amount: formatEur(g.needed_per_month) }));
+  else if (g.target_date && g.target_date < todayIso()) parts.push(t("goals.deadlinePassed"));
+  return parts.join(" ");
+}
 
 const Goals = () => {
   const q = useFinance<{ monthly_growth_eur: number | null; items: Goal[] }>("goals.list");
@@ -24,15 +39,14 @@ const Goals = () => {
   return (
     <Page title={t("goals.title")} subtitle={t("goals.subtitle")}
       right={<Button size="sm" onClick={() => setEditing({ metric: "net_worth" })}><Plus /> {t("goals.new")}</Button>}>
-      {q.isLoading ? <LoadingRows rows={4} /> : q.error || !q.data ? <Panel><ErrorState error={q.error} onRetry={() => q.refetch()} /></Panel> : q.data.items.length ? (
+      <QueryState query={q} loading={<LoadingRows rows={4} />} isEmpty={(d) => !d.items.length} empty={(
+        <Panel><EmptyState icon={Target} title={t("dashboard.noGoals")} text={t("goals.emptyText")}
+          action={<Button onClick={() => setEditing({ metric: "net_worth" })}><Plus /> {t("goals.setFirst")}</Button>} /></Panel>
+      )}>{({ items }) => (
         <div className="space-y-4">
-          <p className="text-sm text-muted-foreground">
-            {q.data.monthly_growth_eur !== null
-              ? tNode("goals.growth", { amount: <Money value={q.data.monthly_growth_eur} tone="auto" sign /> })
-              : t("goals.noForecast")}
-          </p>
+          {items.some((g) => g.metric !== "manual" && g.monthly_growth_eur === null) && <p className="text-sm text-muted-foreground">{t("goals.noForecast")}</p>}
           <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-1 lg:grid-cols-2">
-            {q.data.items.map((g) => (
+            {items.map((g) => (
               <li key={g.id} className="rounded-md border border-border bg-card p-4">
                 <div className="flex items-start gap-2">
                   <div className="min-w-0 flex-1">
@@ -48,19 +62,13 @@ const Goals = () => {
                   <Money value={g.current} className="text-2xl" />
                   <span className="stat-number text-sm text-muted-foreground">{t("goals.of", { amount: formatEur(g.target_amount) })}</span>
                 </div>
-                <ProgressBar goal className="mt-2" value={g.current} max={g.target_amount} label={t("goals.progressTo", { name: g.name })} />
-                <p className="mt-2 text-sm text-muted-foreground">
-                  {g.current >= g.target_amount ? t("goals.reached") :
-                    [g.eta && t("goals.eta", { date: formatDate(g.eta) }), g.needed_per_month && t("goals.needed", { amount: formatEur(g.needed_per_month) })].filter(Boolean).join(" ") || t("goals.pctDone", { pct: g.progress_pct ?? 0 })}
-                </p>
+                <ProgressBar goal className="mt-2" value={Math.max(g.current, 0)} max={g.target_amount} label={t("goals.progressTo", { name: g.name })} />
+                <p className="mt-2 text-sm text-muted-foreground">{outlook(g)}</p>
               </li>
             ))}
           </ul>
         </div>
-      ) : (
-        <Panel><EmptyState icon={Target} title={t("dashboard.noGoals")} text={t("goals.emptyText")}
-          action={<Button onClick={() => setEditing({ metric: "net_worth" })}><Plus /> {t("goals.setFirst")}</Button>} /></Panel>
-      )}
+      )}</QueryState>
       {editing && <GoalDialog goal={editing} onClose={() => setEditing(null)} />}
     </Page>
   );

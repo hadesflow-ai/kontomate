@@ -10,7 +10,7 @@ import { useFinance, useFinanceMutation } from "@/lib/api";
 import type { BudgetMonth, Category } from "@/lib/finance-types";
 import { currentPeriod, formatEur } from "@/lib/format";
 import { NumberInput } from "@/components/finance/NumberInput";
-import { ConfirmAction, EmptyState, ErrorState, Field, LoadingRows, Money, MonthPicker, NativeSelect, Page, Panel, ProgressBar, Stat } from "@/components/finance/ui";
+import { ConfirmAction, EmptyState, Field, LoadingRows, Money, MonthPicker, NativeSelect, Page, Panel, ProgressBar, QueryState, Stat } from "@/components/finance/ui";
 import { IncomeExpenseBars } from "@/components/finance/charts";
 import { SpendingHeatmap } from "@/components/finance/SpendingHeatmap";
 import { cn } from "@/lib/utils";
@@ -24,9 +24,7 @@ const Budget = () => {
 
   return (
     <Page title={t("budget.title")} subtitle={t("budget.subtitle")} right={<MonthPicker value={month} onChange={setMonth} />}>
-      {q.isLoading ? <LoadingRows rows={8} /> : q.error || !q.data ? <Panel><ErrorState error={q.error} onRetry={() => q.refetch()} /></Panel> : (
-        <BudgetBody data={q.data} />
-      )}
+      <QueryState query={q} loading={<LoadingRows rows={8} />}>{(data) => <BudgetBody data={data} />}</QueryState>
     </Page>
   );
 };
@@ -34,28 +32,32 @@ const Budget = () => {
 function BudgetBody({ data }: { data: BudgetMonth }) {
   const tot = data.totals;
   const expenseCats = data.categories.filter((c) => c.kind === "expense");
-  const incomeCats = data.categories.filter((c) => c.kind === "income" && c.spent_eur > 0);
-  const savings = tot.income_eur - tot.expenses_eur;
+  const limited = expenseCats.filter((c) => c.budget_eur), unlimited = expenseCats.filter((c) => !c.budget_eur);
+  const incomeCats = data.categories.filter((c) => c.kind === "income" && c.spent_eur !== 0);
+  const left = tot.income_eur - tot.expenses_eur;
+  const unvalued = data.unvalued.reduce((n, u) => n + u.count, 0);
 
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat label={t("common.income")} value={<Money value={tot.income_eur} />} hint={t("budget.plan", { amount: formatEur(data.plan?.income_monthly_eur ?? 0) })} />
-        <Stat label={t("common.expenses")} value={<Money value={tot.expenses_eur} />} hint={tot.budget_eur ? t("budget.budgetOf", { amount: formatEur(tot.budget_eur) }) : t("budget.noBudget")} />
-        <Stat label={t("budget.saved")} value={<Money value={savings} tone="auto" />}
-          hint={tot.income_eur > 0 ? t("budget.ofIncome", { pct: Math.round((savings / tot.income_eur) * 100) }) : undefined} />
+        <Stat label={t("common.income")} value={<Money value={tot.income_eur} />} hint={data.plan?.income_monthly_eur ? t("budget.plan", { amount: formatEur(data.plan.income_monthly_eur) }) : undefined} />
+        <Stat label={t("common.expenses")} value={<Money value={tot.expenses_eur} />} hint={tot.budget_eur ? t("budget.limits", { spent: formatEur(tot.limited_spent_eur), budget: formatEur(tot.budget_eur) }) : t("budget.noBudget")} />
+        <Stat label={t("cashflow.surplus")} value={<Money value={left} tone="auto" />}
+          hint={left > 0 && tot.income_eur > 0 ? t("budget.ofIncome", { pct: Math.round((left / tot.income_eur) * 100) }) : undefined} />
         <Stat label={t("budget.uncategorized")} value={<Money value={tot.uncategorized_eur} />}
           hint={tot.uncategorized_eur > 0 ? <Link to="/accounts" className="text-primary underline-offset-4 hover:underline">{t("budget.categorize")}</Link> : t("budget.allAssigned")} />
       </div>
+      {unvalued > 0 && <p className="text-sm text-muted-foreground">{t("plan.notCounted", { count: unvalued })}</p>}
 
       <SpendingHeatmap month={data.period} daily={data.daily} />
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <Panel title={t("budget.byCategory")} description={t("budget.byCategoryText")} action={<div className="flex gap-2"><ManageCategoriesDialog /><CategoryDialog /></div>}>
           {expenseCats.length ? (
-            <ul className="space-y-4">
-              {expenseCats.map((c) => <BudgetRow key={c.id} cat={c} />)}
-            </ul>
+            <div className="space-y-6">
+              <BudgetGroup title={t("budget.withLimit")} total={`${formatEur(tot.limited_spent_eur)} / ${formatEur(tot.budget_eur)}`} cats={limited} />
+              <BudgetGroup title={t("budget.withoutLimit")} total={formatEur(tot.unlimited_spent_eur)} cats={unlimited} />
+            </div>
           ) : <EmptyState icon={Tags} title={t("budget.noCategories")} action={<CategoryDialog />} />}
         </Panel>
         <div className="space-y-4">
@@ -63,7 +65,7 @@ function BudgetBody({ data }: { data: BudgetMonth }) {
             <IncomeExpenseBars data={data.last_months} />
             <div className="mt-2 flex gap-4 text-xs text-muted-foreground">
               <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-success" aria-hidden />{t("common.income")}</span>
-              <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-primary" aria-hidden />{t("common.expenses")}</span>
+              <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-[hsl(var(--chart-1))]" aria-hidden />{t("common.expenses")}</span>
             </div>
           </Panel>
           <Panel title={t("budget.incomeByCategory")}>
@@ -80,6 +82,20 @@ function BudgetBody({ data }: { data: BudgetMonth }) {
         </div>
       </div>
     </div>
+  );
+}
+
+/** Categories with a limit, or without one: spending without a limit never counts against the limits. */
+function BudgetGroup({ title, total, cats }: { title: string; total: string; cats: BudgetMonth["categories"] }) {
+  if (!cats.length) return null;
+  return (
+    <section>
+      <div className="mb-3 flex items-baseline justify-between gap-3 border-b border-border pb-1.5 text-sm">
+        <h3 className="font-semibold">{title}</h3>
+        <span className="stat-number pr-1 text-muted-foreground">{total}</span>
+      </div>
+      <ul className="space-y-4">{cats.map((c) => <BudgetRow key={c.id} cat={c} />)}</ul>
+    </section>
   );
 }
 
@@ -113,14 +129,13 @@ function BudgetRow({ cat }: { cat: BudgetMonth["categories"][number] }) {
           </form>
         ) : (
           <button type="button" onClick={() => setEditing(true)} className="tap-target rounded px-1 stat-number text-right hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-            <span className={cn(over && "text-destructive")}>{formatEur(cat.spent_eur)}</span>
+            {/* More came back than was spent: a refund, not negative spending. */}
+            <span className={cn(over && "text-destructive")}>{cat.spent_eur < 0 ? t("budget.refunded", { amount: formatEur(-cat.spent_eur) }) : formatEur(cat.spent_eur)}</span>
             <span className="text-muted-foreground"> / {cat.budget_eur ? formatEur(cat.budget_eur) : t("budget.noLimit")}</span>
           </button>
         )}
       </div>
-      {cat.budget_eur ? <ProgressBar className="mt-1.5" value={cat.spent_eur} max={cat.budget_eur} label={t("budget.used", { name: displayName(cat.name) })} /> : (
-        <div className="mt-1.5 h-2 rounded-full bg-muted" aria-hidden />
-      )}
+      {cat.budget_eur ? <ProgressBar className="mt-1.5" value={Math.max(cat.spent_eur, 0)} max={cat.budget_eur} label={t("budget.used", { name: displayName(cat.name) })} /> : null}
       {over && <p className="mt-1 text-xs text-destructive">{t("budget.over", { amount: formatEur(cat.spent_eur - (cat.budget_eur ?? 0)) })}</p>}
     </li>
   );
@@ -149,7 +164,7 @@ function ManageCategoriesDialog() {
           <DialogTitle>{t("budget.manageTitle")}</DialogTitle>
           <DialogDescription>{t("budget.manageText")}</DialogDescription>
         </DialogHeader>
-        {q.isLoading ? <LoadingRows rows={6} /> : q.error ? <ErrorState error={q.error} onRetry={() => q.refetch()} /> : (
+        <QueryState query={q} loading={<LoadingRows rows={6} />}>{() => (
           <div className="space-y-4">
             {archivedCount > 0 && <p className="text-sm text-muted-foreground">{t("budget.archivedCount", { count: archivedCount })}</p>}
             {groups.map((g) => {
@@ -174,7 +189,7 @@ function ManageCategoriesDialog() {
               );
             })}
           </div>
-        )}
+        )}</QueryState>
         <DialogFooter><Button variant="outline" onClick={() => setOpen(false)}>{t("common.close")}</Button></DialogFooter>
       </DialogContent>
     </Dialog>
@@ -230,9 +245,9 @@ function RulesPanel() {
   const { toast } = useToast();
   return (
     <Panel title={t("budget.rules")} description={t("budget.rulesText")}>
-      {q.isLoading ? <LoadingRows rows={2} /> : q.data?.items.length ? (
+      <QueryState query={q} loading={<LoadingRows rows={2} />} isEmpty={(d) => !d.items.length} empty={<p className="text-sm text-muted-foreground">{t("budget.noRules")}</p>}>{(data) => (
         <ul className="divide-y divide-border text-sm">
-          {q.data.items.map((r) => (
+          {data.items.map((r) => (
             <li key={r.id} className="flex items-center gap-2 py-2">
               <span className="min-w-0 flex-1 truncate">„{r.pattern}“ → {displayName(r.category_name)}</span>
               <ConfirmAction trigger={<Button variant="ghost" size="icon" aria-label={t("budget.deleteRuleFor", { pattern: r.pattern })}><Trash2 className="h-4 w-4" /></Button>}
@@ -241,7 +256,7 @@ function RulesPanel() {
             </li>
           ))}
         </ul>
-      ) : <p className="text-sm text-muted-foreground">{t("budget.noRules")}</p>}
+      )}</QueryState>
     </Panel>
   );
 }
