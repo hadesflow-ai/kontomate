@@ -23,6 +23,7 @@ jobs:
       - run: npm run lint
       - run: npm run test:sql
       - run: npm run test:server
+      - run: npm run test:ui-lib
       - run: npm run test:i18n
       - run: npm run build:desktop
       - run: npm run build:demo

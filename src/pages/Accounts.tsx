@@ -8,12 +8,13 @@ import { ToastAction } from "@/components/ui/toast";
 import { useToast } from "@/hooks/use-toast";
 import { useFinance, useFinanceMutation } from "@/lib/api";
 import type { Account, Category, TransactionList, TransferCandidate } from "@/lib/finance-types";
-import { formatDate, formatEur, formatRelative, PROVIDER_LABEL, todayIso } from "@/lib/format";
+import { daysAgo, formatDate, formatEur, formatRelative, PROVIDER_LABEL, todayIso } from "@/lib/format";
 import { ConfirmAction, EmptyState, ErrorState, Field, LoadingRows, Money, NativeSelect, Page, Panel } from "@/components/finance/ui";
 import { cn } from "@/lib/utils";
 import { t, type MessageKey } from "@/i18n";
 import { accountLabel, displayName } from "@/lib/seed-names";
-import { amountError, dateError, invalidProps, parseNum } from "@/lib/validate";
+import { amountError, dateError, invalidProps, numText, parseNum } from "@/lib/validate";
+import { NumberInput } from "@/components/finance/NumberInput";
 import { DeleteImportedAccount, MergeAccount, RenameAccount } from "@/components/finance/ImportedAccountActions";
 
 const RANGES: { value: string; label: MessageKey }[] = [
@@ -22,7 +23,6 @@ const RANGES: { value: string; label: MessageKey }[] = [
   { value: "365", label: "accounts.year" },
 ];
 
-const daysAgo = (n: number) => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
 
 const Accounts = () => {
   const accounts = useFinance<{ items: Account[] }>("accounts.list");
@@ -149,7 +149,7 @@ function AccountCard({ account: a, others }: { account: Account; others: Account
   const amountErr = amountError(amount, { negative: true });
   const asOfErr = imported ? dateError(asOf, { max: todayIso() }) : undefined;
   const startEdit = () => {
-    setAmount(a.balance === null ? "" : String(isCard ? -a.balance : a.balance));
+    setAmount(a.balance === null ? "" : numText(isCard ? -a.balance : a.balance));
     setAsOf(todayIso());
     setEditing(true);
   };
@@ -190,8 +190,8 @@ function AccountCard({ account: a, others }: { account: Account; others: Account
             onError: (err) => toast({ title: t("accounts.balanceNotSaved"), description: err.message, variant: "destructive" }),
           });
         }}>
-          <Input aria-label={isCard ? t("accounts.owedFor", { name: displayName(a.name) }) : t("accounts.newBalance", { name: displayName(a.name) })}
-            inputMode="decimal" value={amount} {...invalidProps(`bal-${a.id}`, amountErr)} onChange={(e) => setAmount(e.target.value)} autoFocus />
+          <NumberInput aria-label={isCard ? t("accounts.owedFor", { name: displayName(a.name) }) : t("accounts.newBalance", { name: displayName(a.name) })}
+            signed value={amount} {...invalidProps(`bal-${a.id}`, amountErr)} onChange={(e) => setAmount(e.target.value)} autoFocus />
           {amountErr && <p id={`bal-${a.id}-error`} className="text-xs text-destructive">{amountErr}</p>}
           {imported && (
             <label className="block space-y-1 text-xs text-muted-foreground">
@@ -447,7 +447,7 @@ function AddExpenseDialog({ categories }: { categories: Category[] }) {
               </NativeSelect>
             </Field>
             <Field id="tx-amount" label={t("accounts.amountEur")} required error={amountErr}>
-              <Input id="tx-amount" inputMode="decimal" value={form.amount} {...invalidProps("tx-amount", amountErr)} onChange={(e) => setForm({ ...form, amount: e.target.value })} required />
+              <NumberInput id="tx-amount" value={form.amount} {...invalidProps("tx-amount", amountErr)} onChange={(e) => setForm({ ...form, amount: e.target.value })} required />
             </Field>
           </div>
           <Field id="tx-desc" label={t("accounts.description")} required>

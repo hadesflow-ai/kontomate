@@ -30,6 +30,7 @@
     "lint": "eslint .",
     "test:sql": "node scripts/test-sql-all.mjs",
     "test:server": "node scripts/test-server.mjs",
+    "test:ui-lib": "node scripts/test-ui-lib.mjs",
     "i18n:sql": "node scripts/gen-sql-messages.mjs",
     "test:i18n": "node scripts/check-i18n.mjs",
     "test:ui": "node scripts/test-ui.mjs",

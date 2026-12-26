@@ -2,46 +2,29 @@
 // download is ready. macOS (unsigned) only links to the download page. Hidden where updates aren't possible
 // (development, npm run serve, a .deb install).
 import { useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { Download, Loader2, RefreshCw, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Panel } from "@/components/finance/ui";
 import { ActionRow } from "@/components/ActionRow";
-import { apiPost } from "@/lib/api";
-import { config } from "@/lib/config";
+import { useToast } from "@/hooks/use-toast";
 import { formatDate } from "@/lib/format";
+import { UPDATE_KEY, updateCall, useUpdateStatus } from "@/lib/update-status";
 import { t } from "@/i18n";
-
-interface UpdateStatus {
-  version?: string;
-  enabled?: boolean;
-  state: "idle" | "unsupported" | "checking" | "latest" | "available" | "downloading" | "ready" | "error";
-  mode?: "install" | "notify";
-  available?: string;
-  progress?: number;
-  checked_at?: string;
-  error?: string;
-  releases_url?: string;
-}
-
-const KEY = ["update-status"];
 
 export function UpdatePanel() {
   const qc = useQueryClient();
-  const q = useQuery({
-    queryKey: KEY,
-    queryFn: () => apiPost<UpdateStatus>(config.routes.update, { action: "status" }),
-    // While something is happening, ask again every few seconds.
-    refetchInterval: (query) => (["checking", "downloading"].includes(query.state.data?.state ?? "") ? 3000 : false),
-  });
+  const { toast } = useToast();
   const [busy, setBusy] = useState(false);
-  const s = q.data;
+  const s = useUpdateStatus().data;
   if (!s || s.state === "unsupported") return null;
 
   const post = async (body: Record<string, unknown>) => {
     setBusy(true);
-    try { qc.setQueryData(KEY, await apiPost<UpdateStatus>(config.routes.update, body)); } finally { setBusy(false); }
+    try { qc.setQueryData(UPDATE_KEY, await updateCall(body)); } catch (e) {
+      toast({ title: t("settings.failed"), description: e instanceof Error ? e.message : "", variant: "destructive" });
+    } finally { setBusy(false); }
   };
 
   const line = (() => {

@@ -61,10 +61,6 @@ export function AiPanel() {
     setModel(s.model === DEFAULT_MODEL ? "" : s.model);
   }, [s]);
 
-  useEffect(() => {
-    if (window.location.hash === "#ai") document.getElementById("ai")?.scrollIntoView({ block: "start" });
-  }, [s]);
-
   const run = async (kind: "save" | "test" | "remove", body: Record<string, unknown>) => {
     setBusy(kind);
     setError("");
@@ -94,8 +90,15 @@ export function AiPanel() {
   if (!s) return null;
   const sameProvider = s.provider === provider;
   return (
-    <section id="ai" className="scroll-mt-20">
+    <section>
       <Panel title={t("ai.title")} description={t("ai.text")}>
+        <details className="mb-4 rounded-lg border border-border p-3 text-sm">
+          <summary className="cursor-pointer font-medium">{t("ai.sent")}</summary>
+          <ul className="mt-2 list-disc space-y-1 pl-5 text-muted-foreground">
+            {(["ai.sentFile", "ai.sentSort", "ai.sentChat", "ai.sentReport"] as const).map((k) => <li key={k}>{t(k)}</li>)}
+          </ul>
+          <p className="mt-2 text-muted-foreground">{t("ai.sentMask")}</p>
+        </details>
         {s.configured && (
           <p className="mb-4 flex items-center gap-2 text-sm">
             <CheckCircle2 className="h-4 w-4 text-success" aria-hidden />
@@ -130,7 +133,7 @@ export function AiPanel() {
           <p className="text-xs text-muted-foreground">{t(s.secure_storage ? "ai.secureStorage" : "ai.plainStorage")}</p>
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           <div className="flex flex-wrap gap-2">
-            <Button type="submit" disabled={!!busy}>{busy === "save" && <Loader2 className="animate-spin" />} {t("ai.save")}</Button>
+            <Button type="submit" variant="outline" disabled={!!busy}>{busy === "save" && <Loader2 className="animate-spin" />} {t("ai.save")}</Button>
             {s.configured && (
               <>
                 <Button type="button" variant="outline" disabled={!!busy} onClick={() => run("test", { action: "test" })}>

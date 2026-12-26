@@ -7,13 +7,16 @@ import { Switch } from "@/components/ui/switch";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 import { useFinance, useFinanceMutation } from "@/lib/api";
-import type { RecurringInvestment } from "@/lib/finance-types";
-import { formatDate, formatEur, formatMoney, formatPeriod, formatQuantity } from "@/lib/format";
-import { displayName } from "@/lib/seed-names";
+import type { PlanSummary, RecurringInvestment } from "@/lib/finance-types";
+import { formatDate, formatMoney, formatPeriod, formatQuantity } from "@/lib/format";
+import { sumsByCurrency } from "@/lib/currencies";
+import { CurrencySelect } from "@/components/finance/CurrencySelect";
+import { assetDetail, assetTitle } from "@/lib/asset-name";
+import { NumberInput } from "@/components/finance/NumberInput";
 import { ConfirmAction, EmptyState, ErrorState, Field, LoadingRows, Money, NativeSelect, Page, Panel } from "@/components/finance/ui";
 import { cn } from "@/lib/utils";
 import { t } from "@/i18n";
-import { amountError, intError, invalidProps, parseNum, quantityError } from "@/lib/validate";
+import { amountError, intError, invalidProps, numText, parseNum, quantityError } from "@/lib/validate";
 
 interface AssetOption { id: number; symbol: string; name: string; unit: string; asset_class: string }
 
@@ -28,12 +31,16 @@ const Recurring = () => {
   const items = q.data?.items ?? [];
   const active = items.filter((i) => i.is_active);
   const done = active.filter((i) => i.done_this_month);
-  const monthTotal = active.reduce((s, i) => s + (i.estimated_amount ?? 0), 0);
+  const unpriced = active.filter((i) => i.estimated_amount === null).length;
+  // The server converts other currencies: with any of them the total is the one of the monthly plan.
+  const converted = active.some((i) => i.currency !== "EUR");
+  const plan = useFinance<PlanSummary>("plan.summary", {}, { enabled: converted });
+  const monthTotal = converted ? plan.data?.totals.investments_monthly_eur ?? null : active.reduce((s, i) => s + Number(i.estimated_amount ?? 0), 0);
   const blank = { currency: "EUR", day_of_month: 1, remind_days_before: 1, is_active: true };
 
   return (
     <Page title={t("recurring.title")} subtitle={t("recurring.subtitle")}
-      right={<Button size="sm" onClick={() => setEditing(blank)}><Plus /> {t("recurring.new")}</Button>}>
+      right={items.length > 0 && <Button size="sm" onClick={() => setEditing(blank)}><Plus /> {t("recurring.new")}</Button>}>
       {q.isLoading ? <LoadingRows rows={5} /> : q.error ? <Panel><ErrorState error={q.error} onRetry={() => q.refetch()} /></Panel> : items.length ? (
         <div className="space-y-4">
           <Panel>
@@ -42,9 +49,11 @@ const Recurring = () => {
                 <p className="text-sm capitalize text-muted-foreground">{formatPeriod(q.data!.period)}</p>
                 <p className="mt-1 text-2xl font-semibold stat-number">{t("recurring.doneOf", { done: done.length, total: active.length })}</p>
               </div>
-              <div className="text-right">
+              <div className="sm:text-right">
                 <p className="text-sm text-muted-foreground">{t("recurring.planned")}</p>
                 <Money value={monthTotal} className="text-xl" />
+                {converted && <p className="text-xs text-muted-foreground stat-number">{sumsByCurrency(active.map((i) => ({ amount: i.estimated_amount, currency: i.currency })))}</p>}
+                {unpriced > 0 && <p className="text-xs text-muted-foreground">{t("recurring.notCounted", { count: unpriced })}</p>}
               </div>
             </div>
           </Panel>
@@ -87,7 +96,7 @@ function RecurringCard({ item: i, onEdit }: { item: RecurringInvestment; onEdit:
         <div className="min-w-0 flex-1">
           <p className="font-semibold">{i.name}</p>
           <p className="text-sm text-muted-foreground">
-            {t("recurring.everyMonth", { platform: i.platform, day: i.day_of_month })}{i.asset_symbol ? `, ${i.asset_symbol}` : ""}
+            {t("recurring.everyMonth", { platform: i.platform, day: i.day_of_month })}{i.asset_symbol ? `, ${assetTitle(i.asset_symbol)}` : ""}
           </p>
           <p className={cn("mt-1 text-sm", overdue ? "text-destructive" : "text-muted-foreground")}>
             {!i.is_active ? t("recurring.paused")
@@ -101,13 +110,13 @@ function RecurringCard({ item: i, onEdit }: { item: RecurringInvestment; onEdit:
           {i.total_invested > 0 && (
             <p className="text-xs text-muted-foreground">
               {byQuantity && i.total_quantity
-                ? t("recurring.totalQty", { quantity: qtyLabel(i.total_quantity, i.asset_unit), amount: formatEur(i.total_invested) })
-                : t("recurring.totalSoFar", { amount: formatEur(i.total_invested) })}
+                ? t("recurring.totalQty", { quantity: qtyLabel(i.total_quantity, i.asset_unit), amount: formatMoney(i.total_invested, i.currency) })
+                : t("recurring.totalSoFar", { amount: formatMoney(i.total_invested, i.currency) })}
             </p>
           )}
         </div>
         {byQuantity ? (
-          <div className="text-right">
+          <div className="max-w-[40%] text-right">
             <p className="text-lg font-semibold stat-number">{qtyLabel(i.quantity, i.asset_unit)}</p>
             <p className="text-xs text-muted-foreground">
               {i.estimated_amount !== null ? t("recurring.approx", { amount: formatMoney(i.estimated_amount, i.currency) }) : t("recurring.noPrice")}
@@ -121,7 +130,7 @@ function RecurringCard({ item: i, onEdit }: { item: RecurringInvestment; onEdit:
             <Undo2 /> {t("recurring.notDone")}
           </Button>
         ) : (
-          <Button size="sm" disabled={mark.isPending} onClick={() => (byQuantity ? setPaying(true) : markDone())}>
+          <Button size="sm" variant="outline" disabled={mark.isPending} onClick={() => (byQuantity ? setPaying(true) : markDone())}>
             {mark.isPending ? <Loader2 className="animate-spin" /> : <CheckCircle2 />} {t("recurring.markDone")}
           </Button>
         ))}
@@ -155,7 +164,7 @@ function RecurringCard({ item: i, onEdit }: { item: RecurringInvestment; onEdit:
 
 /** Quantity-based month: what was actually paid (prefilled with the estimate at today's price). */
 function PaidDialog({ item: i, busy, onCancel, onConfirm }: { item: RecurringInvestment; busy: boolean; onCancel: () => void; onConfirm: (amount: number) => void }) {
-  const [amount, setAmount] = useState(i.estimated_amount !== null ? String(i.estimated_amount) : "");
+  const [amount, setAmount] = useState(i.estimated_amount !== null ? numText(i.estimated_amount) : "");
   const value = parseNum(amount);
   const amountErr = amountError(amount);
   const valid = amount.trim() !== "" && value >= 0 && !amountErr;
@@ -164,11 +173,11 @@ function PaidDialog({ item: i, busy, onCancel, onConfirm }: { item: RecurringInv
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{t("recurring.paidTitle")}</DialogTitle>
-          <DialogDescription>{t("recurring.paidText", { quantity: qtyLabel(i.quantity, i.asset_unit), asset: i.asset_symbol ?? i.name })}</DialogDescription>
+          <DialogDescription>{t("recurring.paidText", { quantity: qtyLabel(i.quantity, i.asset_unit), asset: i.asset_symbol ? assetTitle(i.asset_symbol) : i.name })}</DialogDescription>
         </DialogHeader>
         <form id="paid-form" className="grid gap-3" onSubmit={(e) => { e.preventDefault(); if (valid) onConfirm(value); }}>
           <Field id="paid-amount" label={t("recurring.paidLabel")} hint={i.currency} error={amountErr}>
-            <Input id="paid-amount" inputMode="decimal" autoFocus value={amount} {...invalidProps("paid-amount", amountErr)} onChange={(e) => setAmount(e.target.value)} />
+            <NumberInput id="paid-amount" autoFocus value={amount} {...invalidProps("paid-amount", amountErr)} onChange={(e) => setAmount(e.target.value)} />
           </Field>
           <p className="text-sm text-muted-foreground">
             {t("recurring.paidTip")} <Link to="/import?kind=purchases" className="font-medium text-primary underline-offset-4 hover:underline">{t("recurring.paidTipLink")}</Link>
@@ -186,21 +195,21 @@ function PaidDialog({ item: i, busy, onCancel, onConfirm }: { item: RecurringInv
 function RecurringDialog({ item, onClose }: { item: Partial<RecurringInvestment>; onClose: () => void }) {
   const [f, setF] = useState({
     mode: (item.quantity != null ? "quantity" : "amount") as "amount" | "quantity",
-    name: item.name ?? "", platform: item.platform ?? "", amount: item.amount ? String(item.amount) : "", currency: item.currency ?? "EUR",
-    quantity: item.quantity ? String(item.quantity) : "1", asset_id: item.asset_id ? String(item.asset_id) : "",
+    name: item.name ?? "", platform: item.platform ?? "", amount: item.amount ? numText(item.amount) : "", currency: item.currency ?? "EUR",
+    quantity: item.quantity ? numText(item.quantity, "quantity") : "1", asset_id: item.asset_id ? String(item.asset_id) : "",
     day_of_month: String(item.day_of_month ?? 1), remind_days_before: item.remind_countdown ? "countdown" : String(item.remind_days_before ?? 1), is_active: item.is_active ?? true, note: item.note ?? "",
   });
   const assets = useFinance<{ items: AssetOption[] }>("assets.search", { q: "" }, { enabled: f.mode === "quantity" });
   const save = useFinanceMutation("recurring.upsert");
   const { toast } = useToast();
   const day = Number(f.day_of_month);
-  const num = parseNum;
+  const amount = parseNum(f.amount), quantity = parseNum(f.quantity, "quantity");
   const unit = assets.data?.items.find((a) => String(a.id) === f.asset_id)?.unit ?? null;
   const amountErr = f.mode === "amount" ? amountError(f.amount, { positive: true }) : undefined;
   const qtyErr = f.mode === "quantity" ? quantityError(f.quantity) : undefined;
   const dayErr = intError(f.day_of_month, 1, 28, "day_range");
   const valid = f.name.trim() && f.platform.trim() && day >= 1 && day <= 28 && !amountErr && !qtyErr && !dayErr
-    && (f.mode === "amount" ? num(f.amount) > 0 : num(f.quantity) > 0 && f.asset_id !== "");
+    && (f.mode === "amount" ? amount > 0 : quantity > 0 && f.asset_id !== "");
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent>
@@ -215,7 +224,7 @@ function RecurringDialog({ item, onClose }: { item: Partial<RecurringInvestment>
           save.mutate({
             id: item.id, name: f.name.trim(), platform: f.platform.trim(), currency: f.currency,
             asset_id: byQty ? Number(f.asset_id) : item.asset_id ?? null,
-            amount: byQty ? null : num(f.amount), quantity: byQty ? num(f.quantity) : null,
+            amount: byQty ? null : amount, quantity: byQty ? quantity : null,
             day_of_month: day, remind_countdown: f.remind_days_before === "countdown",
             remind_days_before: f.remind_days_before === "countdown" ? 0 : Number(f.remind_days_before), is_active: f.is_active, note: f.note.trim() || null,
           }, {
@@ -230,8 +239,8 @@ function RecurringDialog({ item, onClose }: { item: Partial<RecurringInvestment>
             <div className="grid grid-cols-2 gap-2" role="radiogroup">
               {(["amount", "quantity"] as const).map((m) => (
                 <label key={m} className={cn("flex cursor-pointer items-center gap-2 rounded-md border px-3 py-2 text-sm",
-                  f.mode === m ? "border-primary bg-primary/10 font-medium" : "border-border")}>
-                  <input type="radio" name="ri-mode" className="accent-[hsl(var(--primary))]" checked={f.mode === m} onChange={() => setF({ ...f, mode: m })} />
+                  f.mode === m ? "border-foreground/60 bg-secondary font-medium" : "border-border")}>
+                  <input type="radio" name="ri-mode" className="accent-foreground" checked={f.mode === m} onChange={() => setF({ ...f, mode: m })} />
                   {m === "amount" ? t("recurring.byAmount") : t("recurring.byQuantity")}
                 </label>
               ))}
@@ -239,9 +248,9 @@ function RecurringDialog({ item, onClose }: { item: Partial<RecurringInvestment>
           </fieldset>
           {f.mode === "amount" ? (
             <div className="grid grid-cols-3 gap-3">
-              <Field id="ri-amount" label={t("plan.amount")} required className="col-span-2" error={amountErr}><Input id="ri-amount" inputMode="decimal" value={f.amount} {...invalidProps("ri-amount", amountErr)} onChange={(e) => setF({ ...f, amount: e.target.value })} /></Field>
+              <Field id="ri-amount" label={t("plan.amount")} required className="col-span-2" error={amountErr}><NumberInput id="ri-amount" value={f.amount} {...invalidProps("ri-amount", amountErr)} onChange={(e) => setF({ ...f, amount: e.target.value })} /></Field>
               <Field id="ri-cur" label={t("plan.currency")}>
-                <NativeSelect id="ri-cur" value={f.currency} onChange={(e) => setF({ ...f, currency: e.target.value })}>{["EUR", "USD", "BGN"].map((c) => <option key={c}>{c}</option>)}</NativeSelect>
+                <CurrencySelect id="ri-cur" value={f.currency} onChange={(e) => setF({ ...f, currency: e.target.value })} />
               </Field>
             </div>
           ) : (
@@ -250,11 +259,11 @@ function RecurringDialog({ item, onClose }: { item: Partial<RecurringInvestment>
                 <Field id="ri-asset" label={t("recurring.asset")} required className="col-span-2">
                   <NativeSelect id="ri-asset" value={f.asset_id} onChange={(e) => setF({ ...f, asset_id: e.target.value })}>
                     <option value="">{assets.isLoading ? t("common.loading") : t("recurring.chooseAsset")}</option>
-                    {(assets.data?.items ?? []).map((a) => <option key={a.id} value={a.id}>{a.symbol} · {displayName(a.name)}</option>)}
+                    {(assets.data?.items ?? []).map((a) => <option key={a.id} value={a.id}>{[assetTitle(a.symbol), assetDetail(a.symbol, a.name)].filter(Boolean).join(", ")}</option>)}
                   </NativeSelect>
                 </Field>
                 <Field id="ri-qty" label={unit === "g" ? `${t("recurring.quantity")} (${t("portfolio.grams")})` : t("recurring.quantity")} required error={qtyErr}>
-                  <Input id="ri-qty" inputMode="decimal" value={f.quantity} {...invalidProps("ri-qty", qtyErr)} onChange={(e) => setF({ ...f, quantity: e.target.value })} />
+                  <NumberInput id="ri-qty" kind="quantity" value={f.quantity} {...invalidProps("ri-qty", qtyErr)} onChange={(e) => setF({ ...f, quantity: e.target.value })} />
                 </Field>
               </div>
               <p className="text-sm text-muted-foreground">{t("recurring.quantityHint")}</p>
