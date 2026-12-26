@@ -18,7 +18,7 @@ import { cn } from "@/lib/utils";
 
 /** Markets: watchlist with live prices (crypto, stocks, ETFs, gold) and quick price alerts. */
 const Markets = () => {
-  const q = useFinance<{ items: WatchItem[] }>("markets.watchlist", {}, { refetchInterval: 5 * 60_000 });
+  const q = useFinance<{ items: WatchItem[] }>("markets.watchlist");
   const [alertFor, setAlertFor] = useState<WatchItem | null>(null);
   const remove = useFinanceMutation("markets.watch_remove");
   const { toast } = useToast();

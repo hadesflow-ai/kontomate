@@ -312,7 +312,7 @@ function BackupPanel() {
             text={<><span className="break-all">{status.data.data_dir}</span>{status.data.outside_profile && <span className="mt-1 block">{t("settings.outsideProfile")}</span>}</>}>
             <div className="flex flex-wrap gap-2">
               {status.data.can_reveal && (
-                <Button variant="outline" onClick={() => backupCall({ action: "reveal" }).catch(() => {})}>
+                <Button variant="outline" onClick={() => backupCall({ action: "reveal" }).catch((e: Error) => toast({ title: t("settings.failed"), description: e.message, variant: "destructive" }))}>
                   <FolderOpen /> {t("settings.openDataFolder")}
                 </Button>
               )}

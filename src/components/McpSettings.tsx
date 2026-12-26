@@ -51,9 +51,13 @@ export function McpPanel() {
 
   const text = snippet(client, d.command, d.args, d.env ?? {});
   const copy = async () => {
-    await navigator.clipboard.writeText(text);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch (e) {
+      toast({ title: t("settings.failed"), description: e instanceof Error ? e.message : "", variant: "destructive" });
+    }
   };
   const setWrites = async (v: boolean) => {
     setSaving(true);

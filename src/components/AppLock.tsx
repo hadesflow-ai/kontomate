@@ -251,7 +251,8 @@ export function AppLockPanel() {
       ) : s.enabled ? (
         <ul className="divide-y divide-border">
           <ActionRow title={t("lock.on")} text={t("lock.onText")}>
-            <Button variant="outline" onClick={() => lockCall({ action: "lock" }).then((d) => qc.setQueryData(LOCK_KEY, d)).catch(() => {})}>
+            <Button variant="outline" onClick={() => lockCall({ action: "lock" }).then((d) => qc.setQueryData(LOCK_KEY, d))
+              .catch((e) => toast({ title: t("settings.failed"), description: errorText(e), variant: "destructive" }))}>
               <Lock /> {t("lock.lockNow")}
             </Button>
           </ActionRow>
