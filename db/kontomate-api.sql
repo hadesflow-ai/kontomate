@@ -4603,7 +4603,8 @@ BEGIN
     'in_id', (SELECT id FROM transactions WHERE account_id = a_card AND external_id = 'demo-card-pay')));
 
   -- A broker with an ETF, two coins and gold (private ETF; shared coins and gold priced by the price job, with a
-  -- rough provider price as the fallback until it runs: v_positions prefers the market price)
+  -- rough provider price as the fallback until it runs: v_positions prefers the market price). The history below ends at
+  -- these rough prices, so keep them near the market: far off, the chart jumps as soon as the real ones arrive.
   INSERT INTO connections (provider, external_id, name, institution, status, last_synced_at)
   VALUES ('import', 'demo-broker', api.tpl('demo.broker'), api.tpl('demo.broker'), 'active', now()) RETURNING id INTO c_broker;
   INSERT INTO accounts (connection_id, external_id, name, kind, currency)
@@ -4616,11 +4617,11 @@ BEGIN
   SELECT id INTO gold FROM assets WHERE symbol = 'XAU' AND owner_user_id IS NULL ORDER BY id LIMIT 1;
   INSERT INTO holdings (account_id, asset_id, quantity, avg_cost, cost_currency, provider_price, provider_price_currency, provider_value, provider_value_currency, updated_at)
   VALUES (a_inv, etf, 48, 112.40, 'EUR', 131.60, 'EUR', 6316.80, 'EUR', now()),
-         (a_inv, btc, 0.035, 52000, 'EUR', 85000, 'EUR', NULL, NULL, now()),
-         (a_inv, eth, 0.6, 2100, 'EUR', 3000, 'EUR', NULL, NULL, now());
+         (a_inv, btc, 0.035, 52000, 'EUR', 46000, 'EUR', NULL, NULL, now()),
+         (a_inv, eth, 0.6, 1300, 'EUR', 1470, 'EUR', NULL, NULL, now());
   IF gold IS NOT NULL THEN
     INSERT INTO holdings (account_id, asset_id, quantity, avg_cost, cost_currency, provider_price, provider_price_currency, updated_at)
-    VALUES (a_inv, gold, 31.1, 68.50, 'EUR', 115, 'EUR', now());
+    VALUES (a_inv, gold, 31.1, 68.50, 'EUR', 108.50, 'EUR', now());
   END IF;
   -- Only a demo ETF of this user's own gets the demo price: a shared VWCE (synced by someone's broker) keeps
   -- its real price (security audit run-2, lead #8).
@@ -4702,9 +4703,9 @@ BEGIN
       watched := watched || to_jsonb(cat);
     END IF;
   END LOOP;
-  INSERT INTO alert_rules (kind, asset_id, threshold) VALUES ('price_above', btc, 100000) RETURNING to_jsonb(id) INTO r;
+  INSERT INTO alert_rules (kind, asset_id, threshold) VALUES ('price_above', btc, 60000) RETURNING to_jsonb(id) INTO r;
   alerts := alerts || r;
-  INSERT INTO alert_rules (kind, asset_id, threshold) VALUES ('price_below', eth, 2500) RETURNING to_jsonb(id) INTO r;
+  INSERT INTO alert_rules (kind, asset_id, threshold) VALUES ('price_below', eth, 1500) RETURNING to_jsonb(id) INTO r;
   alerts := alerts || r;
 
   -- Subscriptions and bills, known from the start: this month's charge of some is still to come, and a new one needs three
