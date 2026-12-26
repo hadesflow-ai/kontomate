@@ -47,14 +47,14 @@ check("unfinished files and folders of a crash are removed", names().length === 
 // --- What the user would lose ---
 const keysFile = path.join(root, "connections.json");
 const keys = createKeyStore(keysFile);
-keys.setPlatform("kraken", { api_key: "first-key-0001", api_secret: "c2VjcmV0" });
+await keys.setPlatform("kraken", { api_key: "first-key-0001", api_secret: "c2VjcmV0" });
 await fullDisk(() => keys.setPlatform("bybit", { api_key: "second-key-0002", api_secret: "secret" }));
 check("a full disk doesn't erase the platform keys", createKeyStore(keysFile).status().platforms.map((p) => p.provider).join() === "kraken", fs.readFileSync(keysFile, "utf8").length);
 
 const aiFile = path.join(root, "ai.json");
-createAiSettings(aiFile).set({ provider: "openrouter", key: "sk-or-test-000000000001" });
+await createAiSettings(aiFile).set({ provider: "openrouter", key: "sk-or-test-000000000001" });
 await fullDisk(() => createAiSettings(aiFile).set({ provider: "openrouter", model: "other/model" }));
-check("…nor the AI key", createAiSettings(aiFile).status().configured, fs.readFileSync(aiFile, "utf8").length);
+check("…nor the AI key", (await createAiSettings(aiFile).status()).configured, fs.readFileSync(aiFile, "utf8").length);
 
 const lockFile = path.join(root, "lock.json");
 await createLock(lockFile).set("correct horse", undefined, 15);

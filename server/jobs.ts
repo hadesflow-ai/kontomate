@@ -42,7 +42,7 @@ export interface JobOptions {
   log?: (msg: string) => void;
   fetch?: typeof fetch;
   /** The user's AI (Settings → AI), or null: categorising and the AI report need it. */
-  getAi?: () => Ai | null;
+  getAi?: () => Ai | null | Promise<Ai | null>;
   /** Syncs the connected banks and platforms without the user present, all or one (server/connections/service.ts). */
   syncConnections?: (only?: string) => Promise<SyncOutcome>;
   /** How long the next job waits for a slow one. */
@@ -125,7 +125,7 @@ export function startJobs({ db, stateFile, onNotify, log = console.log, fetch: f
     hourly: async () => {
       await db.one("SELECT api.job_alerts()");
       // Rows the Import page didn't categorise (no key then, or the app closed): a few batches an hour.
-      const ai = getAi();
+      const ai = await getAi();
       if (!ai) return;
       for (let i = 0; i < 5; i++) {
         try {
@@ -147,7 +147,7 @@ export function startJobs({ db, stateFile, onNotify, log = console.log, fetch: f
       if (!(await reportDue(period, now))) return;
       // The AI may only be out of reach for now; after some tries the figures have to do.
       const patient = (state.failed?.monthly?.n ?? 0) < AGAIN.monthly.length;
-      if (await writeMonthlyReport(db, getAi(), period, log, patient) === "written") { state.report = period; log(`monthly report for ${period} written`); }
+      if (await writeMonthlyReport(db, await getAi(), period, log, patient) === "written") { state.report = period; log(`monthly report for ${period} written`); }
     },
     upkeep: () => tidy(db, { stopped: () => stopped, compact: (freeBytes(path.dirname(stateFile)) ?? Infinity) > 200e6 }),
   };

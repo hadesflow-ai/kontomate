@@ -15,14 +15,39 @@ export const OPENROUTER_URL = "https://openrouter.ai/api/v1";
 /** The model every AI feature used in the hosted app (owner decision 26.11.2026). */
 export const DEFAULT_MODEL = "anthropic/claude-haiku-5.5";
 
-/** Encrypts the key at rest; `secure` false = stored as plain text. */
+/** Encrypts the user's keys at rest; `secure` false = there is no key store, so they are stored as plain text. */
 export interface KeyCodec {
   secure: boolean;
-  encrypt(plain: string): string;
-  decrypt(stored: string): string;
+  encrypt(plain: string): Promise<string>;
+  /** outdated: the key store has a better key by now, so the text should be encrypted again. */
+  decrypt(stored: string): Promise<{ plain: string; outdated?: boolean }>;
 }
 
-export const PLAIN_CODEC: KeyCodec = { secure: false, encrypt: (s) => s, decrypt: (s) => s };
+export const PLAIN_CODEC: KeyCodec = { secure: false, encrypt: async (s) => s, decrypt: async (s) => ({ plain: s }) };
+
+/** A stored key; null when it was encrypted with a key store that isn't there (now, or on this computer). */
+export async function openKey(codec: KeyCodec, stored: string, secure: boolean): Promise<string | null> {
+  if (!secure) return stored;
+  if (!codec.secure) return null;
+  try { return (await codec.decrypt(stored)).plain; } catch { return null; }
+}
+
+/**
+ * A stored key encrypted as it should be now: one saved as plain text because there was no key store then, or with an
+ * outdated key. Null when it is fine as it is. The file has the only copy, so the new one is read back first.
+ */
+export async function betterKept(codec: KeyCodec, stored: string, secure: boolean): Promise<string | null> {
+  if (!codec.secure || !stored) return null;
+  let plain = stored;
+  if (secure) {
+    const old = await codec.decrypt(stored).catch(() => null);
+    if (!old?.outdated) return null;
+    plain = old.plain;
+  }
+  const next = await codec.encrypt(plain);
+  if ((await codec.decrypt(next)).plain !== plain) throw new Error("the key store gives back something else");
+  return next;
+}
 
 export interface AiConfig { provider: Provider; base_url: string; model: string; key: string }
 
@@ -32,6 +57,7 @@ export interface AiStatus {
   base_url: string;
   model: string;
   key_hint: string | null;
+  /** How the saved key is really stored; without one, how it would be. */
   secure_storage: boolean;
 }
 
@@ -64,11 +90,13 @@ export function insecureAiUrl(baseUrl: string): boolean {
 }
 
 export interface AiSettings {
-  status(): AiStatus;
+  status(): Promise<AiStatus>;
   /** The full config for a call; null without a key (or a custom URL, which may need none). */
-  get(): AiConfig | null;
-  set(input: { provider?: unknown; base_url?: unknown; model?: unknown; key?: unknown }): AiStatus;
-  remove(): AiStatus;
+  get(): Promise<AiConfig | null>;
+  set(input: { provider?: unknown; base_url?: unknown; model?: unknown; key?: unknown }): Promise<AiStatus>;
+  remove(): Promise<AiStatus>;
+  /** At the start: encrypts a key saved as plain text, if there is a key store now. */
+  protect(): Promise<void>;
 }
 
 export function createAiSettings(file: string, codec: KeyCodec = PLAIN_CODEC): AiSettings {
@@ -78,16 +106,18 @@ export function createAiSettings(file: string, codec: KeyCodec = PLAIN_CODEC): A
     if (v && (v.provider === "openrouter" || v.provider === "custom")) stored = v;
   } catch { /* not set up */ }
 
-  const key = (): string => {
-    if (!stored?.key) return "";
-    try { return stored.secure ? codec.decrypt(stored.key) : stored.key; } catch { return ""; }
-  };
-  const save = () => {
-    if (stored) writeFileSafe(file, JSON.stringify(stored, null, 2));
+  const key = async (): Promise<string> => (stored?.key ? await openKey(codec, stored.key, stored.secure) : null) ?? "";
+  const save = (next: Stored | null) => {
+    if (next) writeFileSafe(file, JSON.stringify(next, null, 2));
     else fs.rmSync(file, { force: true });
+    stored = next;
   };
-  const status = (): AiStatus => {
-    const k = key();
+  const get = async (): Promise<AiConfig | null> => {
+    const s = stored, k = await key();
+    return s && (k || s.provider === "custom") ? { provider: s.provider, base_url: s.base_url, model: s.model, key: k } : null;
+  };
+  const status = async (): Promise<AiStatus> => {
+    const k = await key();
     const provider = stored?.provider ?? "openrouter";
     return {
       configured: !!stored && (!!k || provider === "custom"),
@@ -95,17 +125,14 @@ export function createAiSettings(file: string, codec: KeyCodec = PLAIN_CODEC): A
       base_url: stored?.base_url ?? OPENROUTER_URL,
       model: stored?.model ?? DEFAULT_MODEL,
       key_hint: k ? `…${k.slice(-4)}` : null,
-      secure_storage: codec.secure,
+      secure_storage: stored?.key ? stored.secure : codec.secure,
     };
   };
 
   return {
     status,
-    get() {
-      const s = status();
-      return s.configured ? { provider: s.provider, base_url: s.base_url, model: s.model, key: key() } : null;
-    },
-    set(input) {
+    get,
+    async set(input) {
       const provider: Provider = input.provider === "custom" ? "custom" : "openrouter";
       const baseUrl = provider === "openrouter" ? OPENROUTER_URL : String(input.base_url ?? "").trim().replace(/\/+$/, "");
       if (!URL_RE.test(baseUrl) || baseUrl.length > 300) throw new AiConfigError("ai_invalid_url");
@@ -113,18 +140,22 @@ export function createAiSettings(file: string, codec: KeyCodec = PLAIN_CODEC): A
       const model = String(input.model ?? "").trim() || DEFAULT_MODEL;
       if (model.length > 120 || /\s/.test(model)) throw new AiConfigError("ai_invalid_model");
       // An empty key keeps the saved one (the page never sees it); "-" is not special.
-      let k = typeof input.key === "string" ? input.key.trim() : "";
+      const k = typeof input.key === "string" ? input.key.trim() : "";
       if (k.length > 500 || /\s/.test(k)) throw new AiConfigError("ai_invalid_key");
-      if (!k && stored?.provider === provider) k = key();
-      if (!k && provider === "openrouter") throw new AiConfigError("ai_key_missing");
-      stored = { provider, base_url: baseUrl, model, key: k ? (codec.secure ? codec.encrypt(k) : k) : "", secure: codec.secure };
-      save();
+      const kept = !k && stored?.provider === provider ? stored : null;
+      if (!k && provider === "openrouter" && !(kept && (await key()))) throw new AiConfigError("ai_key_missing");
+      const now = k ? { key: await codec.encrypt(k), secure: codec.secure } : { key: kept?.key ?? "", secure: kept?.secure ?? codec.secure };
+      save({ provider, base_url: baseUrl, model, ...now });
       return status();
     },
-    remove() {
-      stored = null;
-      save();
+    async remove() {
+      save(null);
       return status();
+    },
+    async protect() {
+      const was = stored;
+      const next = was && (await betterKept(codec, was.key, was.secure));
+      if (next && stored === was) save({ ...was, key: next, secure: true }); // not when the user has just saved another one
     },
   };
 }

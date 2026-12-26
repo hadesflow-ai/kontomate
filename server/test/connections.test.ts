@@ -50,7 +50,7 @@ globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) =>
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "kontomate-conn-test-"));
 const db: Db = await openDb({ schema: SCHEMA });
 // A codec that marks what it encrypted, to see that nothing is stored in clear.
-const codec: KeyCodec = { secure: true, encrypt: (s) => "enc:" + Buffer.from(s).toString("base64"), decrypt: (s) => Buffer.from(s.slice(4), "base64").toString() };
+const codec: KeyCodec = { secure: true, encrypt: async (s) => "enc:" + Buffer.from(s).toString("base64"), decrypt: async (s) => ({ plain: Buffer.from(s.slice(4), "base64").toString() }) };
 const keyFile = path.join(tmp, "connections.json");
 const keys: KeyStore = createKeyStore(keyFile, codec, REDIRECT_URL);
 const connections = createConnections({ db, keys });

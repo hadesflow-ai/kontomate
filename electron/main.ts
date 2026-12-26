@@ -17,26 +17,12 @@
 import { app, BrowserWindow, dialog, Notification, safeStorage, shell, Menu } from "electron";
 import path from "node:path";
 import { makeLogger, startApp, type RunningApp } from "../server/app";
-import { PLAIN_CODEC, type KeyCodec } from "../server/ai/config";
 import { bringUpdateSwitch, isThere, resolveAppDir } from "../server/datadir";
 import { explain, startLanguage, toStartError } from "../server/recovery";
 import type { UpdateHooks } from "../server/update";
+import { keyCodec } from "./key-codec";
 import { recover } from "./recover";
 import { createUpdater } from "./updater";
-
-/**
- * The AI key at rest, encrypted with the operating system's key store (DPAPI, Keychain, libsecret). On Linux
- * without a keyring Electron falls back to a fixed key ("basic_text"): that counts as plain, and Settings says so.
- */
-function keyCodec(): KeyCodec {
-  if (!safeStorage.isEncryptionAvailable()) return PLAIN_CODEC;
-  if (process.platform === "linux" && safeStorage.getSelectedStorageBackend() === "basic_text") return PLAIN_CODEC;
-  return {
-    secure: true,
-    encrypt: (plain) => safeStorage.encryptString(plain).toString("base64"),
-    decrypt: (stored) => safeStorage.decryptString(Buffer.from(stored, "base64")),
-  };
-}
 
 app.setName("KontoMate");
 // KONTOMATE_DIR: keep the data somewhere else (development, a second profile, a USB stick).
@@ -137,7 +123,9 @@ async function pickFolder() {
   return r.canceled ? null : r.filePaths[0] ?? null;
 }
 
-function open(baseDir: string, appDir: string, allowEmpty: boolean, log: (m: string) => void): Promise<RunningApp> {
+async function open(baseDir: string, appDir: string, allowEmpty: boolean, log: (m: string) => void): Promise<RunningApp> {
+  const codec = await keyCodec(safeStorage);
+  if (!codec.secure) log("no key store: the user's keys are kept as plain text");
   return startApp({
     update,
     appDir,
@@ -147,7 +135,7 @@ function open(baseDir: string, appDir: string, allowEmpty: boolean, log: (m: str
     staticDir: path.join(app.getAppPath(), "dist"),
     version: app.getVersion(),
     reveal: (p) => { void shell.openPath(p); },
-    keyCodec: keyCodec(),
+    keyCodec: codec,
     mcp: mcpCommand(),
     desktop: {
       baseDir,

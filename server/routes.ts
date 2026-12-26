@@ -73,7 +73,7 @@ export function createRoutes({ db, files, lock, ai: aiSettings, connections, mcp
   const fail = (code: string, status = 400): Result => [status, { error: code }];
   /** The AI client, or ai_not_configured. Errors from the provider become their codes (502). */
   const withAi = async (run: (ai: Ai) => Promise<unknown>): Promise<Result> => {
-    const cfg = aiSettings?.get();
+    const cfg = await aiSettings?.get();
     if (!cfg) return fail("ai_not_configured");
     try {
       return ok(await run(makeAi(cfg)));
@@ -278,9 +278,9 @@ export function createRoutes({ db, files, lock, ai: aiSettings, connections, mcp
       if (!aiSettings) return ok({ configured: false, available: false });
       try {
         switch (b.action) {
-          case "status": return ok(aiSettings.status());
-          case "set": return ok(aiSettings.set(b));
-          case "remove": return ok(aiSettings.remove());
+          case "status": return ok(await aiSettings.status());
+          case "set": return ok(await aiSettings.set(b));
+          case "remove": return ok(await aiSettings.remove());
           case "test": return withAi(async (ai) => {
             await ai.chat({ messages: [{ role: "user", content: "Reply with the word OK." }], maxTokens: 5, timeoutMs: 30_000 });
             return { ok: true };
@@ -299,7 +299,7 @@ export function createRoutes({ db, files, lock, ai: aiSettings, connections, mcp
     }),
     // Without a key the saved rules still run (job_uncategorized applies them) and nothing else happens.
     "POST /api/categorize": async () => {
-      const cfg = aiSettings?.get();
+      const cfg = await aiSettings?.get();
       if (cfg) await db.internal("usage.take", { kind: "categorize" });
       try {
         return ok(await categorizeNow(db, cfg ? makeAi(cfg) : null));

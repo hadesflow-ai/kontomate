@@ -38,8 +38,8 @@ export function createConnections({ db, keys, log = () => {} }: { db: Db; keys: 
   let syncing: Promise<unknown> | null = null;
 
   const isPlatform = (p: unknown): p is PlatformProvider => PLATFORM_PROVIDERS.includes(p as PlatformProvider);
-  const bankEnv = () => {
-    const env = keys.env();
+  const bankEnv = async () => {
+    const env = await keys.env();
     if (!env.ENABLE_BANKING_APP_ID) throw new ConnectionError("bank_app_missing");
     return env;
   };
@@ -48,7 +48,7 @@ export function createConnections({ db, keys, log = () => {} }: { db: Db; keys: 
     const p = pending;
     pending = null;
     if (!p) return { at: new Date().toISOString(), ok: false, error: "invalid_state" };
-    const env = bankEnv();
+    const env = await bankEnv();
     const session = await createSession(env, code);
     const institution = session.aspsp?.name || p.bank;
     const country = session.aspsp?.country || p.country;
@@ -123,7 +123,7 @@ export function createConnections({ db, keys, log = () => {} }: { db: Db; keys: 
       const { env, clean } = keys.platformEnv(provider, fields);
       const { incomplete: _, ...batch } = await PLATFORM_READERS[provider].fetch(env); // the next sync shows it
       const stored = await db.internal("sync.store", batch as unknown as Record<string, unknown>);
-      keys.setPlatform(provider, clean);
+      await keys.setPlatform(provider, clean);
       return { ok: true, provider, stored };
     },
 
@@ -138,13 +138,13 @@ export function createConnections({ db, keys, log = () => {} }: { db: Db; keys: 
     async setBankApp(appId: unknown, privateKey: unknown, country = "BG") {
       const env = keys.bankEnv(appId, privateKey);
       await listAspsps(env, country);
-      keys.setBank(env);
+      await keys.setBank(env);
       return { ok: true };
     },
 
     /** Closes every bank consent at Enable Banking, then forgets the application. History stays. */
     async removeBankApp() {
-      const env = keys.env();
+      const env = await keys.env();
       if (env.ENABLE_BANKING_APP_ID) {
         const { items } = (await db.internal("connections.bank_consents", {})) as { items: { session_id: string }[] };
         const failed = await closeSessions(env, items.map((i) => i.session_id));
@@ -159,7 +159,7 @@ export function createConnections({ db, keys, log = () => {} }: { db: Db; keys: 
     async removeBank(sessionId: unknown) {
       const id = typeof sessionId === "string" ? sessionId : "";
       if (!id) throw new ConnectionError("missing_field:session_id");
-      const env = keys.env();
+      const env = await keys.env();
       if (env.ENABLE_BANKING_APP_ID && !(await deleteSession(env, id))) log("could not close a bank consent");
       await db.internal("connections.revoke", { provider: "enable_banking", external_id: id });
       return { ok: true };
@@ -168,13 +168,13 @@ export function createConnections({ db, keys, log = () => {} }: { db: Db; keys: 
     async banks(country: unknown) {
       const c = typeof country === "string" ? country.toUpperCase() : "";
       if (!/^[A-Z]{2}$/.test(c)) throw new ConnectionError("invalid_country");
-      const list = await listAspsps(bankEnv(), c);
+      const list = await listAspsps(await bankEnv(), c);
       return { items: list.map((a) => ({ name: a.name, country: a.country, logo: a.logo ?? null, beta: !!a.beta })) };
     },
 
     /** Starts a bank consent: the URL to open in the browser. */
     async connectBank(bank: unknown, country: unknown, language?: unknown) {
-      const env = bankEnv();
+      const env = await bankEnv();
       const name = typeof bank === "string" ? bank.trim() : "";
       const c = typeof country === "string" ? country.toUpperCase() : "";
       if (!name || name.length > 120 || !/^[A-Z]{2}$/.test(c)) throw new ConnectionError("choose_bank");
@@ -204,7 +204,7 @@ export function createConnections({ db, keys, log = () => {} }: { db: Db; keys: 
       const provider = only == null || only === "" ? null : (only as Provider);
       if (provider && provider !== "enable_banking" && !isPlatform(provider)) throw new ConnectionError("invalid_provider");
       const id = Number(connectionId) > 0 ? Number(connectionId) : null;
-      return once(async () => ({ ok: true, results: await runSync(db, keys.env(), provider, present ? PRESENT : undefined, id) }));
+      return once(async () => ({ ok: true, results: await runSync(db, await keys.env(), provider, present ? PRESENT : undefined, id) }));
     },
 
     /** Delete-all: close the bank consents, forget every key. */
