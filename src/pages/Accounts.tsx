@@ -1,60 +1,74 @@
-import { useMemo, useRef, useState } from "react";
-import { Link } from "react-router";
-import { ArrowLeftRight, CreditCard, Landmark, Loader2, Plus, Receipt, RotateCcw, Search, Wallet } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Link, useSearchParams } from "react-router";
+import { ArrowLeftRight, CheckCircle2, CreditCard, Landmark, Loader2, Plus, Receipt, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { ToastAction } from "@/components/ui/toast";
 import { useToast } from "@/hooks/use-toast";
 import { useFinance, useFinanceMutation } from "@/lib/api";
-import type { Account, Category, TransactionList, TransferCandidate } from "@/lib/finance-types";
-import { daysAgo, formatDate, formatEur, formatRelative, PROVIDER_LABEL, todayIso } from "@/lib/format";
-import { ConfirmAction, EmptyState, ErrorState, Field, LoadingRows, Money, NativeSelect, Page, Panel } from "@/components/finance/ui";
+import type { Account, Category, Transaction, TransactionList, TransferCandidate } from "@/lib/finance-types";
+import { formatDate, formatEur, PROVIDER_LABEL, todayIso } from "@/lib/format";
+import { ConfirmAction, EmptyState, ErrorState, LoadingRows, Money, Page, Panel } from "@/components/finance/ui";
 import { cn } from "@/lib/utils";
-import { t, type MessageKey } from "@/i18n";
+import { t } from "@/i18n";
 import { accountLabel, displayName } from "@/lib/seed-names";
 import { amountError, dateError, invalidProps, numText, parseNum } from "@/lib/validate";
+import { changeFilters, filterQuery, listParams, NO_FILTERS, readFilters, type TxFilters } from "@/lib/transactions";
+import { Notice } from "@/components/finance/Notice";
 import { NumberInput } from "@/components/finance/NumberInput";
+import { TransactionDialog } from "@/components/finance/TransactionDialog";
+import { TransactionFilters } from "@/components/finance/TransactionFilters";
+import { TransactionTable } from "@/components/finance/TransactionTable";
 import { DeleteImportedAccount, MergeAccount, RenameAccount } from "@/components/finance/ImportedAccountActions";
 
-const RANGES: { value: string; label: MessageKey }[] = [
-  { value: "30", label: "accounts.days30" },
-  { value: "90", label: "accounts.days90" },
-  { value: "365", label: "accounts.year" },
-];
-
+const PAGE = 100;
+/** Prices and the bank sync change balances while the page is open. */
+const REFRESH = { refetchInterval: 5 * 60_000 };
 
 const Accounts = () => {
-  const accounts = useFinance<{ items: Account[] }>("accounts.list");
+  const accounts = useFinance<{ items: Account[] }>("accounts.list", {}, REFRESH);
   const categories = useFinance<{ items: Category[] }>("categories.list");
 
-  const [range, setRange] = useState("30");
-  const [accountId, setAccountId] = useState("");
-  const [categoryId, setCategoryId] = useState("");
-  const [direction, setDirection] = useState("");
+  // The filters live in the address (src/lib/transactions.ts), so other pages can link to a chosen list.
+  const [query, setQuery] = useSearchParams();
+  const filters = useMemo(() => readFilters(query), [query]);
   const [q, setQ] = useState("");
   const [page, setPage] = useState(0);
-  const PAGE = 100;
+  const show = (next: TxFilters) => { setQuery(filterQuery(next), { replace: true }); setPage(0); };
+  const chosen = listParams(filters, q);
+  const txs = useFinance<TransactionList>("transactions.list", { ...chosen, limit: PAGE, offset: page * PAGE }, { placeholderData: (prev) => prev, ...REFRESH });
+  const total = txs.data?.total ?? 0;
+  // The last row of the last page was deleted or answered: back to the page before.
+  useEffect(() => { if (page > 0 && txs.data && !txs.isPlaceholderData && page * PAGE >= total) setPage(Math.max(0, Math.ceil(total / PAGE) - 1)); }, [page, total, txs.data, txs.isPlaceholderData]);
 
-  const params = useMemo(() => ({
-    from: daysAgo(Number(range)), to: todayIso(), account_id: accountId || undefined,
-    category_id: categoryId || undefined, direction: direction || undefined, q: q.trim() || undefined,
-    limit: PAGE, offset: page * PAGE,
-  }), [range, accountId, categoryId, direction, q, page]);
-  const txs = useFinance<TransactionList>("transactions.list", params, { placeholderData: (prev) => prev });
+  // Payments whose direction the bank didn't say, in all years.
+  const open = useFinance<TransactionList>("transactions.list", { ...listParams({ ...NO_FILTERS, period: "all", direction: "unknown" }, ""), limit: 1 }).data?.total ?? 0;
+
   // "Re-categorise these": everything in the chosen category (with the other filters) goes back to the assistant.
   const recategorize = useFinanceMutation<{ reset: number }>("transactions.recategorize");
   const { toast } = useToast();
-  const canRecategorize = !!categoryId && categoryId !== "none" && (txs.data?.total ?? 0) > 0;
+  const canRecategorize = !!filters.category && filters.category !== "none" && total > 0;
 
-  const visible = (accounts.data?.items ?? []).filter((a) => !a.is_hidden);
+  // The dialog keeps its transaction while it closes.
+  const [dialog, setDialog] = useState<{ open: boolean; tx?: Transaction }>({ open: false });
+
+  const all = accounts.data?.items ?? [];
+  const visible = all.filter((a) => !a.is_hidden);
   const totalCash = visible.reduce((s, a) => s + (a.balance_eur ?? 0), 0);
+
+  // A link to a chosen list opens at the list, not at the accounts above it.
+  const list = useRef<HTMLDivElement>(null);
+  const arrived = useRef(query.size > 0);
+  const loading = accounts.isLoading || txs.isLoading; // the page has its full height after both
+  useEffect(() => {
+    if (!arrived.current || loading) return;
+    arrived.current = false;
+    list.current?.scrollIntoView({ block: "start" });
+  }, [loading]);
 
   return (
     <Page title={t("accounts.title")} subtitle={t("accounts.subtitle")}>
       <div className="space-y-4">
-        <Panel title={t("accounts.accounts")} description={visible.length ? t("accounts.totalAvailable", { amount: formatEur(totalCash) }) : undefined}
-          action={<AddExpenseDialog categories={categories.data?.items ?? []} />}>
+        <Panel title={t("accounts.accounts")} description={visible.length ? t("accounts.totalAvailable", { amount: formatEur(totalCash) }) : undefined}>
           {accounts.isLoading ? <LoadingRows rows={3} /> : accounts.error ? <ErrorState error={accounts.error} onRetry={() => accounts.refetch()} /> : visible.length ? (
             <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {visible.map((a) => <AccountCard key={a.id} account={a} others={visible} />)}
@@ -68,65 +82,64 @@ const Accounts = () => {
 
         <TransferSuggestions />
 
-        <Panel title={t("accounts.transactions")} bodyClassName="p-0">
-          <div className="grid gap-2 border-b border-border p-4 sm:grid-cols-2 lg:grid-cols-6 sm:p-5">
-            <div className="relative lg:col-span-2">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-              <Input aria-label={t("accounts.search")} placeholder={t("accounts.searchPlaceholder")} className="pl-9" value={q} onChange={(e) => { setQ(e.target.value); setPage(0); }} />
-            </div>
-            <NativeSelect aria-label={t("accounts.period")} value={range} onChange={(e) => { setRange(e.target.value); setPage(0); }}>
-              {RANGES.map((r) => <option key={r.value} value={r.value}>{t(r.label)}</option>)}
-            </NativeSelect>
-            <NativeSelect aria-label={t("accounts.account")} value={accountId} onChange={(e) => { setAccountId(e.target.value); setPage(0); }}>
-              <option value="">{t("accounts.allAccounts")}</option>
-              {(accounts.data?.items ?? []).map((a) => <option key={a.id} value={a.id}>{displayName(a.platform)}: {displayName(a.name)}</option>)}
-            </NativeSelect>
-            <NativeSelect aria-label={t("accounts.category")} value={categoryId} onChange={(e) => { setCategoryId(e.target.value); setPage(0); }}>
-                <option value="">{t("accounts.allCategories")}</option>
-                <option value="none">{t("accounts.noCategory")}</option>
-                {(categories.data?.items ?? []).map((c) => <option key={c.id} value={c.id}>{displayName(c.name)}</option>)}
-              </NativeSelect>
-              <NativeSelect aria-label={t("accounts.direction")} value={direction} onChange={(e) => { setDirection(e.target.value); setPage(0); }}>
-                <option value="">{t("accounts.allMovements")}</option>
-                <option value="out">{t("common.expenses")}</option>
-                <option value="in">{t("common.income")}</option>
-              </NativeSelect>
-          </div>
+        <div ref={list} className="scroll-mt-20">
+          <Panel title={t("accounts.transactions")} bodyClassName="mt-4 border-t border-border p-0 sm:p-0"
+            action={<Button size="sm" variant="outline" className="h-11 sm:h-9" onClick={() => setDialog({ open: true })}><Plus /> {t("accounts.addTx")}</Button>}>
+            {open > 0 && filters.direction !== "unknown" && (
+              <div className="border-b border-border p-4 sm:px-5">
+                <Notice tone="warning" title={t("accounts.unknownTitle", { count: open })}
+                  action={<Button size="sm" variant="outline" className="h-11 shrink-0 sm:h-9" onClick={() => { setQ(""); show({ ...NO_FILTERS, period: "all", direction: "unknown" }); }}>{t("accounts.unknownShow")}</Button>}>
+                  <p className="text-muted-foreground">{t("accounts.unknownText")}</p>
+                </Notice>
+              </div>
+            )}
+            <TransactionFilters filters={filters} onChange={(c) => show(changeFilters(filters, c))} search={q} onSearch={(v) => { setQ(v); setPage(0); }}
+              accounts={all} categories={categories.data?.items ?? []} askDirection={open > 0} />
 
-          {txs.isLoading ? <div className="p-4"><LoadingRows rows={6} /></div> : txs.error ? <ErrorState error={txs.error} onRetry={() => txs.refetch()} /> : txs.data && txs.data.items.length ? (
-            <>
-              <div className="flex flex-wrap gap-x-6 gap-y-1 border-b border-border px-4 py-2.5 text-sm sm:px-5">
-                <span className="text-muted-foreground">{t("accounts.txCount", { count: txs.data.total })}</span>
-                <span>{t("common.income")} <Money value={txs.data.in_eur} className="text-success" /></span>
-                <span>{t("common.expenses")} <Money value={txs.data.out_eur} /></span>
-                {canRecategorize && (
-                  <ConfirmAction
-                    trigger={<Button size="sm" variant="ghost" className="-my-1 ml-auto h-7"><RotateCcw /> {t("accounts.recategorize")}</Button>}
-                    title={t("accounts.recategorizeTitle", { count: txs.data.total })} description={t("accounts.recategorizeText")}
-                    confirmLabel={t("accounts.recategorize")} pending={recategorize.isPending}
-                    onConfirm={() => recategorize.mutate({ from: params.from, to: params.to, account_id: params.account_id, category_id: params.category_id, direction: params.direction, q: params.q }, {
-                      onSuccess: (r) => { toast({ title: t("accounts.recategorized", { count: r.reset }) }); setCategoryId("none"); setPage(0); },
-                      onError: (e) => toast({ title: t("plan.notSaved"), description: e.message, variant: "destructive" }),
-                    })} />
+            {txs.isLoading ? <div className="p-4"><LoadingRows rows={6} /></div> : txs.error ? <ErrorState error={txs.error} onRetry={() => txs.refetch()} /> : txs.data && txs.data.items.length ? (
+              <div aria-busy={txs.isPlaceholderData} className={cn("transition-opacity", txs.isPlaceholderData && "opacity-60")}>
+                <div className="flex flex-wrap gap-x-6 gap-y-1 border-b border-border px-4 py-2.5 text-sm sm:px-5">
+                  <span className="text-muted-foreground">{t("accounts.txCount", { count: total })}</span>
+                  <span>{t("common.income")} <Money value={txs.data.in_eur} className="text-success" /></span>
+                  <span>{t("common.expenses")} <Money value={txs.data.out_eur} /></span>
+                  {canRecategorize && (
+                    <ConfirmAction
+                      trigger={<Button size="sm" variant="ghost" className="-my-1 ml-auto h-7"><RotateCcw /> {t("accounts.recategorize")}</Button>}
+                      title={t("accounts.recategorizeTitle", { count: total })} description={t("accounts.recategorizeText")}
+                      confirmLabel={t("accounts.recategorize")} pending={recategorize.isPending}
+                      onConfirm={() => recategorize.mutate(chosen, {
+                        onSuccess: (r) => { toast({ title: t("accounts.recategorized", { count: r.reset }) }); show(changeFilters(filters, { category: "none" })); },
+                        onError: (e) => toast({ title: t("plan.notSaved"), description: e.message, variant: "destructive" }),
+                      })} />
+                  )}
+                </div>
+                <TransactionTable items={txs.data.items} categories={categories.data?.items ?? []} onOpen={(tx) => setDialog({ open: true, tx })} />
+                {total > PAGE && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-4 py-3 text-sm sm:px-5">
+                    <span className="text-muted-foreground">{t("accounts.range", { from: page * PAGE + 1, to: Math.min((page + 1) * PAGE, total), total })}</span>
+                    <div className="flex gap-2">
+                      <Button variant="outline" size="sm" className="h-11 sm:h-9" disabled={page === 0} onClick={() => setPage((p) => p - 1)}>{t("accounts.previous")}</Button>
+                      <Button variant="outline" size="sm" className="h-11 sm:h-9" disabled={(page + 1) * PAGE >= total} onClick={() => setPage((p) => p + 1)}>{t("accounts.next")}</Button>
+                    </div>
+                  </div>
                 )}
               </div>
-              <TransactionTable data={txs.data} categories={categories.data?.items ?? []} />
-              {txs.data.total > PAGE && (
-                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-4 py-3 text-sm sm:px-5">
-                  <span className="text-muted-foreground">{t("accounts.range", { from: page * PAGE + 1, to: Math.min((page + 1) * PAGE, txs.data.total), total: txs.data.total })}</span>
-                  <div className="flex gap-2">
-                    <Button variant="outline" size="sm" disabled={page === 0} onClick={() => setPage((p) => p - 1)}>{t("accounts.previous")}</Button>
-                    <Button variant="outline" size="sm" disabled={(page + 1) * PAGE >= txs.data.total} onClick={() => setPage((p) => p + 1)}>{t("accounts.next")}</Button>
+            ) : filters.direction === "unknown" ? (
+              <EmptyState icon={CheckCircle2} title={t("accounts.unknownDone")} action={<Button variant="outline" onClick={() => show(NO_FILTERS)}>{t("accounts.showUsual")}</Button>} />
+            ) : (
+              <EmptyState icon={Receipt} title={t("accounts.noTx")} text={t(filters.period === "all" ? "accounts.noTxAll" : "accounts.noTxText")}
+                action={(
+                  <div className="flex flex-wrap justify-center gap-2">
+                    {filters.period !== "all" && <Button variant="outline" onClick={() => show(changeFilters(filters, { period: "all" }))}>{t("accounts.showAllTime")}</Button>}
+                    <Button variant="outline" asChild><Link to="/import?kind=transactions">{t("import.statementCta")}</Link></Button>
                   </div>
-                </div>
-              )}
-            </>
-          ) : (
-            <EmptyState icon={Receipt} title={t("accounts.noTx")} text={t("accounts.noTxText")}
-              action={<Button asChild><Link to="/import?kind=transactions">{t("import.statementCta")}</Link></Button>} />
-          )}
-        </Panel>
+                )} />
+            )}
+          </Panel>
+        </div>
       </div>
+      <TransactionDialog open={dialog.open} tx={dialog.tx} onOpenChange={(o) => setDialog((d) => ({ ...d, open: o }))}
+        accounts={all} categories={categories.data?.items ?? []} account={filters.account} />
     </Page>
   );
 };
@@ -285,192 +298,6 @@ function TransferSuggestions() {
         })}
       </ul>
     </Panel>
-  );
-}
-
-/** Under a linked transfer: the other account, and Unlink. */
-function TransferNote({ tx }: { tx: TransactionList["items"][number] }) {
-  const unlink = useFinanceMutation("transfers.unlink");
-  const { toast } = useToast();
-  if (!tx.transfer_peer_id) return null;
-  return (
-    <p className="mt-0.5 flex items-center gap-1.5 text-[11px] text-muted-foreground">
-      <ArrowLeftRight className="h-3 w-3 shrink-0" aria-hidden />
-      <span className="truncate">{t(tx.amount < 0 ? "transfers.toAccount" : "transfers.fromAccount", { account: displayName(tx.transfer_account_name ?? "") })}</span>
-      <button type="button" className="tap-target shrink-0 underline underline-offset-2 hover:text-foreground disabled:opacity-50" disabled={unlink.isPending}
-        onClick={() => unlink.mutate({ id: tx.id }, {
-          onSuccess: () => toast({ title: t("transfers.unlinked") }),
-          onError: (e) => toast({ title: t("transfers.notSaved"), description: e.message, variant: "destructive" }),
-        })}>{t("transfers.unlink")}</button>
-    </p>
-  );
-}
-
-function TransactionTable({ data, categories }: { data: TransactionList; categories: Category[] }) {
-  const setCategory = useFinanceMutation<{ ok: boolean; applied_to: number }>("transactions.set_category");
-  const { toast } = useToast();
-
-  const change = (id: number, categoryId: string, label: string) => {
-    setCategory.mutate({ id, category_id: categoryId || null }, {
-      onSuccess: () => {
-        if (!categoryId) return;
-        const cat = categories.find((c) => String(c.id) === categoryId);
-        toast({
-          title: t("accounts.categorySet", { name: displayName(cat?.name) }),
-          description: t("accounts.applyToAll", { category: displayName(cat?.name), label }),
-          action: (
-            <ToastAction altText={t("accounts.rememberRule")} onClick={() =>
-              setCategory.mutate({ id, category_id: categoryId, create_rule: true }, {
-                onSuccess: (r) => toast({ title: t("accounts.ruleSaved"), description: t("accounts.ruleApplied", { count: r.applied_to }) }),
-                onError: (e) => toast({ title: t("accounts.ruleNotSaved"), description: e.message, variant: "destructive" }),
-              })}>{t("accounts.remember")}</ToastAction>
-          ),
-        });
-      },
-      onError: (e) => toast({ title: t("accounts.categoryNotChanged"), description: e.message, variant: "destructive" }),
-    });
-  };
-
-  const categorySelect = (tx: (typeof data.items)[number], label: string, className: string) => (
-    <NativeSelect aria-label={t("accounts.categoryFor", { label })} className={cn(className, !tx.category_id && "text-muted-foreground")}
-      value={tx.category_id ?? ""} onChange={(e) => change(tx.id, e.target.value, label)}>
-      <option value="">{t("accounts.noCategory")}</option>
-      {categories.filter((c) => !c.is_archived || c.id === tx.category_id).map((c) => <option key={c.id} value={c.id}>{displayName(c.name)}</option>)}
-    </NativeSelect>
-  );
-
-  return (
-    <>
-    {/* Phones: one card per transaction, so the amount is always on screen (no sideways scrolling). */}
-    <ul className="divide-y divide-border/60 lg:hidden">
-      {data.items.map((tx) => {
-        const label = tx.counterparty || tx.description || t("accounts.noDescription");
-        return (
-          <li key={tx.id} className="space-y-2 px-4 py-3">
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <p className="truncate text-sm font-medium">{tx.counterparty || tx.description || "—"}</p>
-                <p className="truncate text-xs text-muted-foreground">
-                  <span className="stat-number">{formatDate(tx.booked_at)}</span>
-                  {" · "}{tx.counterparty && tx.description ? `${tx.description}, ` : ""}{displayName(tx.account_name)}
-                </p>
-                {tx.is_pending && <span className="mt-1 inline-block rounded border border-warning/40 px-1 text-[10px] text-warning">{t("accounts.pending")}</span>}
-              </div>
-              <div className="shrink-0 text-right text-sm">
-                <Money value={tx.amount} currency={tx.currency} className={tx.amount > 0 ? "text-success" : ""} sign />
-                {tx.currency !== "EUR" && tx.amount_eur !== null && <p className="stat-number text-xs text-muted-foreground">{formatEur(tx.amount_eur)}</p>}
-              </div>
-            </div>
-            {categorySelect(tx, label, "h-10 w-full")}
-            {tx.category_source === "ai" && <p className="text-[11px] text-muted-foreground">{t("accounts.byAssistant")}</p>}
-            <TransferNote tx={tx} />
-          </li>
-        );
-      })}
-    </ul>
-    <div className="relative hidden overflow-x-auto modern-scrollbar lg:block">
-      <table className="w-full min-w-[720px] text-sm">
-        <thead>
-          <tr className="border-b border-border text-left text-muted-foreground">
-            <th scope="col" className="px-4 py-2.5 font-medium sm:px-5">{t("accounts.date")}</th>
-            <th scope="col" className="px-2 py-2.5 font-medium">{t("accounts.description")}</th>
-            <th scope="col" className="px-2 py-2.5 font-medium">{t("accounts.category")}</th>
-            <th scope="col" className="px-4 py-2.5 text-right font-medium sm:px-5">{t("accounts.amount")}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {data.items.map((tx) => {
-            const label = tx.counterparty || tx.description || t("accounts.noDescription");
-            return (
-              <tr key={tx.id} className="border-b border-border/60 last:border-0">
-                <td className="whitespace-nowrap px-4 py-2.5 align-top text-muted-foreground sm:px-5">
-                  <span className="stat-number">{formatDate(tx.booked_at)}</span>
-                  {tx.is_pending && <span className="ml-1.5 rounded border border-warning/40 px-1 text-[10px] text-warning">{t("accounts.pending")}</span>}
-                </td>
-                <td className="max-w-[22rem] px-2 py-2.5 align-top">
-                  <p className="truncate font-medium">{tx.counterparty || tx.description || "—"}</p>
-                  <p className="truncate text-xs text-muted-foreground">{tx.counterparty && tx.description ? `${tx.description}, ` : ""}{displayName(tx.account_name)}</p>
-                </td>
-                <td className="px-2 py-2 align-top">
-                  {categorySelect(tx, label, "h-9 w-48")}
-                  {tx.category_source === "ai" && <p className="mt-0.5 text-[11px] text-muted-foreground">{t("accounts.byAssistant")}</p>}
-                  <TransferNote tx={tx} />
-                </td>
-                <td className="whitespace-nowrap px-4 py-2.5 text-right align-top sm:px-5">
-                  <Money value={tx.amount} currency={tx.currency} className={tx.amount > 0 ? "text-success" : ""} sign />
-                  {tx.currency !== "EUR" && tx.amount_eur !== null && <p className="stat-number text-xs text-muted-foreground">{formatEur(tx.amount_eur)}</p>}
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
-    </>
-  );
-}
-
-function AddExpenseDialog({ categories }: { categories: Category[] }) {
-  const [open, setOpen] = useState(false);
-  const [form, setForm] = useState({ amount: "", description: "", category_id: "", booked_at: todayIso(), kind: "expense" });
-  const add = useFinanceMutation("transactions.add");
-  const { toast } = useToast();
-  const amount = parseNum(form.amount);
-  const amountErr = amountError(form.amount, { positive: true });
-  const dateErr = dateError(form.booked_at);
-  const valid = form.description.trim() && amount > 0 && !amountErr && !dateErr;
-
-  return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild><Button size="sm"><Plus /> {t("accounts.addManual")}</Button></DialogTrigger>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{t("accounts.manualTx")}</DialogTitle>
-          <DialogDescription>{t("accounts.manualTxText")}</DialogDescription>
-        </DialogHeader>
-        <form id="add-tx" className="grid gap-3" onSubmit={(e) => {
-          e.preventDefault();
-          if (!valid) return;
-          add.mutate({
-            amount: form.kind === "expense" ? -amount : amount, description: form.description.trim(),
-            category_id: form.category_id || null, booked_at: form.booked_at,
-          }, {
-            onSuccess: () => { toast({ title: t("accounts.txAdded") }); setOpen(false); setForm({ ...form, amount: "", description: "" }); },
-            onError: (err) => toast({ title: t("accounts.txNotAdded"), description: err.message, variant: "destructive" }),
-          });
-        }}>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <Field id="tx-kind" label={t("accounts.kind")}>
-              <NativeSelect id="tx-kind" value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value })}>
-                <option value="expense">{t("accounts.expense")}</option>
-                <option value="income">{t("accounts.incomeOne")}</option>
-              </NativeSelect>
-            </Field>
-            <Field id="tx-amount" label={t("accounts.amountEur")} required error={amountErr}>
-              <NumberInput id="tx-amount" value={form.amount} {...invalidProps("tx-amount", amountErr)} onChange={(e) => setForm({ ...form, amount: e.target.value })} required />
-            </Field>
-          </div>
-          <Field id="tx-desc" label={t("accounts.description")} required>
-            <Input id="tx-desc" value={form.description} maxLength={300} onChange={(e) => setForm({ ...form, description: e.target.value })} required />
-          </Field>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <Field id="tx-cat" label={t("accounts.category")}>
-              <NativeSelect id="tx-cat" value={form.category_id} onChange={(e) => setForm({ ...form, category_id: e.target.value })}>
-                <option value="">{t("accounts.noCategory")}</option>
-                {categories.filter((c) => !c.is_archived && c.kind === (form.kind === "expense" ? "expense" : "income")).map((c) => <option key={c.id} value={c.id}>{displayName(c.name)}</option>)}
-              </NativeSelect>
-            </Field>
-            <Field id="tx-date" label={t("accounts.date")} error={dateErr}>
-              <Input id="tx-date" type="date" value={form.booked_at} min="1900-01-01" max={todayIso()} {...invalidProps("tx-date", dateErr)} onChange={(e) => setForm({ ...form, booked_at: e.target.value })} />
-            </Field>
-          </div>
-        </form>
-        <DialogFooter>
-          <Button variant="outline" onClick={() => setOpen(false)}>{t("common.cancel")}</Button>
-          <Button type="submit" form="add-tx" disabled={!valid || add.isPending}>{add.isPending && <Loader2 className="animate-spin" />}{t("accounts.addTx")}</Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
   );
 }
 
