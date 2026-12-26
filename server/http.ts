@@ -3,7 +3,7 @@
  *
  * Nobody else may use it, not even other web pages open on this computer:
  * - it listens on the loopback address only, never on the network;
- * - /api/* needs the per-install token, which the app window gets once through /__open?t=<token> and then keeps
+ * - /api/* needs this start's token, which the app window gets once through /__open?t=<token> and then keeps
  *   in an HttpOnly, SameSite=Strict cookie (a web page elsewhere can't read or send it);
  * - the Host header must be this server (stops DNS-rebinding pages), and a write's Origin, when sent, too.
  */
@@ -76,12 +76,15 @@ function readBody(req: http.IncomingMessage): Promise<Body> {
   });
 }
 
+/** The policy in the page's meta tag, as a header: only there it can say that nobody may put the page in a frame. */
+const policyOf = (html: string) => `${/http-equiv="Content-Security-Policy"\s+content="([^"]*)"/.exec(html)?.[1] ?? "object-src 'none';"} frame-ancestors 'none';`;
+
 export function startServer({ routes, staticDir, token, port = 0, devOrigin, log = console.log }: ServerOptions): Promise<LocalServer> {
   const root = path.resolve(staticDir);
   let origin = "";
 
   const send = (res: http.ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}) => {
-    res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", ...headers });
+    res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", ...headers });
     res.end(JSON.stringify(body));
   };
 
@@ -96,14 +99,16 @@ export function startServer({ routes, staticDir, token, port = 0, devOrigin, log
       file = path.join(root, "index.html");
     }
     const ext = path.extname(file).toLowerCase();
+    const html = ext === ".html" ? fs.readFileSync(file, "utf8") : null;
     res.writeHead(200, {
       "Content-Type": TYPES[ext] ?? "application/octet-stream",
       "Cache-Control": urlPath.startsWith("/assets/") ? "public, max-age=31536000, immutable" : "no-cache",
       "X-Content-Type-Options": "nosniff",
       "X-Frame-Options": "DENY",
       "Referrer-Policy": "no-referrer",
+      ...(html === null ? {} : { "Content-Security-Policy": policyOf(html) }),
     });
-    fs.createReadStream(file).pipe(res);
+    if (html === null) fs.createReadStream(file).pipe(res); else res.end(html);
   };
 
   const server = http.createServer(async (req, res) => {
@@ -153,7 +158,11 @@ export function startServer({ routes, staticDir, token, port = 0, devOrigin, log
         url: origin,
         openUrl: `${origin}/__open?t=${encodeURIComponent(token)}`,
         port: p,
-        close: () => new Promise((r) => server.close(() => r())),
+        // An answer that is still waiting (for a bank, a file dialog) doesn't keep the app from closing.
+        close: () => new Promise((r) => {
+          server.close(() => r());
+          setTimeout(() => server.closeAllConnections(), 1_000).unref();
+        }),
       });
     });
   });

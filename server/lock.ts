@@ -11,6 +11,7 @@
  */
 import crypto from "node:crypto";
 import fs from "node:fs";
+import { writeFileSafe } from "./files";
 
 const SCRYPT = { N: 1 << 15, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };
 const MIN_LENGTH = 4;
@@ -55,7 +56,7 @@ export function createLock(file: string, now: () => number = Date.now): AppLock 
   let waitUntil = 0;
 
   const save = () => {
-    if (stored) fs.writeFileSync(file, JSON.stringify(stored), { mode: 0o600 });
+    if (stored) writeFileSafe(file, JSON.stringify(stored));
     else fs.rmSync(file, { force: true });
   };
   const idleExpired = () => !!stored && stored.idle_minutes > 0 && now() - lastSeen > stored.idle_minutes * 60_000;

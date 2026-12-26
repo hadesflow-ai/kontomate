@@ -8,6 +8,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
+import { writeFileSafe } from "../server/files";
 import type { UpdateHooks, UpdateStatus } from "../server/update";
 
 export const RELEASES_URL = "https://github.com/hadesflow-ai/kontomate/releases/latest";
@@ -70,7 +71,7 @@ export async function createUpdater(opts: {
     setTimeout(() => { if (status.enabled) void check(); }, FIRST_CHECK_MS);
     timer = setInterval(() => { if (status.enabled) void check(); }, EVERY_MS);
   };
-  function save(on: boolean) { fs.writeFileSync(file, JSON.stringify({ enabled: on })); }
+  function save(on: boolean) { writeFileSafe(file, JSON.stringify({ enabled: on })); }
   schedule();
 
   return {
