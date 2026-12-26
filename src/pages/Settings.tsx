@@ -1,7 +1,10 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { useLocation } from "react-router";
 import { Download, FolderInput, FolderOpen, HardDriveDownload, History, Loader2, Monitor, Moon, Sun, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
@@ -9,12 +12,17 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiPost, finance, useFinance, useFinanceMutation, useRefreshFinance } from "@/lib/api";
 import { config } from "@/lib/config";
 import type { Settings as SettingsData } from "@/lib/finance-types";
-import { ConfirmAction, ErrorState, Field, LoadingRows, Page, Panel } from "@/components/finance/ui";
+import { ConfirmAction, Field, LoadingRows, Page, Panel, QueryState } from "@/components/finance/ui";
 import { useTheme, type ThemePreference } from "@/lib/theme";
 import { cn } from "@/lib/utils";
-import { t, tMaybe, type MessageKey } from "@/i18n";
+import { t, type MessageKey } from "@/i18n";
 import { LanguageSelect } from "@/components/LanguageSelect";
-import { formatDate } from "@/lib/format";
+import { formatDate, todayIso } from "@/lib/format";
+import { translateApiError } from "@/lib/errors";
+import { askInDialog, backupCall, type BackupStatus } from "@/lib/backup";
+import { useMcpInfo } from "@/lib/mcp-info";
+import { namesFrom } from "@/lib/own-names";
+import { useUpdateStatus } from "@/lib/update-status";
 import { useOnboarding } from "@/lib/onboarding";
 import { DOWNLOAD_URL } from "@/lib/app";
 import { DemoDataSettings, GuideSettings } from "@/components/onboarding/Onboarding";
@@ -76,12 +84,51 @@ function AppearancePanel() {
   );
 }
 
+/** The page's sections in order: what everyone needs first, the technical ones later, deleting last. */
+const SECTIONS: { id: string; title: MessageKey }[] = [
+  { id: "appearance", title: "settings.appearance" },
+  { id: "lock", title: "lock.settingsTitle" },
+  { id: "backups", title: "settings.backups" },
+  { id: "data", title: "settings.yourData" },
+  { id: "notifications", title: "settings.notifications" },
+  { id: "ai", title: "ai.title" },
+  { id: "mcp", title: "mcp.title" },
+  { id: "updates", title: "update.title" },
+  { id: "delete", title: "settings.deleteAll" },
+];
+
+/** Links to the sections that this installation has: the online demo has none that need the desktop app. */
+function SectionList() {
+  const mcp = useMcpInfo().data?.available;
+  const updates = useUpdateStatus().data;
+  const missing = [
+    ...(__DEMO__ ? ["lock", "backups", "ai"] : []), ...(mcp ? [] : ["mcp"]), ...(updates && updates.state !== "unsupported" ? [] : ["updates"]),
+  ];
+  return (
+    <nav aria-label={t("settings.sections")}>
+      <ul className="flex flex-wrap gap-2">
+        {SECTIONS.filter((s) => !missing.includes(s.id)).map((s) => (
+          <li key={s.id}>
+            <a href={`#${s.id}`} className="inline-flex min-h-9 items-center rounded-full border border-border bg-card px-3.5 text-sm font-medium transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+              {t(s.title)}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  );
+}
+
+/** Where the list on top and links such as /settings#lock land. A panel that shows nothing here leaves no gap. */
+const Section = ({ id, children }: { id: string; children: ReactNode }) => <div id={id} className="scroll-mt-20 empty:hidden">{children}</div>;
+
 const Settings = () => {
   const q = useFinance<SettingsData>("settings.get");
-  // Links from the welcome guide (/settings#lock, #mcp, #ai): the panels above load at their own pace and push the
+  const { hash } = useLocation();
+  // A link to a section (/settings#ai, or the list on top): the panels above load at their own pace and push the
   // target down, so scroll again a little later (unless the user scrolled meanwhile).
   useEffect(() => {
-    const id = window.location.hash.slice(1);
+    const id = hash.slice(1);
     if (!q.data || !id) return;
     const go = () => document.getElementById(id)?.scrollIntoView({ block: "start" });
     go();
@@ -91,27 +138,34 @@ const Settings = () => {
     window.addEventListener("touchmove", stop, { once: true });
     const timers = [300, 900].map((ms) => window.setTimeout(() => { if (!moved) go(); }, ms));
     return () => { timers.forEach(clearTimeout); window.removeEventListener("wheel", stop); window.removeEventListener("touchmove", stop); };
-  }, [q.data]);
+  }, [q.data === undefined, hash]); // eslint-disable-line react-hooks/exhaustive-deps -- not again when the settings are refreshed
   return (
     <Page title={t("settings.title")} subtitle={t("settings.subtitle")}>
-      <AppearancePanel />
-      <div className="h-4" />
-      {q.isLoading ? <LoadingRows rows={8} /> : q.error || !q.data ? <Panel><ErrorState error={q.error} onRetry={() => q.refetch()} /></Panel> : (
-        <div className="space-y-4">
-          <NotificationsPanel data={q.data} />
-          {/* The public demo has no AI key, AI apps, app lock, backups or updates: those need the desktop app. */}
-          {__DEMO__ ? <DemoDesktopOnly /> : (
-            <>
-              <AiPanel />
-              <McpPanel />
-              <div id="lock" className="scroll-mt-20"><AppLockPanel /></div>
-              <BackupPanel />
-              <UpdatePanel />
-            </>
-          )}
-          <DataPanel />
-        </div>
-      )}
+      <div className="space-y-4">
+        <SectionList />
+        <Section id="appearance"><AppearancePanel /></Section>
+        <QueryState query={q} loading={<LoadingRows rows={8} />}>{(data) => (
+          <>
+            {/* The public demo has no app lock, backups, AI key, AI apps or updates: those need the desktop app. */}
+            {!__DEMO__ && (
+              <>
+                <Section id="lock"><AppLockPanel /></Section>
+                <Section id="backups"><BackupPanel /></Section>
+              </>
+            )}
+            <Section id="data"><DataPanel names={data.settings.own_names ?? []} /></Section>
+            <Section id="notifications"><NotificationsPanel data={data} /></Section>
+            {__DEMO__ ? <DemoDesktopOnly /> : (
+              <>
+                <Section id="ai"><AiPanel /></Section>
+                <Section id="mcp"><McpPanel /></Section>
+                <Section id="updates"><UpdatePanel /></Section>
+              </>
+            )}
+            <Section id="delete"><DeletePanel /></Section>
+          </>
+        )}</QueryState>
+      </div>
     </Page>
   );
 };
@@ -166,23 +220,15 @@ function DemoDesktopOnly() {
   );
 }
 
-interface BackupStatus {
-  data_dir: string;
-  backups: { name: string; size: number; created: string }[];
-  can_reveal: boolean;
-  can_restore?: boolean;
-  can_move?: boolean;
-  /** What happened at this start: a restored backup, or a restore/move that failed. */
-  last_start?: { restored?: string; failed?: string };
-}
-
 /** Backups (server/backup.ts): made every day on this computer; "Back up now" and the folder. */
 function BackupPanel() {
   const { toast } = useToast();
   const qc = useQueryClient();
-  const status = useQuery({ queryKey: ["backup-status"], queryFn: () => apiPost<BackupStatus>(config.routes.backup, { action: "status" }) });
+  const status = useQuery({ queryKey: ["backup-status"], queryFn: () => backupCall<BackupStatus>({ action: "status" }) });
   const [busy, setBusy] = useState(false);
-  const [restarting, setRestarting] = useState(false);
+  /** Restore or Move: a file dialog is open, or the app is about to restart. */
+  const [step, setStep] = useState<null | "choosing" | "restarting">(null);
+  const [backedUp, setBackedUp] = useState(false);
   const [pick, setPick] = useState("");
   /** A move into a cloud-synced folder: the server waits for a second yes (move_confirm). */
   const [cloudMove, setCloudMove] = useState<{ cloud: string; target: string } | null>(null);
@@ -191,20 +237,24 @@ function BackupPanel() {
   const chosen = pick || last?.name || "";
 
   // Restore and Move restart the app; the server answers first, then this window closes.
-  const restart = async (body: Record<string, unknown>) => {
+  const restart = async (body: Record<string, unknown>, choosing = false) => {
+    if (choosing) setStep("choosing");
+    let restarting = false;
     try {
-      const r = await apiPost<{ cancelled?: boolean; restarting?: boolean; cloud?: string; target?: string }>(config.routes.backup, body);
-      if (r.restarting) setRestarting(true);
-      else if (r.cloud && r.target) setCloudMove({ cloud: r.cloud, target: r.target });
+      const r = await askInDialog(body);
+      restarting = !!r.restarting;
+      if (r.cloud && r.target) setCloudMove({ cloud: r.cloud, target: r.target });
     } catch (e) {
       toast({ title: e instanceof Error ? e.message : String(e), variant: "destructive" });
     }
+    setStep(restarting ? "restarting" : null);
   };
 
   const backupNow = async () => {
     setBusy(true);
     try {
-      await apiPost(config.routes.backup, { action: "now" });
+      await backupCall({ action: "now" });
+      setBackedUp(true);
       toast({ title: t("settings.backupDone") });
       qc.invalidateQueries({ queryKey: ["backup-status"] });
     } catch (e) {
@@ -218,10 +268,15 @@ function BackupPanel() {
     <Panel title={t("settings.backups")} description={t("settings.backupsText")}>
       {(note?.restored || note?.failed) && (
         <p role="status" className={cn("mb-3 rounded-md px-3 py-2 text-sm", note.failed ? "bg-destructive/10 text-destructive" : "bg-secondary")}>
-          {note.restored ? t("settings.restoredFrom", { name: note.restored }) : tMaybe(`error.${note.failed}`) ?? note.failed}
+          {note.restored ? t("settings.restoredFrom", { name: note.restored }) : [note.file, translateApiError(note.failed)].filter(Boolean).join(": ")}
         </p>
       )}
-      {restarting && <p role="status" className="mb-3 rounded-md bg-secondary px-3 py-2 text-sm">{t("settings.restarting")}</p>}
+      {status.data?.backup_failed && !backedUp && (
+        <p role="status" className="mb-3 rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">
+          {t(status.data.backup_failed === "disk_full" ? "settings.backupsDiskFull" : "settings.backupsFailed", { button: t("settings.backupNow") })}
+        </p>
+      )}
+      {step && <p role="status" className="mb-3 rounded-md bg-secondary px-3 py-2 text-sm">{t(step === "choosing" ? "settings.dialogOpen" : "settings.restarting")}</p>}
       <ul className="divide-y divide-border">
         <ActionRow title={t("settings.backupNow")}
           text={last ? t("settings.lastBackup", { date: formatDate(last.created, true), count: status.data?.backups.length ?? 0 }) : t("settings.noBackupYet")}>
@@ -240,31 +295,32 @@ function BackupPanel() {
                     {status.data.backups.map((b) => <option key={b.name} value={b.name}>{formatDate(b.created, true)}</option>)}
                   </select>
                   <ConfirmAction
-                    trigger={<Button variant="outline" disabled={restarting || !chosen}><History /> {t("settings.restoreButton")}</Button>}
+                    trigger={<Button variant="outline" disabled={!!step || !chosen}><History /> {t("settings.restoreButton")}</Button>}
                     title={t("settings.restoreConfirmTitle")} description={t("settings.restoreConfirmText")}
                     confirmLabel={t("settings.restoreButton")} onConfirm={() => void restart({ action: "restore", name: chosen })} />
                 </>
               )}
               <ConfirmAction
-                trigger={<Button variant="outline" disabled={restarting}>{t("settings.restoreFile")}</Button>}
+                trigger={<Button variant="outline" disabled={!!step}>{t("settings.restoreFile")}</Button>}
                 title={t("settings.restoreConfirmTitle")} description={t("settings.restoreConfirmText")}
-                confirmLabel={t("settings.restoreFile")} onConfirm={() => void restart({ action: "restore" })} />
+                confirmLabel={t("settings.restoreFile")} onConfirm={() => void restart({ action: "restore" }, true)} />
             </div>
           </ActionRow>
         )}
         {status.data && (
-          <ActionRow title={t("settings.dataFolder")} text={status.data.data_dir}>
+          <ActionRow title={t("settings.dataFolder")}
+            text={<><span className="break-all">{status.data.data_dir}</span>{status.data.outside_profile && <span className="mt-1 block">{t("settings.outsideProfile")}</span>}</>}>
             <div className="flex flex-wrap gap-2">
               {status.data.can_reveal && (
-                <Button variant="outline" onClick={() => apiPost(config.routes.backup, { action: "reveal" }).catch(() => {})}>
+                <Button variant="outline" onClick={() => backupCall({ action: "reveal" }).catch(() => {})}>
                   <FolderOpen /> {t("settings.openDataFolder")}
                 </Button>
               )}
               {status.data.can_move && (
                 <ConfirmAction
-                  trigger={<Button variant="outline" disabled={restarting}><FolderInput /> {t("settings.moveData")}</Button>}
+                  trigger={<Button variant="outline" disabled={!!step}><FolderInput /> {t("settings.moveData")}</Button>}
                   title={t("settings.moveConfirmTitle")} description={t("settings.moveConfirmText")}
-                  confirmLabel={t("settings.moveData")} onConfirm={() => void restart({ action: "move" })} />
+                  confirmLabel={t("settings.moveData")} onConfirm={() => void restart({ action: "move" }, true)} />
               )}
               <AlertDialog open={!!cloudMove} onOpenChange={(open) => { if (!open) setCloudMove(null); }}>
                 <AlertDialogContent>
@@ -288,83 +344,133 @@ function BackupPanel() {
   );
 }
 
-function DataPanel() {
+/** The user's name as the banks write it: finds transfers between own accounts, and goes to the AI provider when it sorts transactions. */
+function OwnNames({ names }: { names: string[] }) {
+  const saved = names.join("\n");
+  const [text, setText] = useState(saved);
+  const save = useFinanceMutation("settings.set");
   const { toast } = useToast();
-  const qc = useQueryClient();
-  const refresh = useRefreshFinance();
-  const [confirm, setConfirm] = useState("");
-  const [password, setPassword] = useState("");
-  const [busy, setBusy] = useState<"export" | "delete" | null>(null);
-  // With the app lock on, deleting everything also needs its password (routes.ts, data-delete).
-  const lockOn = useLockStatus().data?.enabled === true;
+  const changed = namesFrom(text).join("\n") !== saved;
+  return (
+    <form className="flex flex-col gap-3 py-4 first:pt-0" onSubmit={(e) => {
+      e.preventDefault();
+      save.mutate({ key: "own_names", value: namesFrom(text) }, {
+        onSuccess: () => { setText(namesFrom(text).join("\n")); toast({ title: t("plan.changesSaved") }); },
+        onError: (err) => toast({ title: t("plan.notSaved"), description: err.message, variant: "destructive" }),
+      });
+    }}>
+      <div className="max-w-prose">
+        <p className="font-medium leading-snug">{t("settings.ownNames")}</p>
+        <p id="own-names-text" className="mt-1 text-sm text-muted-foreground">{t("settings.ownNamesText")}</p>
+      </div>
+      <Field id="own-names" label={t("settings.ownNamesLabel")} className="max-w-sm">
+        <Textarea id="own-names" rows={2} value={text} maxLength={420} autoComplete="name" spellCheck={false} aria-describedby="own-names-text" onChange={(e) => setText(e.target.value)} />
+      </Field>
+      <div><Button type="submit" variant="outline" disabled={!changed || save.isPending}>{save.isPending && <Loader2 className="animate-spin" />}{t("common.save")}</Button></div>
+    </form>
+  );
+}
+
+function DataPanel({ names }: { names: string[] }) {
+  const { toast } = useToast();
+  const [busy, setBusy] = useState(false);
   const onboarding = useOnboarding();
 
   const exportData = async () => {
-    setBusy("export");
+    setBusy(true);
     try {
       const data = await finance("data.export");
       const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
-      a.download = `kontomate-export-${new Date().toISOString().slice(0, 10)}.json`;
+      a.download = `kontomate-export-${todayIso()}.json`;
       a.click();
       URL.revokeObjectURL(a.href);
     } catch (e) {
       toast({ title: t("settings.exportFailed"), description: e instanceof Error ? e.message : "", variant: "destructive" });
     } finally {
-      setBusy(null);
-    }
-  };
-
-  const deleteAll = async () => {
-    setBusy("delete");
-    try {
-      await apiPost(config.routes.dataDelete, lockOn ? { confirm: DELETE_TOKEN, password } : { confirm: DELETE_TOKEN });
-      toast({ title: t("settings.deleted"), description: t("settings.deletedText") });
-      setConfirm("");
-      setPassword("");
-      refresh();
-      qc.invalidateQueries({ queryKey: ["backup-status"] });
-    } catch (e) {
-      toast({ title: t("settings.deleteFailed"), description: e instanceof Error ? e.message : "", variant: "destructive" });
-    } finally {
-      setBusy(null);
+      setBusy(false);
     }
   };
 
   return (
     <Panel title={t("settings.yourData")}>
-      <div className="space-y-6">
-        <DataSafetySection className="border-b border-border pb-6" />
-        <ul className="divide-y divide-border">
+      <DataSafetySection className="border-b border-border pb-6" />
+      <div className="divide-y divide-border pt-6">
+        <OwnNames key={names.join("|")} names={names} />
+        <ul className="divide-y divide-border pt-4">
           {onboarding.data && <GuideSettings status={onboarding.data} />}
           {onboarding.data && <DemoDataSettings status={onboarding.data} />}
           <ActionRow title={t("settings.export")} text={t("settings.exportText")}>
-            <Button variant="outline" onClick={exportData} disabled={busy !== null}>{busy === "export" ? <Loader2 className="animate-spin" /> : <Download />} {t("settings.download")}</Button>
+            <Button variant="outline" onClick={exportData} disabled={busy}>{busy ? <Loader2 className="animate-spin" /> : <Download />} {t("settings.download")}</Button>
           </ActionRow>
         </ul>
-        <form className="space-y-3 rounded-lg border border-destructive/40 p-4 sm:p-5" onSubmit={(e) => { e.preventDefault(); deleteAll(); }}>
-          <div className="max-w-prose">
-            <p className="font-medium text-destructive">{t("settings.deleteAllTitle")}</p>
-            <p className="mt-1 text-sm text-muted-foreground">{t("settings.deleteAllText")}</p>
-            {!__DEMO__ && <p className="mt-1 text-sm text-muted-foreground">{t("settings.deleteAllBackup")}</p>}
-          </div>
-          <div className="max-w-sm">
-            <Field id="del" label={t("settings.typeToConfirm", { word: t("settings.deleteWord") })}>
-              <Input id="del" value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="off" />
-            </Field>
-            {lockOn && (
-              <Field id="del-password" label={t("settings.deletePassword")} className="mt-3">
-                <Input id="del-password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
-              </Field>
-            )}
-          </div>
-          <Button type="submit" variant="destructive" disabled={confirm.trim().toUpperCase() !== t("settings.deleteWord").toUpperCase() || (lockOn && !password) || busy !== null}>
-            {busy === "delete" ? <Loader2 className="animate-spin" /> : <Trash2 />} {t("settings.deleteAll")}
-          </Button>
-        </form>
       </div>
     </Panel>
+  );
+}
+
+/** Deletes everything after a typed word, and the backups too when asked. */
+function DeletePanel() {
+  const { toast } = useToast();
+  const qc = useQueryClient();
+  const refresh = useRefreshFinance();
+  const [confirm, setConfirm] = useState("");
+  const [password, setPassword] = useState("");
+  const [backupsToo, setBackupsToo] = useState(false);
+  const [busy, setBusy] = useState(false);
+  // With the app lock on, deleting everything also needs its password (routes.ts, data-delete).
+  const lockOn = useLockStatus().data?.enabled === true;
+  const copies = useQuery({ queryKey: ["backup-status"], queryFn: () => backupCall<BackupStatus>({ action: "status" }), enabled: !__DEMO__ }).data?.copies ?? 0;
+
+  const deleteAll = async () => {
+    setBusy(true);
+    try {
+      const r = await apiPost<{ copies_left?: number }>(config.routes.dataDelete, { confirm: DELETE_TOKEN, ...(lockOn ? { password } : {}), ...(backupsToo ? { backups: true } : {}) });
+      toast({ title: t("settings.deleted"), description: r.copies_left === undefined ? undefined : t("settings.deletedText", { count: r.copies_left }) });
+      setConfirm("");
+      setPassword("");
+      setBackupsToo(false);
+      refresh();
+      qc.invalidateQueries({ queryKey: ["backup-status"] });
+    } catch (e) {
+      toast({ title: t("settings.deleteFailed"), description: e instanceof Error ? e.message : "", variant: "destructive" });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form className="space-y-4 rounded-lg border border-destructive/40 bg-card p-4 sm:p-5" onSubmit={(e) => { e.preventDefault(); void deleteAll(); }}>
+      <div className="max-w-prose">
+        <h2 className="text-[17px] font-semibold leading-tight text-destructive">{t("settings.deleteAllTitle")}</h2>
+        <p className="mt-1 text-sm text-muted-foreground">{t("settings.deleteAllText")}</p>
+      </div>
+      {!__DEMO__ && (
+        <div className="flex max-w-prose items-start gap-3">
+          <Checkbox id="del-backups" checked={backupsToo} onCheckedChange={(v) => setBackupsToo(v === true)} className="mt-0.5" aria-describedby="del-backups-text" />
+          <div>
+            <label htmlFor="del-backups" className="cursor-pointer text-sm font-medium">{t("settings.deleteBackupsToo")}</label>
+            <p id="del-backups-text" className="mt-0.5 text-sm text-muted-foreground" aria-live="polite">
+              {backupsToo ? t("settings.deleteBackupsGone", { count: copies }) : `${t("settings.deleteAllBackup")}${copies ? ` ${t("settings.deleteCopiesStay", { count: copies })}` : ""}`}
+            </p>
+          </div>
+        </div>
+      )}
+      <div className="max-w-sm">
+        <Field id="del" label={t("settings.typeToConfirm", { word: t("settings.deleteWord") })}>
+          <Input id="del" value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="off" />
+        </Field>
+        {lockOn && (
+          <Field id="del-password" label={t("settings.deletePassword")} className="mt-3">
+            <Input id="del-password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
+          </Field>
+        )}
+      </div>
+      <Button type="submit" variant="destructive" disabled={confirm.trim().toUpperCase() !== t("settings.deleteWord").toUpperCase() || (lockOn && !password) || busy}>
+        {busy ? <Loader2 className="animate-spin" /> : <Trash2 />} {t("settings.deleteAll")}
+      </Button>
+    </form>
   );
 }
 

@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 import { useFinance, useFinanceMutation } from "@/lib/api";
-import { formatDate, formatMoney, formatMonthName, formatNumber } from "@/lib/format";
+import { currentPeriod, formatDate, formatMoney, formatMonthName, formatNumber, todayIso } from "@/lib/format";
 import { usePrivacy } from "@/lib/privacy";
 import { NumberInput } from "@/components/finance/NumberInput";
 import { ConfirmAction, EmptyState, ErrorState, Field, LoadingRows, Money, NativeSelect, Page, Panel, Stat } from "@/components/finance/ui";
@@ -57,8 +57,6 @@ export interface TrackerConfig {
   odometer?: boolean;
 }
 
-const today = () => new Date().toISOString().slice(0, 10);
-
 export function CostTracker({ cfg }: { cfg: TrackerConfig }) {
   const tk = (key: string, params?: Record<string, string | number>) => t(`${cfg.ns}.${key}` as MessageKey, params);
   const list = useFinance<{ items: TrackedItem[] }>(`${cfg.api}.list`);
@@ -77,7 +75,7 @@ export function CostTracker({ cfg }: { cfg: TrackerConfig }) {
       right={item && (
         <>
           <Button size="sm" variant="outline" onClick={() => setEditingItem(blank)}><Plus /> {tk("addItem")}</Button>
-          <Button size="sm" onClick={() => setEditingCost({ kind: cfg.defaultCostKind, spent_at: today(), currency: item.currency })}><Plus /> {tk("addCost")}</Button>
+          <Button size="sm" onClick={() => setEditingCost({ kind: cfg.defaultCostKind, spent_at: todayIso(), currency: item.currency })}><Plus /> {tk("addCost")}</Button>
         </>
       )}>
       {list.isLoading ? <LoadingRows rows={6} /> : list.error ? <Panel><ErrorState error={list.error} onRetry={() => list.refetch()} /></Panel> : !item ? (
@@ -116,7 +114,7 @@ function ItemOverview({ cfg, tk, item, onEditItem, onEditCost }: { cfg: TrackerC
   const d = q.data;
   const budget = item.monthly_budget;
   const years = Array.from(new Set([thisYear, ...(d?.years ?? [])])).sort((a, b) => b - a);
-  const thisMonth = d?.months.find((m) => m.period === new Date().toISOString().slice(0, 7));
+  const thisMonth = d?.months.find((m) => m.period === currentPeriod());
   const overMonths = budget ? (d?.months ?? []).filter((m) => m.total > budget).length : 0;
   const hasIncome = !!d?.year_income;
   const Icon = cfg.icon;
@@ -228,7 +226,7 @@ function RemindersPanel({ cfg, tk, reminders, currency, onEdit }: { cfg: Tracker
   const done = useFinanceMutation(`${cfg.api}.reminder_done`);
   const del = useFinanceMutation(`${cfg.api}.reminder_delete`);
   const { toast } = useToast();
-  const now = today();
+  const now = todayIso();
   const active = reminders.filter((r) => r.is_active);
   const title = (r: Reminder) => r.title || tk(`kind.${r.kind}`);
   return (
@@ -352,7 +350,7 @@ function CostsPanel({ cfg, tk, costs, lastOdometer, onEdit }: { cfg: TrackerConf
 function CostDialog({ cfg, tk, cost, items, itemId, onClose }: { cfg: TrackerConfig; tk: Tk; cost: Partial<Cost>; items: TrackedItem[]; itemId: number; onClose: () => void }) {
   const fromBank = !!cost.transaction_id;
   const [f, setF] = useState({
-    item: String(itemId), kind: cost.kind ?? cfg.defaultCostKind, spent_at: cost.spent_at ?? today(),
+    item: String(itemId), kind: cost.kind ?? cfg.defaultCostKind, spent_at: cost.spent_at ?? todayIso(),
     amount: cost.amount != null ? numText(Number(cost.amount)) : "", currency: cost.currency ?? "EUR",
     odometer: cost.odometer != null ? String(cost.odometer) : "", note: cost.note ?? "", remember: false,
   });
@@ -427,7 +425,7 @@ function CostDialog({ cfg, tk, cost, items, itemId, onClose }: { cfg: TrackerCon
 
 function ReminderDialog({ cfg, tk, reminder, itemId, onClose }: { cfg: TrackerConfig; tk: Tk; reminder: Partial<Reminder>; itemId: number; onClose: () => void }) {
   const [f, setF] = useState({
-    kind: reminder.kind ?? cfg.defaultReminder.kind, title: reminder.title ?? "", due_date: reminder.due_date ?? today(),
+    kind: reminder.kind ?? cfg.defaultReminder.kind, title: reminder.title ?? "", due_date: reminder.due_date ?? todayIso(),
     every_months: reminder.every_months != null ? String(reminder.every_months) : "", remind_days_before: String(reminder.remind_days_before ?? 7),
     amount: reminder.amount != null ? numText(Number(reminder.amount)) : "",
   });

@@ -61,10 +61,6 @@ export function AiPanel() {
     setModel(s.model === DEFAULT_MODEL ? "" : s.model);
   }, [s]);
 
-  useEffect(() => {
-    if (window.location.hash === "#ai") document.getElementById("ai")?.scrollIntoView({ block: "start" });
-  }, [s]);
-
   const run = async (kind: "save" | "test" | "remove", body: Record<string, unknown>) => {
     setBusy(kind);
     setError("");
@@ -94,7 +90,7 @@ export function AiPanel() {
   if (!s) return null;
   const sameProvider = s.provider === provider;
   return (
-    <section id="ai" className="scroll-mt-20">
+    <section>
       <Panel title={t("ai.title")} description={t("ai.text")}>
         {s.configured && (
           <p className="mb-4 flex items-center gap-2 text-sm">

@@ -3,7 +3,14 @@ import { apiPost } from "@/lib/api";
 import { config } from "@/lib/config";
 
 /** The optional app lock's state (server/lock.ts), shared by the lock screen, its Settings panel and Delete all data. */
-export interface LockStatus { enabled: boolean; locked: boolean; idle_minutes: number; wait_seconds: number }
+export interface LockStatus {
+  enabled: boolean;
+  locked: boolean;
+  idle_minutes: number;
+  wait_seconds: number;
+  /** The data folder, shown on the lock screen: deleting lock.json there is the way back in after a forgotten password. */
+  folder?: string;
+}
 
 export const LOCK_KEY = ["app-lock"];
 

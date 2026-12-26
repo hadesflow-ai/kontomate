@@ -1,23 +1,15 @@
-import { useState } from "react";
-import { Check, Copy, PlugZap } from "lucide-react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import { useLocation } from "react-router";
+import { Check, ChevronDown, Copy, PlugZap } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
-import { apiPost, finance } from "@/lib/api";
-import { config } from "@/lib/config";
+import { finance } from "@/lib/api";
+import { MCP_KEY, useMcpInfo } from "@/lib/mcp-info";
 import { Panel } from "@/components/finance/ui";
 import { cn } from "@/lib/utils";
 import { t } from "@/i18n";
-
-interface McpInfo {
-  available: boolean;
-  command: string | null;
-  args: string[];
-  env: Record<string, string>;
-  writes: boolean;
-  tools: { name: string; title: string; write: boolean }[];
-}
 
 type Client = "claude_desktop" | "claude_code" | "codex" | "cursor";
 const CLIENTS: Client[] = ["claude_desktop", "claude_code", "codex", "cursor"];
@@ -50,8 +42,11 @@ export function McpPanel() {
   const [client, setClient] = useState<Client>("claude_desktop");
   const [copied, setCopied] = useState(false);
   const [saving, setSaving] = useState(false);
-  const info = useQuery({ queryKey: ["mcp-info"], queryFn: () => apiPost<McpInfo>(config.routes.mcp, { action: "info" }) });
-  const d = info.data;
+  // Technical, and only for people who use such an app: open on request, or when a link leads here.
+  const linked = useLocation().hash === "#mcp";
+  const [open, setOpen] = useState(linked);
+  useEffect(() => { if (linked) setOpen(true); }, [linked]);
+  const d = useMcpInfo().data;
   if (!d?.available || !d.command) return null; // the public demo has no bridge
 
   const text = snippet(client, d.command, d.args, d.env ?? {});
@@ -64,7 +59,7 @@ export function McpPanel() {
     setSaving(true);
     try {
       await finance("settings.set", { key: "mcp_writes", value: v });
-      await qc.invalidateQueries({ queryKey: ["mcp-info"] });
+      await qc.invalidateQueries({ queryKey: MCP_KEY });
       toast({ title: v ? t("mcp.writesOn") : t("mcp.writesOff") });
     } catch (e) {
       toast({ title: t("mcp.notSaved"), description: e instanceof Error ? e.message : "", variant: "destructive" });
@@ -76,11 +71,14 @@ export function McpPanel() {
   const writes = d.tools.filter((x) => x.write);
 
   return (
-    <Panel title={t("mcp.title")} description={t("mcp.text")}>
-      <div id="mcp" className="space-y-4 text-sm">
+    <Panel title={t("mcp.title")} description={t("mcp.text")} bodyClassName={open ? undefined : "pt-3"}>
+      <Button variant="outline" size="sm" aria-expanded={open} aria-controls="mcp-setup" onClick={() => setOpen(!open)}>
+        <ChevronDown className={cn("transition-transform", open && "rotate-180")} /> {t("mcp.setUp")}
+      </Button>
+      {open && <div id="mcp-setup" className="mt-4 space-y-4 text-sm">
         <div role="tablist" aria-label={t("mcp.chooseApp")} className="flex flex-wrap gap-2">
           {CLIENTS.map((c) => (
-            <Button key={c} role="tab" aria-selected={client === c} size="sm" variant={client === c ? "default" : "outline"} onClick={() => setClient(c)}>
+            <Button key={c} role="tab" aria-selected={client === c} size="sm" variant={client === c ? "secondary" : "ghost"} onClick={() => setClient(c)}>
               {t(`mcp.client.${c}`)}
             </Button>
           ))}
@@ -109,7 +107,7 @@ export function McpPanel() {
           <p className="mt-3 text-xs font-medium text-muted-foreground">{t("mcp.writeTools")}</p>
           <p className={cn("mt-1", !d.writes && "text-muted-foreground line-through")}>{writes.map((x) => x.title).join(" · ")}</p>
         </details>
-      </div>
+      </div>}
     </Panel>
   );
 }
