@@ -62,12 +62,19 @@ export function formatNumber(value: unknown, maxDigits = 8): string {
 /** A plain number for a form field, never masked (numText in lib/validate.ts, which reads it back). */
 export const fieldNumber = (n: number, minDigits: number, group = true) => `${n < 0 ? "-" : ""}${nf(minDigits, 12, undefined, group).format(Math.abs(n))}`;
 
-// 1 234,56 € · 420 € · 1,5 лв. · 99.90 USD · €1,234 — the amounts that show up in free text.
-const AMOUNT_IN_TEXT = /[−+-]?\d+(?:[\s\u00a0\u202f.,']\d{3})*(?:[.,]\d+)?\s?(?:€|EUR|лв\.?|BGN|zł|PLN|lei|RON|USDT|USDC|USD|\$)|[€$]\s?\d+(?:[\s\u00a0\u202f.,']\d+)*/g;
+// Amounts in free text, with the currency behind or before them: "1 234,56 €", "−€1,234", "EUR 1,234.56", "**200.50** GBP",
+// "1,2 млн. лв.", "0.5 BTC". The character before stays: no digit there, so "2026 500 €" keeps its year.
+const CURRENCY = "(?:(?:US|CA|AU|A|C|R|S|HK|NZ|MX)?\\$(?:US|CA|AU|HK|NZ|MX)?|€|£(?:GB)?|¥|₺|₹|₩|₪|₱|฿|(?:"
+  + "EUR|USD|GBP|CHF|BGN|RON|PLN|CZK|HUF|TRY|SEK|DKK|NOK|ISK|AUD|BRL|CAD|CNY|HKD|IDR|ILS|INR|JPY|KRW|MXN|MYR|NZD|PHP|SGD|THB|ZAR|CN¥|Rp|RM|R|"
+  + "[Ee]uros?|евро|лв\\.?|лева|leva|zł|lei|leu|lej|L|Kč|Ft|N?[Kk]r\\.?|TL|BTC|ETH|SOL|XRP|ADA|DOT|BNB|LTC|DOGE|USDT|USDC)(?!\\p{L}))";
+const NUMBER = "(?:\\d{1,3}(?:[ \\u00a0\\u202f.,'’]\\d{3})+|\\d+)(?:[.,]\\d+)?(?:[ \\u00a0]?(?:k|K|M|mln|mio|Mio|Tsd|tys|mii|mil|млн|хил)\\.?(?![\\p{L}.]))?";
+const GAP = "([ \\u00a0\\u202f*_]{0,6})", SIGN = "[−+-]?";
+const AMOUNT_IN_TEXT = new RegExp(`(^|[^\\d.,])(?:${SIGN}${NUMBER}${GAP}${CURRENCY}|${SIGN}${CURRENCY}${GAP}${SIGN}${NUMBER})`, "gu");
 
-/** Masks amounts inside stored text (notifications, reports, chat, goal names) while amounts are hidden. */
-export function maskAmounts(text: string): string {
-  return hideValues && text ? text.replace(AMOUNT_IN_TEXT, MASK) : text;
+/** Masks amounts inside stored text (notifications, reports, chat, goal names) while amounts are hidden. Marks of bold text stay in pairs. */
+export function maskAmounts(text: string, mask = MASK): string {
+  if (!hideValues || !text) return text;
+  return text.replace(AMOUNT_IN_TEXT, (_, before: string, gap1 = "", gap2 = "") => `${before}${mask}${(gap1 + gap2).replace(/[^*_]/g, "")}`);
 }
 
 /** How much of an asset the user holds — personal, so masked like money. */
