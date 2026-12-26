@@ -149,9 +149,12 @@ interface Question {
 
 /** A question before something about the account changes; it stays open and says why when it couldn't. */
 function Ask({ open, onOpenChange, ...question }: Question & { open: boolean; onOpenChange: (open: boolean) => void }) {
+  // The account has changed before the dialog has faded out: until then it shows what was asked, not the opposite question.
+  const asked = useRef(question);
+  if (open) asked.current = question;
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent><Answer {...question} close={() => onOpenChange(false)} /></DialogContent>
+      <DialogContent><Answer {...asked.current} close={() => onOpenChange(false)} /></DialogContent>
     </Dialog>
   );
 }
