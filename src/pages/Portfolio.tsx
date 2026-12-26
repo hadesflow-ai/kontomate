@@ -18,9 +18,10 @@ import { ASSET_CLASS_LABEL, formatDate, formatMoney, formatPct, formatQuantity, 
 import { intlLocale, t } from "@/i18n";
 import { assetDetail, assetTitle, isMetal } from "@/lib/asset-name";
 import { displayName } from "@/lib/seed-names";
+import { NumberInput } from "@/components/finance/NumberInput";
 import { ChangePill, ConfirmAction, EmptyState, Field, LoadingRows, Money, NativeSelect, Page, Panel, QueryState, Stat } from "@/components/finance/ui";
 import { Breakdown, SimpleBars } from "@/components/finance/charts";
-import { amountError, invalidProps, parseNum, quantityError } from "@/lib/validate";
+import { amountError, invalidProps, numText, parseNum, quantityError } from "@/lib/validate";
 
 const Portfolio = () => {
   const q = useFinance<PortfolioData>("portfolio.holdings");
@@ -203,7 +204,7 @@ function HoldingsTable({ items }: { items: Holding[] }) {
 function PriceDialog({ item: h, onClose }: { item: Holding; onClose: () => void }) {
   const noRate = h.unvalued === "no_rate";
   const currency = noRate ? "EUR" : h.price_currency ?? h.cost_currency ?? "EUR";
-  const [price, setPrice] = useState(h.price !== null && !noRate ? String(h.price) : "");
+  const [price, setPrice] = useState(h.price !== null && !noRate ? numText(h.price, "quantity") : "");
   const refresh = useRefreshFinance();
   const { toast } = useToast();
   const save = useMutation<unknown, ApiError, number>({
@@ -221,7 +222,7 @@ function PriceDialog({ item: h, onClose }: { item: Holding; onClose: () => void 
     onSuccess: () => { refresh(); toast({ title: t("portfolio.priceSaved") }); onClose(); },
     onError: (e) => toast({ title: t("portfolio.priceNotSaved"), description: e.message, variant: "destructive" }),
   });
-  const error = amountError(price, { positive: true });
+  const error = amountError(price, { positive: true, kind: "quantity" });
   const valid = price.trim() !== "" && !error;
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
@@ -230,9 +231,9 @@ function PriceDialog({ item: h, onClose }: { item: Holding; onClose: () => void 
           <DialogTitle>{t("portfolio.priceOf", { name: assetTitle(h.symbol) })}</DialogTitle>
           <DialogDescription>{noRate ? t("portfolio.priceNoRateText", { currency: h.value_currency ?? "" }) : t("portfolio.priceText")}</DialogDescription>
         </DialogHeader>
-        <form id="price-form" onSubmit={(e) => { e.preventDefault(); if (valid && !save.isPending) save.mutate(parseNum(price)); }}>
+        <form id="price-form" onSubmit={(e) => { e.preventDefault(); if (valid && !save.isPending) save.mutate(parseNum(price, "quantity")); }}>
           <Field id="pr-price" label={t("markets.priceIn", { currency })} required error={error}>
-            <Input id="pr-price" inputMode="decimal" autoFocus value={price} {...invalidProps("pr-price", error)} onChange={(e) => setPrice(e.target.value)} />
+            <NumberInput id="pr-price" kind="quantity" autoFocus value={price} {...invalidProps("pr-price", error)} onChange={(e) => setPrice(e.target.value)} />
           </Field>
         </form>
         <DialogFooter>
@@ -424,10 +425,11 @@ function AddAssetDialog() {
   const { toast } = useToast();
   const preset = PRESETS[kind];
   const metal = preset.price_source === "metals";
-  const num = (s: string) => (s.trim() ? parseNum(s) : null);
+  // Prices here are for one unit: "0.125" is an eighth of a euro, never 125.
+  const num = (s: string) => (s.trim() ? parseNum(s, "quantity") : null);
   const qtyErr = quantityError(f.quantity);
-  const costErr = amountError(f.avg_cost);
-  const priceErr = preset.price_source === "manual" ? amountError(f.price) : undefined;
+  const costErr = amountError(f.avg_cost, { kind: "quantity" });
+  const priceErr = preset.price_source === "manual" ? amountError(f.price, { kind: "quantity" }) : undefined;
   const valid = (num(f.quantity) ?? 0) > 0 && (metal || f.symbol.trim()) && (preset.price_source !== "manual" || num(f.price) !== null)
     && !qtyErr && !costErr && !priceErr;
 
@@ -481,14 +483,14 @@ function AddAssetDialog() {
           )}
           <div className="grid grid-cols-2 gap-3">
             <Field id="as-qty" label={metal ? t("portfolio.qtyGrams") : t("portfolio.quantity")} required hint={metal ? t("portfolio.ounceHint") : undefined} error={qtyErr}>
-              <Input id="as-qty" inputMode="decimal" value={f.quantity} {...invalidProps("as-qty", qtyErr)} onChange={(e) => setF({ ...f, quantity: e.target.value })} />
+              <NumberInput id="as-qty" kind="quantity" value={f.quantity} {...invalidProps("as-qty", qtyErr)} onChange={(e) => setF({ ...f, quantity: e.target.value })} />
             </Field>
             <Field id="as-cost" label={metal ? t("portfolio.costPerGram") : t("portfolio.avgCost")} error={costErr}>
-              <Input id="as-cost" inputMode="decimal" value={f.avg_cost} {...invalidProps("as-cost", costErr)} onChange={(e) => setF({ ...f, avg_cost: e.target.value })} />
+              <NumberInput id="as-cost" kind="quantity" value={f.avg_cost} {...invalidProps("as-cost", costErr)} onChange={(e) => setF({ ...f, avg_cost: e.target.value })} />
             </Field>
           </div>
           {preset.price_source === "manual" && (
-            <Field id="as-price" label={t("portfolio.currentPrice")} required error={priceErr}><Input id="as-price" inputMode="decimal" value={f.price} {...invalidProps("as-price", priceErr)} onChange={(e) => setF({ ...f, price: e.target.value })} /></Field>
+            <Field id="as-price" label={t("portfolio.currentPrice")} required error={priceErr}><NumberInput id="as-price" kind="quantity" value={f.price} {...invalidProps("as-price", priceErr)} onChange={(e) => setF({ ...f, price: e.target.value })} /></Field>
           )}
           <Field id="as-note" label={t("portfolio.note")} hint={t("portfolio.noteHint")}>
             <Input id="as-note" value={f.note} maxLength={500} onChange={(e) => setF({ ...f, note: e.target.value })} />

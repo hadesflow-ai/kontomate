@@ -8,10 +8,11 @@ import { useToast } from "@/hooks/use-toast";
 import { useFinance, useFinanceMutation } from "@/lib/api";
 import { formatDate, formatMoney, formatMonthName, formatNumber } from "@/lib/format";
 import { usePrivacy } from "@/lib/privacy";
+import { NumberInput } from "@/components/finance/NumberInput";
 import { ConfirmAction, EmptyState, ErrorState, Field, LoadingRows, Money, NativeSelect, Page, Panel, Stat } from "@/components/finance/ui";
 import { cn } from "@/lib/utils";
 import { t, type MessageKey } from "@/i18n";
-import { amountError, dateError, intError, invalidProps, MAX_ODOMETER, parseNum } from "@/lib/validate";
+import { amountError, dateError, intError, invalidProps, MAX_ODOMETER, numText, parseNum } from "@/lib/validate";
 
 /**
  * One page for things that cost money every month: a car, a home. Each item has costs (bank payments
@@ -352,7 +353,7 @@ function CostDialog({ cfg, tk, cost, items, itemId, onClose }: { cfg: TrackerCon
   const fromBank = !!cost.transaction_id;
   const [f, setF] = useState({
     item: String(itemId), kind: cost.kind ?? cfg.defaultCostKind, spent_at: cost.spent_at ?? today(),
-    amount: cost.amount != null ? String(cost.amount) : "", currency: cost.currency ?? "EUR",
+    amount: cost.amount != null ? numText(Number(cost.amount)) : "", currency: cost.currency ?? "EUR",
     odometer: cost.odometer != null ? String(cost.odometer) : "", note: cost.note ?? "", remember: false,
   });
   const save = useFinanceMutation(`${cfg.api}.cost_upsert`);
@@ -406,7 +407,7 @@ function CostDialog({ cfg, tk, cost, items, itemId, onClose }: { cfg: TrackerCon
           </Field>
           <div className="grid grid-cols-2 gap-3">
             <Field id="cost-date" label={t("accounts.date")} required error={dateErr}><Input id="cost-date" type="date" min="1900-01-01" max="2100-12-31" disabled={fromBank} value={f.spent_at} {...invalidProps("cost-date", dateErr)} onChange={(e) => setF({ ...f, spent_at: e.target.value })} /></Field>
-            <Field id="cost-amount" label={t("plan.amount")} required hint={f.currency} error={amountErr}><Input id="cost-amount" inputMode="decimal" disabled={fromBank} value={f.amount} {...invalidProps("cost-amount", amountErr)} onChange={(e) => setF({ ...f, amount: e.target.value })} /></Field>
+            <Field id="cost-amount" label={t("plan.amount")} required hint={f.currency} error={amountErr}><NumberInput id="cost-amount" disabled={fromBank} value={f.amount} {...invalidProps("cost-amount", amountErr)} onChange={(e) => setF({ ...f, amount: e.target.value })} /></Field>
           </div>
           {cfg.odometer && (
             <Field id="cost-km" label={tk("odometer")} hint={tk("odometerHint")} error={kmErr}>
@@ -428,7 +429,7 @@ function ReminderDialog({ cfg, tk, reminder, itemId, onClose }: { cfg: TrackerCo
   const [f, setF] = useState({
     kind: reminder.kind ?? cfg.defaultReminder.kind, title: reminder.title ?? "", due_date: reminder.due_date ?? today(),
     every_months: reminder.every_months != null ? String(reminder.every_months) : "", remind_days_before: String(reminder.remind_days_before ?? 7),
-    amount: reminder.amount != null ? String(reminder.amount) : "",
+    amount: reminder.amount != null ? numText(Number(reminder.amount)) : "",
   });
   const save = useFinanceMutation(`${cfg.api}.reminder_upsert`);
   const { toast } = useToast();
@@ -477,7 +478,7 @@ function ReminderDialog({ cfg, tk, reminder, itemId, onClose }: { cfg: TrackerCo
                 {[0, 1, 3, 7, 14, 30].map((d) => <option key={d} value={d}>{d === 0 ? t("recurring.onTheDay") : d}</option>)}
               </NativeSelect>
             </Field>
-            <Field id="rem-amount" label={tk("expectedAmount")} error={amountErr}><Input id="rem-amount" inputMode="decimal" value={f.amount} {...invalidProps("rem-amount", amountErr)} onChange={(e) => setF({ ...f, amount: e.target.value })} /></Field>
+            <Field id="rem-amount" label={tk("expectedAmount")} error={amountErr}><NumberInput id="rem-amount" value={f.amount} {...invalidProps("rem-amount", amountErr)} onChange={(e) => setF({ ...f, amount: e.target.value })} /></Field>
           </div>
           <p className="text-sm text-muted-foreground">{tk("reminderAuto")}</p>
         </form>

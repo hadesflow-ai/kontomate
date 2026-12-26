@@ -10,7 +10,8 @@ import type { Asset, WatchItem } from "@/lib/finance-types";
 import { ASSET_CLASS_LABEL, formatPrice, formatRelative } from "@/lib/format";
 import { t } from "@/i18n";
 import { displayName } from "@/lib/seed-names";
-import { amountError, invalidProps, parseNum, percentError } from "@/lib/validate";
+import { amountError, invalidProps, numText, parseNum, percentError } from "@/lib/validate";
+import { NumberInput } from "@/components/finance/NumberInput";
 import { ChangePill, EmptyState, ErrorState, Field, LoadingRows, NativeSelect, Page, Panel } from "@/components/finance/ui";
 import { Sparkline } from "@/components/finance/charts";
 import { cn } from "@/lib/utils";
@@ -150,10 +151,10 @@ function AddWatchDialog() {
 
 function PriceAlertDialog({ item, onClose }: { item: WatchItem; onClose: () => void }) {
   const [kind, setKind] = useState("price_above");
-  const [threshold, setThreshold] = useState(item.price ? String(Math.round(item.price * 1.1 * 100) / 100) : "");
+  const [threshold, setThreshold] = useState(item.price ? numText(Number((item.price * 1.1).toPrecision(4)), "quantity") : "");
   const save = useFinanceMutation("alerts.upsert");
   const { toast } = useToast();
-  const thErr = kind === "price_change_pct" ? percentError(threshold, 100) : amountError(threshold, { positive: true });
+  const thErr = kind === "price_change_pct" ? percentError(threshold, 100) : amountError(threshold, { positive: true, kind: "quantity" });
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent>
@@ -164,7 +165,7 @@ function PriceAlertDialog({ item, onClose }: { item: WatchItem; onClose: () => v
         <form id="alert-form" className="grid gap-3" onSubmit={(e) => {
           e.preventDefault();
           if (thErr) return;
-          save.mutate({ kind, asset_id: item.asset_id, threshold: parseNum(threshold) }, {
+          save.mutate({ kind, asset_id: item.asset_id, threshold: parseNum(threshold, "quantity") }, {
             onSuccess: () => { toast({ title: t("markets.alertCreated") }); onClose(); },
             onError: (err) => toast({ title: t("markets.alertNotCreated"), description: err.message, variant: "destructive" }),
           });
@@ -177,7 +178,7 @@ function PriceAlertDialog({ item, onClose }: { item: WatchItem; onClose: () => v
             </NativeSelect>
           </Field>
           <Field id="al-th" label={kind === "price_change_pct" ? t("markets.percent") : t("markets.priceIn", { currency: item.currency ?? "EUR" })} required error={thErr}>
-            <Input id="al-th" inputMode="decimal" value={threshold} {...invalidProps("al-th", thErr)} onChange={(e) => setThreshold(e.target.value)} />
+            <NumberInput id="al-th" kind="quantity" value={threshold} {...invalidProps("al-th", thErr)} onChange={(e) => setThreshold(e.target.value)} />
           </Field>
         </form>
         <DialogFooter>

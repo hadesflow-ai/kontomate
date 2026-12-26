@@ -2,7 +2,6 @@ import { useState } from "react";
 import { useNavigate } from "react-router";
 import { Bell, BellRing, CheckCheck, Loader2, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -10,6 +9,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useFinance, useFinanceMutation } from "@/lib/api";
 import type { Account, AlertKind, AlertRule, Category, NotificationItem } from "@/lib/finance-types";
 import { formatEur, formatPrice, formatRelative, maskAmounts } from "@/lib/format";
+import { NumberInput } from "@/components/finance/NumberInput";
 import { ConfirmAction, EmptyState, ErrorState, Field, LoadingRows, NativeSelect, Page, Panel } from "@/components/finance/ui";
 import { cn } from "@/lib/utils";
 import { t, type MessageKey } from "@/i18n";
@@ -160,7 +160,7 @@ function RuleDialog() {
           )}
           <Field id="r-th" required label={kind === "budget_exceeded" ? t("alerts.atPct") : kind === "large_expense" ? t("alerts.amountAbove") : t("alerts.balanceBelow")}
             hint={kind === "budget_exceeded" ? t("alerts.pctHint") : undefined} error={thErr}>
-            <Input id="r-th" inputMode="decimal" value={threshold} {...invalidProps("r-th", thErr)} onChange={(e) => setThreshold(e.target.value)} />
+            <NumberInput id="r-th" signed={kind === "low_balance"} value={threshold} {...invalidProps("r-th", thErr)} onChange={(e) => setThreshold(e.target.value)} />
           </Field>
         </form>
         <DialogFooter>

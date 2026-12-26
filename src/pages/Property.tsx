@@ -6,9 +6,10 @@ import { Switch } from "@/components/ui/switch";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 import { useFinanceMutation } from "@/lib/api";
+import { NumberInput } from "@/components/finance/NumberInput";
 import { ConfirmAction, Field, NativeSelect } from "@/components/finance/ui";
 import { CostTracker, type ItemDialogProps, type TrackerConfig } from "@/components/finance/CostTracker";
-import { amountError, invalidProps, parseNum } from "@/lib/validate";
+import { amountError, invalidProps, numText, parseNum } from "@/lib/validate";
 import { t, type MessageKey } from "@/i18n";
 
 const USAGES = ["home", "rented", "rental", "other"] as const;
@@ -33,7 +34,7 @@ const Property = () => <CostTracker cfg={CONFIG} />;
 function PropertyDialog({ item: p, onClose, onSaved }: ItemDialogProps) {
   const [f, setF] = useState({
     name: p.name ?? "", usage: String(p.usage ?? "home"), address: String(p.address ?? ""),
-    monthly_budget: p.monthly_budget != null ? String(p.monthly_budget) : "", currency: p.currency ?? "EUR",
+    monthly_budget: p.monthly_budget != null ? numText(Number(p.monthly_budget)) : "", currency: p.currency ?? "EUR",
     is_default: p.is_default ?? false, is_active: p.is_active ?? true,
   });
   const save = useFinanceMutation<{ item: { id: number } }>("properties.upsert");
@@ -72,7 +73,7 @@ function PropertyDialog({ item: p, onClose, onSaved }: ItemDialogProps) {
             <Input id="pr-address" value={f.address} maxLength={200} onChange={(e) => setF({ ...f, address: e.target.value })} />
           </Field>
           <Field id="pr-budget" label={t("property.monthlyBudget")} hint={t("property.monthlyBudgetHint")} error={budgetErr}>
-            <Input id="pr-budget" inputMode="decimal" value={f.monthly_budget} {...invalidProps("pr-budget", budgetErr)} onChange={(e) => setF({ ...f, monthly_budget: e.target.value })} />
+            <NumberInput id="pr-budget" value={f.monthly_budget} {...invalidProps("pr-budget", budgetErr)} onChange={(e) => setF({ ...f, monthly_budget: e.target.value })} />
           </Field>
           <label className="flex items-center gap-3 text-sm"><Switch checked={f.is_default} onCheckedChange={(v) => setF({ ...f, is_default: v })} aria-label={t("property.isDefault")} /> {t("property.isDefault")}</label>
           <label className="flex items-center gap-3 text-sm"><Switch checked={f.is_active} onCheckedChange={(v) => setF({ ...f, is_active: v })} aria-label={t("property.active")} /> {t("property.active")}</label>

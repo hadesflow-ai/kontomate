@@ -9,13 +9,14 @@ import { useToast } from "@/hooks/use-toast";
 import { useFinance, useFinanceMutation } from "@/lib/api";
 import type { BudgetMonth, Category } from "@/lib/finance-types";
 import { currentPeriod, formatEur } from "@/lib/format";
+import { NumberInput } from "@/components/finance/NumberInput";
 import { ConfirmAction, EmptyState, ErrorState, Field, LoadingRows, Money, MonthPicker, NativeSelect, Page, Panel, ProgressBar, Stat } from "@/components/finance/ui";
 import { IncomeExpenseBars } from "@/components/finance/charts";
 import { SpendingHeatmap } from "@/components/finance/SpendingHeatmap";
 import { cn } from "@/lib/utils";
 import { t } from "@/i18n";
 import { displayName } from "@/lib/seed-names";
-import { amountError, invalidProps, parseNum } from "@/lib/validate";
+import { amountError, invalidProps, numText, parseNum } from "@/lib/validate";
 
 const Budget = () => {
   const [month, setMonth] = useState(currentPeriod());
@@ -84,7 +85,7 @@ function BudgetBody({ data }: { data: BudgetMonth }) {
 
 function BudgetRow({ cat }: { cat: BudgetMonth["categories"][number] }) {
   const [editing, setEditing] = useState(false);
-  const [value, setValue] = useState(cat.budget_eur ? String(cat.budget_eur) : "");
+  const [value, setValue] = useState(cat.budget_eur ? numText(cat.budget_eur) : "");
   const save = useFinanceMutation("categories.upsert");
   const { toast } = useToast();
   const over = cat.budget_eur ? cat.spent_eur > cat.budget_eur : false;
@@ -104,7 +105,7 @@ function BudgetRow({ cat }: { cat: BudgetMonth["categories"][number] }) {
             });
           }}>
             <div className="flex items-center gap-2">
-              <Input aria-label={t("budget.limitFor", { name: displayName(cat.name) })} inputMode="decimal" className="h-8 w-24" value={value} {...invalidProps(`limit-${cat.id}`, valueErr)} onChange={(e) => setValue(e.target.value)} autoFocus placeholder={t("budget.none")} />
+              <NumberInput aria-label={t("budget.limitFor", { name: displayName(cat.name) })} className="h-8 w-24" value={value} {...invalidProps(`limit-${cat.id}`, valueErr)} onChange={(e) => setValue(e.target.value)} autoFocus placeholder={t("budget.none")} />
               <Button size="sm" type="submit" className="h-8" disabled={save.isPending || !!valueErr}>{t("common.save")}</Button>
               <Button size="sm" type="button" variant="ghost" className="h-8" onClick={() => setEditing(false)}>{t("common.cancel")}</Button>
             </div>
@@ -211,7 +212,7 @@ function CategoryDialog() {
                 <option value="expense">{t("accounts.expense")}</option><option value="income">{t("accounts.incomeOne")}</option><option value="transfer">{t("budget.kindTransfer")}</option>
               </NativeSelect>
             </Field>
-            <Field id="cat-budget" label={t("budget.monthlyLimit")} error={budgetErr}><Input id="cat-budget" inputMode="decimal" value={budget} {...invalidProps("cat-budget", budgetErr)} onChange={(e) => setBudget(e.target.value)} /></Field>
+            <Field id="cat-budget" label={t("budget.monthlyLimit")} error={budgetErr}><NumberInput id="cat-budget" value={budget} {...invalidProps("cat-budget", budgetErr)} onChange={(e) => setBudget(e.target.value)} /></Field>
           </div>
         </form>
         <DialogFooter>

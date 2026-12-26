@@ -7,9 +7,10 @@ import { useToast } from "@/hooks/use-toast";
 import { useFinance, useFinanceMutation } from "@/lib/api";
 import type { Goal } from "@/lib/finance-types";
 import { formatDate, formatEur, maskAmounts } from "@/lib/format";
+import { NumberInput } from "@/components/finance/NumberInput";
 import { ConfirmAction, EmptyState, ErrorState, Field, LoadingRows, Money, NativeSelect, Page, Panel, ProgressBar } from "@/components/finance/ui";
 import { t, tNode, type MessageKey } from "@/i18n";
-import { amountError, dateError, invalidProps, parseNum } from "@/lib/validate";
+import { amountError, dateError, invalidProps, numText, parseNum } from "@/lib/validate";
 
 const METRICS: Goal["metric"][] = ["net_worth", "investments", "cash", "manual"];
 const metricLabel = (m: Goal["metric"]) => t(`goals.metric.${m}` as MessageKey);
@@ -67,8 +68,8 @@ const Goals = () => {
 
 function GoalDialog({ goal, onClose }: { goal: Partial<Goal>; onClose: () => void }) {
   const [f, setF] = useState({
-    name: goal.name ?? "", target_amount: goal.target_amount ? String(goal.target_amount) : "", target_date: goal.target_date ?? "",
-    metric: goal.metric ?? "net_worth", manual_current: goal.manual_current !== null && goal.manual_current !== undefined ? String(goal.manual_current) : "",
+    name: goal.name ?? "", target_amount: goal.target_amount ? numText(goal.target_amount) : "", target_date: goal.target_date ?? "",
+    metric: goal.metric ?? "net_worth", manual_current: goal.manual_current !== null && goal.manual_current !== undefined ? numText(goal.manual_current) : "",
   });
   const save = useFinanceMutation("goals.upsert");
   const { toast } = useToast();
@@ -94,7 +95,7 @@ function GoalDialog({ goal, onClose }: { goal: Partial<Goal>; onClose: () => voi
         }}>
           <Field id="g-name" label={t("plan.name")} required><Input id="g-name" value={f.name} maxLength={100} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder={t("goals.namePh")} /></Field>
           <div className="grid grid-cols-2 gap-3">
-            <Field id="g-target" label={t("goals.target")} required error={targetErr}><Input id="g-target" inputMode="decimal" value={f.target_amount} {...invalidProps("g-target", targetErr)} onChange={(e) => setF({ ...f, target_amount: e.target.value })} /></Field>
+            <Field id="g-target" label={t("goals.target")} required error={targetErr}><NumberInput id="g-target" value={f.target_amount} {...invalidProps("g-target", targetErr)} onChange={(e) => setF({ ...f, target_amount: e.target.value })} /></Field>
             <Field id="g-date" label={t("goals.deadline")} error={dateErr}><Input id="g-date" type="date" min="1900-01-01" max="2100-12-31" value={f.target_date} {...invalidProps("g-date", dateErr)} onChange={(e) => setF({ ...f, target_date: e.target.value })} /></Field>
           </div>
           <Field id="g-metric" label={t("goals.counts")}>
@@ -103,7 +104,7 @@ function GoalDialog({ goal, onClose }: { goal: Partial<Goal>; onClose: () => voi
             </NativeSelect>
           </Field>
           {f.metric === "manual" && (
-            <Field id="g-current" label={t("goals.current")} error={currentErr}><Input id="g-current" inputMode="decimal" value={f.manual_current} {...invalidProps("g-current", currentErr)} onChange={(e) => setF({ ...f, manual_current: e.target.value })} /></Field>
+            <Field id="g-current" label={t("goals.current")} error={currentErr}><NumberInput id="g-current" value={f.manual_current} {...invalidProps("g-current", currentErr)} onChange={(e) => setF({ ...f, manual_current: e.target.value })} /></Field>
           )}
         </form>
         <DialogFooter>
