@@ -2710,7 +2710,8 @@ $$;
 
 CREATE OR REPLACE FUNCTION api.f_recurring__upsert(p jsonb) RETURNS jsonb
 LANGUAGE plpgsql AS $$
-DECLARE r recurring_investments; dom int := (api.req_num(p, 'day_of_month'))::int;
+DECLARE r recurring_investments; dom int := (api.req_num(p, 'day_of_month'))::int; rid bigint := nullif(p->>'id', '')::bigint;
+  cur text := api.currency(p, 'currency'); was text;
   amt numeric := CASE WHEN nullif(p->>'amount', '') IS NULL THEN NULL ELSE api.req_num(p, 'amount') END;
   qty numeric := CASE WHEN nullif(p->>'quantity', '') IS NULL THEN NULL ELSE api.req_num(p, 'quantity') END;
 BEGIN
@@ -2722,19 +2723,25 @@ BEGIN
   IF qty IS NOT NULL AND nullif(p->>'asset_id', '') IS NULL THEN PERFORM api.fail('quantity_needs_asset'); END IF;
   PERFORM api.check_asset(nullif(p->>'asset_id', '')::bigint); -- not another user's private asset
   IF qty IS NOT NULL THEN amt := NULL; END IF;
-  IF nullif(p->>'id', '') IS NULL THEN
+  IF rid IS NULL THEN
     INSERT INTO recurring_investments (name, asset_id, platform, amount, quantity, currency, day_of_month, remind_days_before, remind_countdown, is_active, note)
     VALUES (api.req_text(p, 'name', 100), nullif(p->>'asset_id', '')::bigint, api.req_text(p, 'platform', 60), amt, qty,
-      api.currency(p, 'currency'), dom, coalesce((p->>'remind_days_before')::int, 1), coalesce((p->>'remind_countdown')::boolean, false),
+      cur, dom, coalesce((p->>'remind_days_before')::int, 1), coalesce((p->>'remind_countdown')::boolean, false),
       coalesce((p->>'is_active')::boolean, true), api.opt_text(p, 'note'))
     RETURNING * INTO r;
   ELSE
+    -- What was paid so far has no currency of its own: it is converted, so 100 leva never become 100 euros.
+    SELECT x.currency INTO was FROM recurring_investments x WHERE x.id = rid;
+    IF was <> cur AND EXISTS (SELECT 1 FROM recurring_investment_log WHERE recurring_investment_id = rid) THEN
+      IF api.amount_in(1, was, cur) IS NULL THEN PERFORM api.fail('invalid_currency:' || CASE WHEN api.to_eur(1, was) IS NULL THEN was ELSE cur END); END IF;
+      UPDATE recurring_investment_log SET amount = api.amount_in(amount, was, cur) WHERE recurring_investment_id = rid;
+    END IF;
     UPDATE recurring_investments SET name = api.req_text(p, 'name', 100), asset_id = nullif(p->>'asset_id', '')::bigint,
-      platform = api.req_text(p, 'platform', 60), amount = amt, quantity = qty, currency = api.currency(p, 'currency'),
+      platform = api.req_text(p, 'platform', 60), amount = amt, quantity = qty, currency = cur,
       day_of_month = dom, remind_days_before = coalesce((p->>'remind_days_before')::int, remind_days_before),
       remind_countdown = coalesce((p->>'remind_countdown')::boolean, remind_countdown),
       is_active = coalesce((p->>'is_active')::boolean, is_active), note = api.opt_text(p, 'note')
-    WHERE id = (p->>'id')::bigint RETURNING * INTO r;
+    WHERE id = rid RETURNING * INTO r;
     IF r.id IS NULL THEN PERFORM api.fail('not_found'); END IF;
   END IF;
   RETURN jsonb_build_object('item', to_jsonb(r));
