@@ -3,7 +3,7 @@
 // on its own). The same limits are enforced on the server by api.check_* in db/kontomate-api.sql,
 // with the same error codes.
 import { intlLocale, tMaybe } from "@/i18n";
-import { fieldNumber } from "@/lib/format";
+import { fieldNumber, valuesHidden } from "@/lib/format";
 
 export const MAX_AMOUNT = 1e12;
 export const MIN_DATE = "1900-01-01";
@@ -67,6 +67,13 @@ export function tidyNumber(text: string, kind: NumberKind = "money"): string {
   const n = parseNum(text, kind);
   return Number.isFinite(n) ? numText(n, kind) : text;
 }
+
+/**
+ * The number of an edit form after its unit changed (a currency, an asset). While amounts are hidden, nobody sees that
+ * it is still the one of the old unit: it has to be typed again. Back in the saved unit it is the saved one.
+ */
+export const inUnit = (unit: string, saved: { n?: number | null; unit?: string }, text: string, kind: NumberKind = "money"): string =>
+  !valuesHidden() || !saved.n ? text : unit === saved.unit ? numText(saved.n, kind) : "";
 
 /** A number that can be edited: the number itself, or the text while it is typed. */
 export type Typed = string | number | null | undefined;

@@ -8,7 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { useToast } from "@/hooks/use-toast";
 import { useFinance, useFinanceMutation } from "@/lib/api";
 import type { Account, AlertKind, AlertRule, Category, NotificationItem } from "@/lib/finance-types";
-import { formatEur, formatPrice, formatRelative, maskAmounts } from "@/lib/format";
+import { formatEur, formatMoney, formatPrice, formatRelative, maskAmounts } from "@/lib/format";
 import { NumberInput } from "@/components/finance/NumberInput";
 import { ConfirmAction, EmptyState, ErrorState, Field, LoadingRows, NativeSelect, Page, Panel } from "@/components/finance/ui";
 import { cn } from "@/lib/utils";
@@ -25,7 +25,7 @@ function describe(r: AlertRule): string {
     case "price_change_pct": return t("alerts.desc.change", { symbol: assetTitle(r.asset_symbol ?? ""), pct: r.threshold });
     case "budget_exceeded": return t("alerts.desc.budget", { category: r.category_name ? displayName(r.category_name) : t("alerts.desc.wholeBudget"), pct: r.threshold });
     case "large_expense": return t("alerts.desc.largeExpense", { amount: formatEur(r.threshold) });
-    case "low_balance": return t("alerts.desc.lowBalance", { account: displayName(r.account_name), amount: formatEur(r.threshold) });
+    case "low_balance": return t("alerts.desc.lowBalance", { account: displayName(r.account_name), amount: formatMoney(r.threshold, r.account_currency ?? "EUR") });
   }
 }
 
@@ -120,6 +120,8 @@ function RuleDialog() {
   const thErr = kind === "budget_exceeded" ? percentError(threshold, 1000)
     : amountError(threshold, kind === "low_balance" ? { negative: true } : { positive: true });
   const valid = threshold && !thErr && (kind !== "low_balance" || accountId);
+  // A balance is compared in its account's own currency.
+  const currency = accounts.data?.items.find((a) => String(a.id) === accountId)?.currency;
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -161,7 +163,7 @@ function RuleDialog() {
               </NativeSelect>
             </Field>
           )}
-          <Field id="r-th" required label={kind === "budget_exceeded" ? t("alerts.atPct") : kind === "large_expense" ? t("alerts.amountAbove") : t("alerts.balanceBelow")}
+          <Field id="r-th" required label={kind === "budget_exceeded" ? t("alerts.atPct") : kind === "large_expense" ? t("alerts.amountAbove") : `${t("alerts.balanceBelow")}${currency ? ` (${currency})` : ""}`}
             hint={kind === "budget_exceeded" ? t("alerts.pctHint") : undefined} error={thErr}>
             <NumberInput id="r-th" signed={kind === "low_balance"} value={threshold} {...invalidProps("r-th", thErr)} onChange={(e) => setThreshold(e.target.value)} />
           </Field>

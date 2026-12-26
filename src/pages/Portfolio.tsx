@@ -210,7 +210,7 @@ function PriceDialog({ item: h, onClose }: { item: Holding; onClose: () => void 
   const { toast } = useToast();
   const save = useMutation<unknown, ApiError, number>({
     mutationFn: async (value) => {
-      // Marked as priced by hand: otherwise the file's price would win, and the typed one couldn't be changed later.
+      // Marked as priced by hand: otherwise the file's price would win, and the typed one couldn't be changed later. The next file with a price replaces it.
       if (h.provider === "import") await finance("assets.upsert", { id: h.asset_id, price_source: "manual" });
       try {
         await finance("assets.set_price", { asset_id: h.asset_id, price: value, currency });
@@ -234,7 +234,7 @@ function PriceDialog({ item: h, onClose }: { item: Holding; onClose: () => void 
         </DialogHeader>
         <form id="price-form" onSubmit={(e) => { e.preventDefault(); if (valid && !save.isPending) save.mutate(parseNum(price, "quantity")); }}>
           <Field id="pr-price" label={t("markets.priceIn", { currency })} required error={error}>
-            <NumberInput id="pr-price" kind="quantity" autoFocus value={price} {...invalidProps("pr-price", error)} onChange={(e) => setPrice(e.target.value)} />
+            <NumberInput id="pr-price" kind="quantity" isPublic autoFocus value={price} {...invalidProps("pr-price", error)} onChange={(e) => setPrice(e.target.value)} />
           </Field>
         </form>
         <DialogFooter>

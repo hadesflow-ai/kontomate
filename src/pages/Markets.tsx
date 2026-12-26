@@ -184,7 +184,7 @@ function PriceAlertDialog({ item, onClose }: { item: WatchItem; onClose: () => v
             </NativeSelect>
           </Field>
           <Field id="al-th" label={kind === "price_change_pct" ? t("markets.percent") : t("markets.priceIn", { currency: item.currency ?? "EUR" })} required error={thErr}>
-            <NumberInput id="al-th" kind="quantity" value={threshold} {...invalidProps("al-th", thErr)} onChange={(e) => setThreshold(e.target.value)} />
+            <NumberInput id="al-th" kind="quantity" isPublic value={threshold} {...invalidProps("al-th", thErr)} onChange={(e) => setThreshold(e.target.value)} />
           </Field>
         </form>
         <DialogFooter>

@@ -111,4 +111,53 @@ check("undoing the newer file keeps the older one's", [(await undo("f.csv")).pos
 const emptied = await undo("e.csv");
 check("undoing the last one empties the platform", [emptied.positions, emptied.account_removed, await total("Broker")], [1, true, 0]);
 
+// A price typed for a position from a file (Portfolio, "Add price") holds until a file brings one.
+{
+  const [row] = [{ symbol: "NVDX", name: "Nvidia", asset_class: "stock", quantity: 10, avg_cost: 90, currency: "EUR" }];
+  const month = (...rows) => db.finance("portfolio.import_holdings", { platform: "Monthly", rows });
+  const type = async (price) => {
+    const { asset_id } = await position("NVDX", "Monthly");
+    await db.finance("assets.upsert", { id: asset_id, price_source: "manual" });
+    await db.finance("assets.set_price", { asset_id, price, currency: "EUR" });
+  };
+  const worth = async () => { const h = await position("NVDX", "Monthly"); return [h.price, h.price_currency, h.value_eur]; };
+  await month(row);
+  check("a file without a price", (await worth())[2], null);
+  await type(100);
+  check("the typed price counts", await worth(), [100, "EUR", 1000]);
+  await month(row);
+  check("also after another file without one", await worth(), [100, "EUR", 1000]);
+  await db.finance("portfolio.import_check", { platform: "Monthly", rows: [{ ...row, price: 150 }] });
+  check("checking a file changes no price", await worth(), [100, "EUR", 1000]);
+  await month({ ...row, price: 150 });
+  check("next month's file has a price: that one counts", await worth(), [150, "EUR", 1500]);
+  await month({ ...row, price: 176, currency: "USD" });
+  check("in its own currency", await worth(), [176, "USD", 1600]);
+  await type(170);
+  check("the user can still correct it", await worth(), [170, "EUR", 1700]);
+  await month({ ...row, quantity: 5, price: 180 }, { ...row, quantity: 15, price: 200 });
+  check("two lines of one stock: the average", await worth(), [195, "EUR", 3900]);
+  await month({ ...row, price: 0 });
+  check("nothing is not a price", await worth(), [195, "EUR", 1950]);
+  await month({ ...row, price: 21000, currency: "RSD" });
+  check("a price without an exchange rate leaves the typed one", await worth(), [195, "EUR", 1950]);
+  await month({ symbol: "BTC", asset_class: "crypto", quantity: 1, price: 5, currency: "EUR" });
+  check("a shared price is never set by a file", await db.one("SELECT count(*)::int AS n FROM prices_latest p JOIN assets a ON a.id = p.asset_id WHERE a.symbol = 'BTC' AND p.price = 5"), { n: 0 });
+}
+
+// A recurring investment moves to another currency: what was paid so far has none of its own and is converted.
+{
+  const plan = { name: "Fund", platform: "Broker", day_of_month: 5 };
+  const { item: { id } } = await db.finance("recurring.upsert", { ...plan, amount: 100, currency: "BGN" });
+  for (const period of ["2025-11", "2025-12"]) await db.finance("recurring.mark_done", { id, period });
+  const paid = async () => { const i = (await db.finance("recurring.list")).items.find((x) => x.id === id); return [i.currency, i.amount, i.total_invested, i.history.map((h) => h.amount)]; };
+  check("200 leva paid", await paid(), ["BGN", 100, 200, [100, 100]]);
+  await db.finance("recurring.upsert", { ...plan, id, amount: 100, currency: "BGN", note: "monthly" });
+  check("the same currency changes nothing", await paid(), ["BGN", 100, 200, [100, 100]]);
+  await db.finance("recurring.upsert", { ...plan, id, amount: 60, currency: "EUR" });
+  check("in euros they are 102.26, not 200", await paid(), ["EUR", 60, 102.26, [51.13, 51.13]]);
+  check("without a rate nothing is changed", await db.failsWith("recurring.upsert", { ...plan, id, amount: 5000, currency: "RSD" }), "invalid_currency:RSD");
+  check("and nothing is lost", await paid(), ["EUR", 60, 102.26, [51.13, 51.13]]);
+}
+
 finish("portfolio");

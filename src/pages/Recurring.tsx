@@ -16,7 +16,7 @@ import { NumberInput } from "@/components/finance/NumberInput";
 import { ConfirmAction, EmptyState, ErrorState, Field, LoadingRows, Money, NativeSelect, Page, Panel } from "@/components/finance/ui";
 import { cn } from "@/lib/utils";
 import { t } from "@/i18n";
-import { amountError, intError, invalidProps, numText, parseNum, quantityError } from "@/lib/validate";
+import { amountError, intError, inUnit, invalidProps, numText, parseNum, quantityError } from "@/lib/validate";
 
 interface AssetOption { id: number; symbol: string; name: string; unit: string; asset_class: string }
 
@@ -205,8 +205,9 @@ function RecurringDialog({ item, onClose }: { item: Partial<RecurringInvestment>
   const day = Number(f.day_of_month);
   const amount = parseNum(f.amount), quantity = parseNum(f.quantity, "quantity");
   const unit = assets.data?.items.find((a) => String(a.id) === f.asset_id)?.unit ?? null;
-  const amountErr = f.mode === "amount" ? amountError(f.amount, { positive: true }) : undefined;
-  const qtyErr = f.mode === "quantity" ? quantityError(f.quantity) : undefined;
+  const amountErr = f.mode !== "amount" ? undefined
+    : amountError(f.amount, { positive: true }) ?? (item.amount && !f.amount.trim() && f.currency !== item.currency ? t("plan.newCurrencyAmount") : undefined);
+  const qtyErr = f.mode === "quantity" ? quantityError(f.quantity) ?? (item.quantity && !f.quantity.trim() ? t("common.fillIn") : undefined) : undefined;
   const dayErr = intError(f.day_of_month, 1, 28, "day_range");
   const valid = f.name.trim() && f.platform.trim() && day >= 1 && day <= 28 && !amountErr && !qtyErr && !dayErr
     && (f.mode === "amount" ? amount > 0 : quantity > 0 && f.asset_id !== "");
@@ -250,20 +251,21 @@ function RecurringDialog({ item, onClose }: { item: Partial<RecurringInvestment>
             <div className="grid grid-cols-3 gap-3">
               <Field id="ri-amount" label={t("plan.amount")} required className="col-span-2" error={amountErr}><NumberInput id="ri-amount" value={f.amount} {...invalidProps("ri-amount", amountErr)} onChange={(e) => setF({ ...f, amount: e.target.value })} /></Field>
               <Field id="ri-cur" label={t("plan.currency")}>
-                <CurrencySelect id="ri-cur" value={f.currency} onChange={(e) => setF({ ...f, currency: e.target.value })} />
+                <CurrencySelect id="ri-cur" value={f.currency} onChange={(e) => setF({ ...f, currency: e.target.value, amount: inUnit(e.target.value, { n: item.amount, unit: item.currency }, f.amount) })} />
               </Field>
             </div>
           ) : (
             <>
               <div className="grid grid-cols-3 gap-3">
                 <Field id="ri-asset" label={t("recurring.asset")} required className="col-span-2">
-                  <NativeSelect id="ri-asset" value={f.asset_id} onChange={(e) => setF({ ...f, asset_id: e.target.value })}>
+                  <NativeSelect id="ri-asset" value={f.asset_id}
+                    onChange={(e) => setF({ ...f, asset_id: e.target.value, quantity: inUnit(e.target.value, { n: item.quantity, unit: String(item.asset_id) }, f.quantity, "quantity") })}>
                     <option value="">{assets.isLoading ? t("common.loading") : t("recurring.chooseAsset")}</option>
                     {(assets.data?.items ?? []).map((a) => <option key={a.id} value={a.id}>{[assetTitle(a.symbol), assetDetail(a.symbol, a.name)].filter(Boolean).join(", ")}</option>)}
                   </NativeSelect>
                 </Field>
                 <Field id="ri-qty" label={unit === "g" ? `${t("recurring.quantity")} (${t("portfolio.grams")})` : t("recurring.quantity")} required error={qtyErr}>
-                  <NumberInput id="ri-qty" kind="quantity" value={f.quantity} {...invalidProps("ri-qty", qtyErr)} onChange={(e) => setF({ ...f, quantity: e.target.value })} />
+                  <NumberInput id="ri-qty" kind="quantity" isPublic={!item.quantity} value={f.quantity} {...invalidProps("ri-qty", qtyErr)} onChange={(e) => setF({ ...f, quantity: e.target.value })} />
                 </Field>
               </div>
               <p className="text-sm text-muted-foreground">{t("recurring.quantityHint")}</p>

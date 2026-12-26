@@ -3,7 +3,7 @@
  * Run: npm run test:ui-lib -- import
  */
 import type { Account } from "@/lib/finance-types";
-import { checkRows, chooseFiles, chooseKind, discardReview, getDraft, readFiles, saveReview, setDraft, updateRow } from "@/lib/import-draft";
+import { checkRows, chooseFiles, chooseKind, discardReview, getDraft, patchReview, readFiles, resetDraft, saveReview, setDraft, startImport, updateRow } from "@/lib/import-draft";
 import { closingAmount, closingDay, isSkipped, type HoldingRow, type TxRow } from "@/lib/import-review";
 import { activate, check, done } from "./setup";
 
@@ -62,6 +62,49 @@ answers["imports.check"] = (p) => ({ items: [{ sha256: (p.hashes as string[])[0]
 await chooseFiles([csv("old.csv")]);
 check("a file imported before is refused with its name", getDraft().files.length === 0 && /old\.csv/.test(getDraft().problem?.text ?? ""), getDraft().problem);
 answers["imports.check"] = () => ({ items: [] });
+
+// --- While a file is being read or saved ------------------------------------------------------------------------------
+const kinds = () => sent("import-extract").map((c) => c.params.kind).join();
+/** Does something while the server answers the first call of a step. */
+const during = async (call: string, step: () => Promise<void>, change: () => unknown) => {
+  const answer = answers[call];
+  let got: unknown;
+  answers[call] = (p) => { answers[call] = answer; got = change(); return answer(p); };
+  await step();
+  return got;
+};
+answers["import-extract"] = (p) => (p.kind === "purchases" ? { platform: "Tavex", currency: "EUR", rows: [{ date: "2026-12-05", symbol: "XAU", quantity: 1, total: 90, currency: "EUR" }] } : statement());
+chooseKind("purchases");
+await chooseFiles([csv("r1.csv"), csv("r2.csv"), csv("r3.csv")]);
+calls.length = 0;
+await during("import-extract", () => readFiles(flow), () => setDraft({ kind: "transactions", platform: "" }));
+check("every file is read as what it was chosen as", kinds() === "purchases,purchases,purchases", kinds());
+check("and the review is of that kind and platform", getDraft().kind === "purchases" && getDraft().platform === "Tavex" && getDraft().review?.kind === "purchases", getDraft());
+discardReview();
+chooseKind("transactions");
+setDraft({ account: "1" });
+await chooseFiles([csv("dec.csv")]);
+await during("import-extract", () => readFiles(flow), () => setDraft({ account: "3" }));
+check("a statement goes where it was meant to go", getDraft().account === "1", getDraft().account);
+discardReview();
+for (const [k, target] of [["transactions", "2"], ["holdings", "Kraken"]] as const) {
+  await chooseFiles([csv(`${k}.csv`)]);
+  check(`no other import starts while a file is read (${k})`, await during("import-extract", () => readFiles(flow), () => startImport(k, target)) === false && getDraft().account === "1" && getDraft().files.length === 1 && getDraft().review?.kind === "transactions", getDraft());
+  calls.length = 0;
+  check("nor while it is saved", await during("transactions.import_check", () => saveReview(flow), () => startImport(k, target)) === false && sent("transactions.import")[0]?.params.account_id === 1, sent("transactions.import"));
+  check("nor while files are looked up", await during("imports.check", () => chooseFiles([csv(`${k} 2.csv`)]), () => startImport(k, target)) === false && getDraft().account === "1" && getDraft().files.length === 1, getDraft());
+}
+check("then it does, with its target and without the old file", startImport("transactions", "2") && getDraft().account === "2" && !getDraft().files.length, getDraft());
+answers["import-extract"] = () => statement();
+
+// --- After "Delete everything" -------------------------------------------------------------------------------------
+await read({ currency: "USD" });
+resetDraft();
+check("nothing of the import stays", !getDraft().review && !getDraft().files.length && !getDraft().account && !getDraft().saved, getDraft());
+await chooseFiles([csv("d1.csv"), csv("d2.csv")]);
+calls.length = 0;
+await during("import-extract", () => readFiles(flow), resetDraft);
+check("nor of files that were being read", !getDraft().review && !getDraft().reading && !getDraft().problem && sent("import-extract").length === 1, [getDraft(), sent("import-extract").length]);
 
 // --- Which rows are saved -------------------------------------------------------------------------------------------
 answers["transactions.import_check"] = () => ({ existing: [0], likely: [2] });
@@ -129,6 +172,34 @@ saved = sent("transactions.import")[0].params;
 check("IBAN, balance, day and currency are saved with the rows", saved.iban === "BG…5501" && JSON.stringify(saved.closing_balance) === '{"amount":1234.56,"date":"2026-12-14","currency":"EUR"}', saved.closing_balance);
 check("a newer balance that stays is said", getDraft().saved?.balanceKept === true);
 
+// One IBAN can hold several currencies (Revolut): the statement goes into its own currency's account, or stays where the user put it.
+const LT = "LT…8901", pocket = (id: number, currency: string, iban: string | null = LT) => account(id, { name: currency, currency, iban });
+const goes = async (accounts: Account[], to: string, over: Body) => {
+  answers["import-extract"] = () => statement({ iban: LT, ...over });
+  setDraft({ account: to });
+  await chooseFiles([csv(`${Math.random()}.csv`)]);
+  await readFiles({ ...flow, accounts });
+  const { account: into, review } = getDraft();
+  discardReview();
+  return `${into}${review?.pickedByIban ? " by IBAN" : ""}`;
+};
+const eur = pocket(10, "EUR"), usd = pocket(11, "USD"), other = account(1);
+for (const [name, accounts, to, over, want] of [
+  ["the user's dollar account stays chosen", [eur, usd], "11", { currency: "USD" }, "11"],
+  ["the IBAN and the currency find it", [other, eur, usd], "1", { currency: "USD" }, "11 by IBAN"],
+  ["also from the account in euros, the last one used", [eur, usd], "10", { currency: "USD" }, "11 by IBAN"],
+  ["a third currency can be a new account", [eur, usd], "new", { currency: "CHF" }, "new"],
+  ["a dollar account that has no IBAN yet stays chosen", [eur, pocket(12, "USD", null)], "12", { currency: "USD" }, "12"],
+  ["of two accounts for the same money, the user's", [eur, pocket(13, "EUR")], "13", { currency: "EUR" }, "13"],
+  ["without a currency the user's choice counts", [eur, usd], "11", { currency: null }, "11"],
+  ["and then the first with that IBAN", [other, eur, usd], "1", { currency: null }, "10 by IBAN"],
+  ["a Bulgarian account in leva is the one in euros now", [other, pocket(14, "EUR", "BG…5501")], "1", { currency: "BGN", iban: "BG…5501" }, "14 by IBAN"],
+  ["and the other way round until it is switched", [other, pocket(14, "BGN", "BG…5501")], "new", { currency: "EUR", iban: "BG…5501" }, "14 by IBAN"],
+] as [string, Account[], string, Body, string][]) {
+  const got = await goes(accounts, to, over);
+  check(name, got === want, got);
+}
+
 await read({}, "1");
 check("the next statement starts without a balance", getDraft().review?.closing === null);
 await saveReview(flow);
@@ -171,11 +242,23 @@ await read({ currency: "BGN", rows: lines }, "new");
 check("a new account takes the statement's currency", getDraft().newAccount.currency === null && getDraft().review?.currency === "BGN");
 await saveReview(flow);
 check("and is created with it", (sent("transactions.import")[0].params.new_account as Body).currency === "BGN", sent("transactions.import")[0].params.new_account);
-setDraft({ newAccount: { bank: "DSK", name: "New", kind: "bank", currency: "EUR" } });
-await read({ currency: "BGN", rows: [{ ...lines[0], currency: "BGN" }, lines[1]] }, "new");
-await saveReview(flow);
-saved = sent("transactions.import")[0].params;
-check("the currency the user chose for a new account goes for its rows too", (saved.new_account as Body).currency === "EUR" && JSON.stringify((saved.rows as Body[]).map((r) => r.currency)) === '["EUR","USD"]', saved);
+/** What a save sends as currencies: the new account's, the rows', the closing balance's. */
+const currencies = async (over: Body, to: string, change?: () => void) => {
+  setDraft({ newAccount: { bank: "DSK", name: "New", kind: "bank", currency: "EUR" } });
+  await read({ closing_balance: { amount: 1955.83, date: "2025-11-30" }, rows: lines, ...over }, to);
+  change?.();
+  await saveReview(flow);
+  const p = sent("transactions.import")[0].params;
+  return [(p.new_account as Body)?.currency ?? "-", ...(p.rows as Body[]).map((r) => r.currency), (p.closing_balance as Body).currency].join(" ");
+};
+const said = async (name: string, got: Promise<string>, want: string) => check(name, await got === want, await got);
+await said("a statement in leva stays in leva in a new account in euros", currencies({ currency: "BGN", rows: [{ ...lines[0], currency: "BGN" }, lines[1]] }, "new"), "EUR BGN USD BGN");
+await said("the user can correct the currency that was read", currencies({ currency: "BGN" }, "new", () => patchReview({ amountsIn: "EUR" })), "EUR EUR USD EUR");
+await said("also in an account that is there", currencies({ currency: "BGN" }, "1", () => patchReview({ amountsIn: "EUR" })), "- EUR USD EUR");
+for (const written of ["лв.", "лева", "Lev", "bgn "]) await said(`"${written}" is leva`, currencies({ currency: written, rows: [{ ...lines[0], currency: "ЛВ" }, lines[1]] }, "1"), "- BGN USD BGN");
+await said("the rows name the currency when the statement doesn't", currencies({ currency: null, rows: lines.map((l) => ({ ...l, currency: "BGN" })) }, "1"), "- BGN BGN BGN");
+await said("one payment abroad doesn't name it", currencies({ currency: null }, "1"), "- EUR USD EUR");
+check("then the review doesn't know it", (await read({ currency: null, rows: lines }, "1"), getDraft().review?.currency === null), getDraft().review?.currency);
 
 // --- Warnings ---------------------------------------------------------------------------------------------------------
 await read({ warnings: [{ code: "rows_missing", file: "a.csv", rows: 3, lines: 5 }] });

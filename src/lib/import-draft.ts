@@ -12,7 +12,7 @@ import type { Account } from "@/lib/finance-types";
 import { formatDate, formatPeriod, todayIso } from "@/lib/format";
 import { bytesToBase64, imageToJpegBase64 } from "@/lib/image";
 import {
-  badRow, closingAmount, closingDay, isSkipped, positionRows, purchaseRows, rowsToSave, savedSources, shortIban, statementRows,
+  badRow, closingAmount, closingDay, currencyCode, isSkipped, positionRows, purchaseRows, rowsToSave, savedSources, shortIban, statementRows,
   type Extracted, type HoldingRow, type Kind, type Position, type PurchaseRow, type Review, type Row, type TxRow,
 } from "@/lib/import-review";
 import { fileSizeIssue, MAX_CSV_ROWS, MAX_PDF_PAGES } from "@/lib/import-size";
@@ -52,10 +52,11 @@ export const MAX_BYTES = 8 * 1024 * 1024;
 const DEFAULT_PLATFORM: Record<Kind, string> = { holdings: "Revolut", transactions: "", purchases: "Tavex" };
 const NO_ACCOUNT: NewAccount = { bank: "", name: "", kind: "bank", currency: null };
 
-let draft: Draft = {
+const NOTHING: Draft = {
   kind: "transactions", platform: "", files: [], checking: false, reading: null, account: "", newAccount: NO_ACCOUNT,
   review: null, saving: false, saved: null, problem: null,
 };
+let draft = NOTHING;
 const listeners = new Set<() => void>();
 const subscribe = (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; };
 export const getDraft = () => draft;
@@ -63,7 +64,9 @@ export function setDraft(patch: Partial<Draft>) {
   draft = { ...draft, ...patch };
   listeners.forEach((l) => l());
 }
-export const useImportDraft = () => useSyncExternalStore(subscribe, getDraft);
+/** After "Delete everything": the accounts the import was for are gone. */
+export const resetDraft = () => setDraft(NOTHING);
+export const useImportDraft = () => useSyncExternalStore(subscribe, getDraft, getDraft);
 export const patchReview = (patch: Partial<Review>) => { if (draft.review) setDraft({ review: { ...draft.review, ...patch } }); };
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : "");
@@ -73,15 +76,25 @@ const targetIsCard = (accounts: Account[]) => (draft.account === "new" ? draft.n
 /** Whether it is known where the file goes. */
 export const targetReady = (accounts: Account[]) => (draft.kind !== "transactions" ? !!draft.platform.trim()
   : draft.account === "new" ? !!draft.newAccount.bank.trim() && !!draft.newAccount.name.trim() : !!targetAccount(accounts));
-/** The currency of the statement's amounts. */
-export const amountsCurrency = (accounts: Account[]) => (draft.account === "new" ? draft.newAccount.currency ?? draft.review?.currency
-  : draft.review?.amountsIn ?? draft.review?.currency ?? targetAccount(accounts)?.currency) ?? "EUR";
+/** The currency of the account a statement goes into; a new one has the statement's until the user picks one. */
+export const accountCurrency = (accounts: Account[]) =>
+  (draft.account === "new" ? draft.newAccount.currency ?? draft.review?.currency : targetAccount(accounts)?.currency) ?? "EUR";
+/** The currency of the statement's amounts, whatever the account's is: the user's correction, else as it was read. An account in another one gets them converted. */
+export const amountsCurrency = (accounts: Account[]) => draft.review?.amountsIn ?? draft.review?.currency ?? accountCurrency(accounts);
 
 // --- Choosing -------------------------------------------------------------------------------------------------------
 
 export function chooseKind(kind: Kind) {
   const untouched = !draft.platform.trim() || draft.platform === DEFAULT_PLATFORM[draft.kind];
   setDraft({ kind, platform: untouched ? DEFAULT_PLATFORM[kind] : draft.platform, files: kind === "purchases" ? draft.files : draft.files.slice(0, 1), review: null, problem: null });
+}
+
+/** The next import: what it is and where it goes, an account's id or a platform. False while files are looked up, read or saved: those would go there instead. */
+export function startImport(kind: Kind, target: string): boolean {
+  if (draft.checking || draft.reading || draft.saving) return false;
+  chooseKind(kind);
+  setDraft({ files: [], ...(kind === "transactions" ? { account: target } : { platform: target }) });
+  return true;
 }
 
 async function sha256Hex(file: File): Promise<string> {
@@ -127,16 +140,16 @@ async function prepare({ file }: Draft["files"][number]): Promise<File | Problem
 }
 
 /** One AI call. Photos (incl. HEIC from iPhones) are re-encoded to JPEG; PDFs and CSVs go as they are. */
-async function extract(file: File, from: string): Promise<Extracted> {
+async function extract(file: File, kind: Kind, from: string): Promise<Extracted> {
   const isImage = file.type.startsWith("image/");
   const mime = isImage ? "image/jpeg" : file.type || (/\.(csv|txt)$/i.test(file.name) ? "text/csv" : "application/octet-stream");
   const data = isImage ? (await imageToJpegBase64(file, 2200)).data : await bytesToBase64(file);
-  return withAiLimit(() => apiPost<Extracted>(config.routes.importExtract, { kind: draft.kind, platform: from, language: getLanguage(), file: { name: file.name, mime, data } }, 180_000));
+  return withAiLimit(() => apiPost<Extracted>(config.routes.importExtract, { kind, platform: from, language: getLanguage(), file: { name: file.name, mime, data } }, 180_000));
 }
 
 /** Reads the chosen files, one after another, and opens the review. Each file costs an AI call, so a second click does nothing. */
 export async function readFiles(flow: Flow) {
-  const { files, kind } = draft;
+  const { files, kind, account, platform, newAccount } = draft;
   if (draft.reading || draft.checking || !files.length) return;
   setDraft({ reading: { done: 0, total: files.length }, review: null, saved: null, problem: null });
   try {
@@ -147,18 +160,20 @@ export async function readFiles(flow: Flow) {
       ready.push(r);
     }
     // Only a hint for reading it.
-    const from = kind === "transactions" ? targetAccount(flow.accounts)?.platform ?? draft.newAccount.bank.trim() : draft.platform.trim();
+    const from = kind === "transactions" ? targetAccount(flow.accounts)?.platform ?? newAccount.bank.trim() : platform.trim();
     const reads: { name: string; sha256: string; answer: Extracted }[] = [];
     const failed: Review["failed"] = [];
     for (const [i, { file, sha256 }] of files.entries()) {
       setDraft({ reading: { done: i, total: files.length } });
       // A bad file doesn't lose the others.
-      try { reads.push({ name: file.name, sha256, answer: await extract(ready[i], from) }); }
+      try { reads.push({ name: file.name, sha256, answer: await extract(ready[i], kind, from) }); }
       catch (e) { failed.push({ name: file.name, error: errorText(e) }); }
+      if (draft.files !== files) return; // everything was deleted meanwhile (resetDraft)
     }
     if (!reads.length) { setDraft({ problem: { title: t("import.readFailed"), text: failed[0].error } }); return; }
     const review = toReview(kind, reads, failed);
     if (!review.rows.length) { setDraft({ problem: { title: t("import.noRows"), text: review.note || t("import.noRowsText") } }); return; }
+    setDraft({ kind, account, platform, newAccount }); // what was chosen for these files, whatever happened to the form meanwhile
     openReview(review, reads[0].answer.platform, flow.accounts);
     if (kind === "transactions") await checkRows(flow).catch(() => {});
     if (kind === "holdings") await checkPositions().catch(() => {});
@@ -167,25 +182,38 @@ export async function readFiles(flow: Flow) {
   }
 }
 
-const currencyCode = (v: string | null | undefined) => (/^[A-Z]{3}$/.test(v ?? "") ? v! : null);
 const EMPTY_REVIEW = { warnings: [], failed: [], iban: null, period: null, currency: null, pickedByIban: false, amountsIn: null, closing: null, closingDate: null, keepMissing: false, problem: null };
 
 function toReview(kind: Kind, reads: { name: string; sha256: string; answer: Extracted }[], failed: Review["failed"]): Review {
   const statement = kind === "transactions" ? reads[0].answer : undefined;
   const notes = reads.map((r) => r.answer.notes).filter(Boolean);
-  return { ...EMPTY_REVIEW, kind, failed,
-    rows: reads.flatMap(({ name, sha256, answer }) => (answer.rows ?? []).map((r): Row => (kind === "purchases" ? { ...(r as PurchaseRow), file: name, sha: sha256 } : r))),
+  // A position or purchase that names no currency is in the file's; a payment follows its statement (amountsCurrency).
+  const rows = reads.flatMap(({ name, sha256, answer }) => (answer.rows ?? []).map((r) => ({ ...r,
+    currency: currencyCode(r.currency) ?? (statement ? null : currencyCode(answer.currency) ?? r.currency), ...(kind === "purchases" && { file: name, sha: sha256 }) }) as Row));
+  const named = new Set(rows.map((r) => r.currency));
+  return { ...EMPTY_REVIEW, kind, failed, rows,
     sources: reads.map(({ name, sha256, answer }) => ({ name, sha256, rows: answer.rows?.length ?? 0 })),
     note: notes.length === 1 ? notes[0] ?? null : null,
     warnings: reads.flatMap((r) => r.answer.warnings ?? []),
-    ...(statement && { iban: shortIban(statement.iban), period: statement.period ?? null, currency: currencyCode(statement.currency),
+    ...(statement && { iban: shortIban(statement.iban), period: statement.period ?? null, currency: currencyCode(statement.currency) ?? (named.size === 1 && rows[0].currency || null),
       closing: statement.closing_balance?.amount ?? null, closingDate: statement.closing_balance?.date ?? null }),
   };
 }
 
+/**
+ * The account a statement is from. One IBAN can hold several currencies (Revolut), so its currency decides with it; a
+ * Bulgarian account in leva and in euros is the same one, before and after the switch. Of several, the user's choice.
+ */
+function accountOf({ iban, currency }: Review, accounts: Account[]): Account | undefined {
+  const same = accounts.filter((a) => iban && shortIban(a.iban) === iban);
+  const exact = same.filter((a) => !currency || a.currency === currency);
+  const fits = exact.length || !iban?.startsWith("BG") ? exact : same.filter((a) => [a.currency, currency].every((c) => c === "BGN" || c === "EUR"));
+  return fits.find((a) => String(a.id) === draft.account) ?? fits[0];
+}
+
 /** The account stays the user's choice; the statement only helps: its IBAN picks the matching account, its bank fills in a new one. */
 function openReview(review: Review, platform: string | null | undefined, accounts: Account[]) {
-  const match = review.iban ? accounts.find((a) => shortIban(a.iban) === review.iban) : undefined;
+  const match = accountOf(review, accounts);
   setDraft({
     review: { ...review, pickedByIban: !!match && String(match.id) !== draft.account },
     ...(match && { account: String(match.id) }),
@@ -286,7 +314,7 @@ async function store(review: Review, accounts: Account[]): Promise<Saved> {
   const currency = amountsCurrency(accounts), amount = closingAmount(review, targetIsCard(accounts)), day = closingDay(review);
   const { newAccount } = draft;
   const r = await finance<{ inserted: number; skipped?: number; account_id: number; balance_kept?: boolean }>("transactions.import", {
-    ...(draft.account === "new" ? { new_account: { bank: newAccount.bank.trim(), name: newAccount.name.trim(), kind: newAccount.kind, currency } } : { account_id: Number(draft.account) }),
+    ...(draft.account === "new" ? { new_account: { bank: newAccount.bank.trim(), name: newAccount.name.trim(), kind: newAccount.kind, currency: accountCurrency(accounts) } } : { account_id: Number(draft.account) }),
     rows: statementRows(review, currency), files, ...(review.iban && { iban: review.iban }),
     ...(amount !== null && { closing_balance: { amount, ...(day && { date: day }), currency } }),
   });

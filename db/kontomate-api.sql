@@ -1121,10 +1121,11 @@ END $$;
 -- Changes a transaction of any account: { id, booked_at?, amount?, description?, counterparty?, note?, category_id? }
 -- → { item }. What the user changes on a bank's or a statement's row is listed in edited, with the original in
 -- bank_values: a sync leaves it alone and still finds the payment. The amount also answers "is this money in or out?"
--- (direction_unknown). A new day or amount ends a linked transfer, which can be linked again if it still is one.
+-- (direction_unknown); bank_values then keep { direction_unknown: true } next to the bank's amount, which has no side.
+-- A new day or amount ends a linked transfer, which can be linked again if it still is one.
 CREATE OR REPLACE FUNCTION api.f_transactions__update(p jsonb) RETURNS jsonb
 LANGUAGE plpgsql AS $$
-DECLARE o transactions; r transactions; bank jsonb;
+DECLARE o transactions; r transactions; bank jsonb; no_side boolean;
 BEGIN
   SELECT * INTO o FROM transactions WHERE id = api.req_num(p, 'id')::bigint FOR UPDATE;
   IF o.id IS NULL THEN PERFORM api.fail('transaction_not_found'); END IF;
@@ -1139,9 +1140,11 @@ BEGIN
   IF p ? 'note' THEN r.note := api.opt_text(p, 'note', 500); END IF;
   IF o.external_id NOT LIKE 'manual-%' THEN -- typed in by hand: nothing to go back to
     SELECT jsonb_build_object('booked_at', b.day, 'amount', b.amount, 'description', b.descr, 'counterparty', b.cp) INTO bank FROM api.bank_side(o) b;
+    no_side := o.direction_unknown OR coalesce(o.bank_values ? 'direction_unknown', false);
     r.edited := ARRAY(SELECT k FROM jsonb_object_keys(bank) k
-      WHERE CASE WHEN p ? k THEN to_jsonb(r)->k <> bank->k OR (k = 'amount' AND o.direction_unknown) ELSE k = ANY(o.edited) END);
-    r.bank_values := (SELECT jsonb_object_agg(k, bank->k) FROM unnest(r.edited) k);
+      WHERE CASE WHEN p ? k THEN to_jsonb(r)->k <> bank->k OR (k = 'amount' AND no_side) ELSE k = ANY(o.edited) END);
+    r.bank_values := (SELECT jsonb_object_agg(k, bank->k) FROM unnest(r.edited) k)
+      || CASE WHEN no_side AND 'amount' = ANY(r.edited) THEN '{"direction_unknown": true}' ELSE '{}' END::jsonb;
   END IF;
   UPDATE transactions SET booked_at = r.booked_at, amount = r.amount, description = r.description, counterparty = r.counterparty, note = r.note,
     edited = r.edited, bank_values = r.bank_values, direction_unknown = o.direction_unknown AND NOT p ? 'amount' WHERE id = o.id;
@@ -2120,6 +2123,10 @@ BEGIN
     n := n + 1;
   END LOOP;
   UPDATE holdings SET import_id = api.first_file_id(ids) WHERE account_id = acc_id AND asset_id = ANY (seen);
+  -- A price typed by hand (assets.set_price) holds until a file brings one that has an exchange rate.
+  PERFORM api.f_assets__set_price(jsonb_build_object('asset_id', a.id, 'price', h.provider_price, 'currency', h.provider_price_currency))
+  FROM holdings h JOIN assets a ON a.id = h.asset_id
+  WHERE h.account_id = acc_id AND a.id = ANY (seen) AND api.to_eur(h.provider_price, h.provider_price_currency) > 0 AND a.price_source = 'manual' AND a.owner_user_id = api.uid();
   IF NOT coalesce((p->>'keep_missing')::boolean, false) THEN
     SELECT coalesce(jsonb_agg(jsonb_build_object('id', id, 'asset_id', asset_id, 'symbol', symbol, 'name', asset_name, 'asset_class', asset_class,
       'quantity', quantity, 'value_eur', value_eur) ORDER BY value_eur DESC NULLS LAST, symbol), '[]') INTO removed
@@ -2710,7 +2717,8 @@ $$;
 
 CREATE OR REPLACE FUNCTION api.f_recurring__upsert(p jsonb) RETURNS jsonb
 LANGUAGE plpgsql AS $$
-DECLARE r recurring_investments; dom int := (api.req_num(p, 'day_of_month'))::int;
+DECLARE r recurring_investments; dom int := (api.req_num(p, 'day_of_month'))::int; rid bigint := nullif(p->>'id', '')::bigint;
+  cur text := api.currency(p, 'currency'); was text;
   amt numeric := CASE WHEN nullif(p->>'amount', '') IS NULL THEN NULL ELSE api.req_num(p, 'amount') END;
   qty numeric := CASE WHEN nullif(p->>'quantity', '') IS NULL THEN NULL ELSE api.req_num(p, 'quantity') END;
 BEGIN
@@ -2722,19 +2730,25 @@ BEGIN
   IF qty IS NOT NULL AND nullif(p->>'asset_id', '') IS NULL THEN PERFORM api.fail('quantity_needs_asset'); END IF;
   PERFORM api.check_asset(nullif(p->>'asset_id', '')::bigint); -- not another user's private asset
   IF qty IS NOT NULL THEN amt := NULL; END IF;
-  IF nullif(p->>'id', '') IS NULL THEN
+  IF rid IS NULL THEN
     INSERT INTO recurring_investments (name, asset_id, platform, amount, quantity, currency, day_of_month, remind_days_before, remind_countdown, is_active, note)
     VALUES (api.req_text(p, 'name', 100), nullif(p->>'asset_id', '')::bigint, api.req_text(p, 'platform', 60), amt, qty,
-      api.currency(p, 'currency'), dom, coalesce((p->>'remind_days_before')::int, 1), coalesce((p->>'remind_countdown')::boolean, false),
+      cur, dom, coalesce((p->>'remind_days_before')::int, 1), coalesce((p->>'remind_countdown')::boolean, false),
       coalesce((p->>'is_active')::boolean, true), api.opt_text(p, 'note'))
     RETURNING * INTO r;
   ELSE
+    -- What was paid so far has no currency of its own: it is converted, so 100 leva never become 100 euros.
+    SELECT x.currency INTO was FROM recurring_investments x WHERE x.id = rid;
+    IF was <> cur AND EXISTS (SELECT 1 FROM recurring_investment_log WHERE recurring_investment_id = rid) THEN
+      IF api.amount_in(1, was, cur) IS NULL THEN PERFORM api.fail('invalid_currency:' || CASE WHEN api.to_eur(1, was) IS NULL THEN was ELSE cur END); END IF;
+      UPDATE recurring_investment_log SET amount = api.amount_in(amount, was, cur) WHERE recurring_investment_id = rid;
+    END IF;
     UPDATE recurring_investments SET name = api.req_text(p, 'name', 100), asset_id = nullif(p->>'asset_id', '')::bigint,
-      platform = api.req_text(p, 'platform', 60), amount = amt, quantity = qty, currency = api.currency(p, 'currency'),
+      platform = api.req_text(p, 'platform', 60), amount = amt, quantity = qty, currency = cur,
       day_of_month = dom, remind_days_before = coalesce((p->>'remind_days_before')::int, remind_days_before),
       remind_countdown = coalesce((p->>'remind_countdown')::boolean, remind_countdown),
       is_active = coalesce((p->>'is_active')::boolean, is_active), note = api.opt_text(p, 'note')
-    WHERE id = (p->>'id')::bigint RETURNING * INTO r;
+    WHERE id = rid RETURNING * INTO r;
     IF r.id IS NULL THEN PERFORM api.fail('not_found'); END IF;
   END IF;
   RETURN jsonb_build_object('item', to_jsonb(r));
@@ -3413,7 +3427,7 @@ LANGUAGE sql STABLE AS $$
     'last_triggered_at', r.last_triggered_at, 'note', r.note,
     'asset_id', r.asset_id, 'asset_symbol', a.symbol, 'asset_name', a.name, 'asset_price', pl.price, 'asset_currency', pl.currency,
     'category_id', r.category_id, 'category_name', c.name,
-    'account_id', r.account_id, 'account_name', acc.name
+    'account_id', r.account_id, 'account_name', acc.name, 'account_currency', acc.currency -- low_balance: the threshold's
   ) ORDER BY r.kind, r.id), '[]'))
   FROM alert_rules r
   LEFT JOIN assets a ON a.id = r.asset_id
@@ -3843,7 +3857,8 @@ BEGIN
   END IF;
   IF a.edited <> '{}' AND b.edited = '{}' THEN
     UPDATE transactions t SET edited = a.edited,
-      bank_values = (SELECT jsonb_object_agg(f, to_jsonb(t) -> f) FROM unnest(a.edited) f),
+      bank_values = (SELECT jsonb_object_agg(f, to_jsonb(t) -> f) FROM unnest(a.edited) f)
+        || CASE WHEN t.direction_unknown AND 'amount' = ANY(a.edited) THEN '{"direction_unknown": true}' ELSE '{}' END::jsonb,
       booked_at = CASE WHEN 'booked_at' = ANY(a.edited) THEN a.booked_at ELSE t.booked_at END,
       amount = CASE WHEN 'amount' = ANY(a.edited) THEN a.amount ELSE t.amount END,
       description = CASE WHEN 'description' = ANY(a.edited) THEN a.description ELSE t.description END,
@@ -4026,7 +4041,8 @@ BEGIN
       CASE WHEN 'counterparty' = ANY(o.edited) THEN o.counterparty ELSE coalesce(x.cp, o.counterparty) END AS cp,
       NOT x.known AND NOT 'amount' = ANY(o.edited) AND o.amount > 0 AND (o.direction_unknown OR old_rows) AS unknown,
       CASE WHEN o.edited <> '{}' THEN (SELECT jsonb_object_agg(f, CASE f WHEN 'booked_at' THEN to_jsonb(x.day) WHEN 'amount' THEN to_jsonb(s.amount)
-        WHEN 'description' THEN to_jsonb(coalesce(x.descr, b.descr)) ELSE to_jsonb(coalesce(x.cp, b.cp)) END) FROM unnest(o.edited) f) END AS bank
+        WHEN 'description' THEN to_jsonb(coalesce(x.descr, b.descr)) ELSE to_jsonb(coalesce(x.cp, b.cp)) END) FROM unnest(o.edited) f)
+        || CASE WHEN NOT x.known AND o.bank_values ? 'direction_unknown' THEN '{"direction_unknown": true}' ELSE '{}' END::jsonb END AS bank
     FROM unnest(inc) x JOIN transactions o ON o.id = got[x.ord] CROSS JOIN LATERAL api.bank_side(o) b
     -- A direction known before stays when the bank doesn't say it this time.
     CROSS JOIN LATERAL (SELECT CASE WHEN x.known OR b.amount > 0 THEN x.amount ELSE -abs(x.amount) END AS amount) s

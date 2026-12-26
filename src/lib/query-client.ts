@@ -5,7 +5,8 @@
  *   React Query holds them back until the browser says it is online again.
  * - A refresh that fails keeps the data on screen, on every page: the query goes back to "success" with the data it had,
  *   so a page's error state is only for a first load. <StaleNotice> says since when the data is.
- * - A save that fails is always reported, once: by the page when it has a message of its own, otherwise here.
+ * - A save that fails is always reported, once: by the page when it has a message of its own (a toast, or a text in the
+ *   form, which says so with `onError: shownInForm`), otherwise here.
  */
 import { MutationCache, QueryCache, QueryClient } from "@tanstack/react-query";
 
@@ -15,6 +16,10 @@ interface Messages {
   /** Identifies the latest message on screen; it changes when a page shows one. */
   latest: () => unknown;
 }
+
+let inForms = 0;
+/** The `onError` of a save whose form shows the error itself. It isn't called once the form is closed; then the message comes from here. */
+export const shownInForm = () => { inForms++; };
 
 export function createQueryClient(messages: Messages): QueryClient {
   return new QueryClient({
@@ -26,8 +31,8 @@ export function createQueryClient(messages: Messages): QueryClient {
     mutationCache: new MutationCache({
       onError: (error) => {
         // This runs before the page's own onError or catch. Look after them: a new message means the page said it.
-        const before = messages.latest();
-        setTimeout(() => { if (messages.latest() === before) messages.show(error); }, 0);
+        const before = messages.latest(), formsBefore = inForms;
+        setTimeout(() => { if (messages.latest() === before && inForms === formsBefore) messages.show(error); }, 0);
       },
     }),
     defaultOptions: {

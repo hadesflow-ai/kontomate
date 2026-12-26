@@ -14,7 +14,7 @@ import { ConfirmAction, EmptyState, ErrorState, Field, LoadingRows, Money, Nativ
 import { cn } from "@/lib/utils";
 import { t } from "@/i18n";
 import { displayName } from "@/lib/seed-names";
-import { amountError, intError, invalidProps, numText, parseNum } from "@/lib/validate";
+import { amountError, intError, inUnit, invalidProps, numText, parseNum } from "@/lib/validate";
 
 type Kind = "income" | "expenses";
 
@@ -102,7 +102,7 @@ function ItemDialog({ kind, item, categories, onClose }: { kind: Kind; item: Par
   });
   const save = useFinanceMutation(`${kind}.upsert`);
   const { toast } = useToast();
-  const amountErr = amountError(f.amount, { positive: true });
+  const amountErr = amountError(f.amount, { positive: true }) ?? (item.amount && !f.amount.trim() && f.currency !== item.currency ? t("plan.newCurrencyAmount") : undefined);
   const dayErr = intError(f.day_of_month, 1, 31, "invalid_day");
   const valid = f.name.trim() && parseNum(f.amount) > 0 && !amountErr && !dayErr;
 
@@ -129,7 +129,7 @@ function ItemDialog({ kind, item, categories, onClose }: { kind: Kind; item: Par
           <div className="grid grid-cols-3 gap-3">
             <Field id="pl-amount" label={t("plan.amount")} required className="col-span-2" error={amountErr}><NumberInput id="pl-amount" value={f.amount} {...invalidProps("pl-amount", amountErr)} onChange={(e) => setF({ ...f, amount: e.target.value })} /></Field>
             <Field id="pl-cur" label={t("plan.currency")}>
-              <CurrencySelect id="pl-cur" value={f.currency} onChange={(e) => setF({ ...f, currency: e.target.value })} />
+              <CurrencySelect id="pl-cur" value={f.currency} onChange={(e) => setF({ ...f, currency: e.target.value, amount: inUnit(e.target.value, { n: item.amount, unit: item.currency }, f.amount) })} />
             </Field>
           </div>
           <div className="grid grid-cols-2 gap-3">

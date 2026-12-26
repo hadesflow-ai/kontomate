@@ -117,6 +117,14 @@ export function closingDay(review: Review): string {
   return review.closingDate ?? review.period?.to ?? (review.rows as TxRow[]).reduce((last, r) => (r.date > last ? r.date : last), "");
 }
 
+const WRITTEN: Record<string, string> = { "€": "EUR", EURO: "EUR", EUROS: "EUR", ЕВРО: "EUR", ЛВ: "BGN", ЛЕВ: "BGN", ЛЕВА: "BGN", LV: "BGN", LEV: "BGN", LEVA: "BGN",
+  $: "USD", US$: "USD", "£": "GBP", ZŁ: "PLN", LEI: "RON" };
+/** A currency as a statement writes it ("€", "лв.") as its code, like api.currency_code; null when it isn't readable. */
+export function currencyCode(v: string | null | undefined): string | null {
+  const x = (v ?? "").toUpperCase().replace(/^[\s.]+|[\s.]+$/g, "");
+  return WRITTEN[x] ?? (/^[A-Z]{3}$/.test(x) ? x : null);
+}
+
 /** The stored form of an IBAN (api.short_iban): country and last 4 characters, "BG…5501"; null when it isn't one. */
 export function shortIban(v: string | null | undefined): string | null {
   const x = (v ?? "").replace(/\s+/g, "").toUpperCase();

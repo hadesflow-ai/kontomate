@@ -1,7 +1,7 @@
 // The query client: works without internet, keeps the data when a refresh fails, reports a failed save once.
 import { MutationObserver, QueryObserver, onlineManager } from "@tanstack/react-query";
 import { check, done } from "../../server/test/harness";
-import { createQueryClient, staleSince } from "../lib/query-client";
+import { createQueryClient, shownInForm, staleSince } from "../lib/query-client";
 
 const tick = (ms = 20) => new Promise((r) => setTimeout(r, ms));
 const inTime = <T,>(p: Promise<T>) => Promise.race([p, tick(300).then(() => "still waiting" as const)]);
@@ -64,6 +64,17 @@ shown.length = 0;
 await failing().mutate(1).catch((e: Error) => { shown.push(`caught: ${e.message}`); });
 await tick();
 check("also when the page catches the error itself", shown.join() === "caught: refused", shown);
+
+shown.length = 0;
+const form = failing();
+const close = form.subscribe(() => {});
+form.mutate(1, { onError: shownInForm }).catch(() => {});
+await tick();
+check("what an open form shows itself isn't said again", shown.length === 0 && form.getCurrentResult().error?.message === "refused", shown);
+form.mutate(1, { onError: shownInForm }).catch(() => {});
+close();
+await tick();
+check("a save that fails after its form was closed is", shown.join() === "shared: refused", shown);
 stopPlain();
 stopOwn();
 

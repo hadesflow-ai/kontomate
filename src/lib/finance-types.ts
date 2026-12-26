@@ -378,6 +378,7 @@ export interface AlertRule {
   category_name: string | null;
   account_id: number | null;
   account_name: string | null;
+  account_currency: string | null;
 }
 
 export interface DetectedSubscription {
