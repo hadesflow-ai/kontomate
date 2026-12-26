@@ -26,6 +26,7 @@ const bg: Messages = {
   "common.expenses": "Разходи",
   "common.back": "Назад към начало",
   "common.scrollTop": "Нагоре",
+  "common.skipToContent": "Към съдържанието",
   "common.menu": "Меню",
   "common.prevMonth": "Предишен месец",
   "common.nextMonth": "Следващ месец",

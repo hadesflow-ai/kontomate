@@ -39,6 +39,21 @@ for (const [theme, text] of Object.entries(THEMES)) {
     check(`${theme}: ${what} (${need}:1)`, low.length === 0, low);
   };
 
+  // ---- Texts, on every surface and tint they are used on
+  const over = (top: Rgb, share: number, below: Rgb) => top.map((v, i) => v * share + below[i] * (1 - share)) as Rgb;
+  const all = (texts: string[], grounds: string[]) => texts.flatMap((a) => grounds.map((b) => [`${a} on ${b}`, token(a), token(b)] as [string, Rgb, Rgb]));
+  const tinted = (text: string, tint: string, shares: number[]) => shares.flatMap((s) => ["card", "background"].map((b) =>
+    [`${text} on ${tint}/${s} on ${b}`, token(text), over(token(tint), s / 100, token(b))] as [string, Rgb, Rgb]));
+  atLeast("text can be read", 4.5, [
+    // Placeholders are muted-foreground on background, like every hint
+    ...all(["foreground", "muted-foreground"], ["background", "card", "popover", "secondary", "muted", "accent", "sidebar-background", "sidebar-accent"]),
+    ...all(["primary-text", "success", "destructive", "warning"], ["background", "card", "muted"]),
+    ...tinted("success", "success", [10, 15]), ...tinted("destructive", "destructive", [5, 10]), ...tinted("primary-text", "primary", [5, 10]),
+    ...all(["primary-foreground"], ["primary"]), ...all(["destructive-foreground"], ["destructive"]), ...all(["background"], ["foreground"]),
+  ]);
+  atLeast("the edge of a field, a switch and the focus ring can be seen", 3, all(["input", "ring", "foreground"], ["background", "card"]));
+  atLeast("a progress bar can be seen on its track", 3, all(["muted-foreground", "warning", "destructive", "success"], ["muted"]));
+
   // ---- Charts
   const HUES = [1, 2, 3, 4, 5, 6, 7], hue = (i: number) => token(`chart-${i}`);
   const close: string[] = [];

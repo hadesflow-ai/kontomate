@@ -67,7 +67,6 @@ const App = () => {
         <AiLimitPromptHost />
         <LockGate>
         <BrowserRouter>
-          <ScrollToTop />
           <AppShell>
             <PageBoundary>
             <Suspense fallback={<PageLoader />}>
@@ -99,6 +98,7 @@ const App = () => {
             </Suspense>
             </PageBoundary>
           </AppShell>
+          <ScrollToTop />
         </BrowserRouter>
         </LockGate>
       </TooltipProvider>

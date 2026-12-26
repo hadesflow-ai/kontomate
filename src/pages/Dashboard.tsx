@@ -44,7 +44,7 @@ const Dashboard = () => {
   const loading = q.isLoading || ob.isLoading;
 
   return (
-    <main className="mx-auto w-full max-w-6xl px-4 pb-16 pt-16 sm:px-6 md:pt-8 lg:px-8">
+    <div className="mx-auto w-full max-w-6xl px-4 pb-16 pt-16 sm:px-6 md:pt-8 lg:px-8">
       <header className="mb-6 flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold leading-tight tracking-[-0.025em] sm:text-3xl">{t("nav.dashboard")}</h1>
@@ -72,7 +72,7 @@ const Dashboard = () => {
             : <Panel><ErrorState error={q.error} onRetry={() => q.refetch()} /></Panel>)}
         </div>
       )}
-    </main>
+    </div>
   );
 };
 

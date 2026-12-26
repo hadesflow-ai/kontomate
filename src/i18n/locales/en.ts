@@ -25,6 +25,7 @@ const en = {
   "common.expenses": "Expenses",
   "common.back": "Back to home",
   "common.scrollTop": "Back to top",
+  "common.skipToContent": "Skip to content",
   "common.menu": "Menu",
   "common.prevMonth": "Previous month",
   "common.nextMonth": "Next month",

@@ -93,15 +93,11 @@ export function Breakdown({ data, labels = ASSET_CLASS_LABEL, stack }: { data: R
   );
 }
 
-const IN_OUT = [{ key: "income_eur", label: "common.income", color: "hsl(var(--success))" }, { key: "expenses_eur", label: "common.expenses", color: "hsl(var(--chart-1))" }] as const;
-
+/** Income in the colour of gains, expenses in --chart-1; the page puts the legend under it. */
 export function IncomeExpenseBars({ data, height = 200 }: { data: { period: string; income_eur: number; expenses_eur: number }[]; height?: number }) {
   const scale = moneyScale(data.flatMap((d) => [Number(d.income_eur), Number(d.expenses_eur)]), { fromZero: true });
   return (
     <div>
-      <ul className="mb-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground" aria-hidden>
-        {IN_OUT.map((s) => <li key={s.key} className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm" style={{ background: s.color }} /> {t(s.label)}</li>)}
-      </ul>
       <div style={{ height }} role="img" aria-label={t("chart.incomeExpensesLabel")}>
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }} barGap={2}>
@@ -109,7 +105,8 @@ export function IncomeExpenseBars({ data, height = 200 }: { data: { period: stri
             <XAxis dataKey="period" tickFormatter={monthTick} {...AXIS} />
             <YAxis domain={scale.domain} ticks={scale.ticks} tickFormatter={axisMoney(scale.ticks)} width={48} {...AXIS} />
             <Tooltip separator=": " labelFormatter={(p: string) => formatPeriod(p)} formatter={(v: number, n: string) => [formatEur(v), t(n === "income_eur" ? "common.income" : "common.expenses")]} />
-            {IN_OUT.map((s) => <Bar key={s.key} dataKey={s.key} fill={s.color} radius={[4, 4, 0, 0]} maxBarSize={24} isAnimationActive={false} />)}
+            <Bar dataKey="income_eur" fill="hsl(var(--success))" radius={[4, 4, 0, 0]} maxBarSize={24} isAnimationActive={false} />
+            <Bar dataKey="expenses_eur" fill="hsl(var(--chart-1))" radius={[4, 4, 0, 0]} maxBarSize={24} isAnimationActive={false} />
           </BarChart>
         </ResponsiveContainer>
       </div>

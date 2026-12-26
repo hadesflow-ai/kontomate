@@ -26,6 +26,7 @@ const ro: Messages = {
   "common.expenses": "Cheltuieli",
   "common.back": "Înapoi la început",
   "common.scrollTop": "Sus",
+  "common.skipToContent": "Mergi la conținut",
   "common.menu": "Meniu",
   "common.prevMonth": "Luna anterioară",
   "common.nextMonth": "Luna următoare",

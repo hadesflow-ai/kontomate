@@ -26,6 +26,7 @@ const pl: Messages = {
   "common.expenses": "Wydatki",
   "common.back": "Wróć do strony głównej",
   "common.scrollTop": "Na górę",
+  "common.skipToContent": "Przejdź do treści",
   "common.menu": "Menu",
   "common.prevMonth": "Poprzedni miesiąc",
   "common.nextMonth": "Następny miesiąc",

@@ -36,15 +36,15 @@
     --accent: 60 8% 92%;               /* hover fill */
     --accent-foreground: 210 15% 14%;
 
-    --destructive: 352 62% 47%;        /* #c4304a loss / danger */
+    --destructive: 352 62% 46%;        /* #be2d40 loss / danger, also on its own 10% tint */
     --destructive-foreground: 0 0% 100%;
-    --success: 158 100% 24%;           /* #007a51 gain (5.3:1 on white) */
+    --success: 158 100% 21%;           /* #006b44 gain, also on its own 15% tint */
     --success-foreground: 0 0% 100%;
-    --warning: 36 100% 34%;            /* #ad6c00 */
+    --warning: 36 100% 29%;            /* #945900 */
     --info: 214 84% 46%;               /* #1366d6 */
 
     --border: 75 7% 88%;               /* #e3e4e0 */
-    --input: 90 5% 80%;
+    --input: 90 3% 53%;                /* edge of fields and switches: 3:1 on paper and white */
     --ring: 41 100% 27%;               /* focus ring (5.6:1 on white) */
 
     --radius: 1rem;                    /* 16px cards; controls use rounded-md (14px) / rounded-sm (12px) */
@@ -121,7 +121,7 @@
     --info: 207 100% 70%;
 
     --border: 220 13% 17%;             /* #262a32 */
-    --input: 220 12% 24%;
+    --input: 220 8% 44%;               /* 3:1 on every surface */
     --ring: 49 97% 60%;
 
     --ink-3: 216 11% 64%;

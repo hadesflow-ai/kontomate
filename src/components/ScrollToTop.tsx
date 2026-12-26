@@ -1,50 +1,40 @@
 import { useState, useEffect } from "react";
 import { ArrowUp } from "lucide-react";
+import { focusMain } from "@/lib/focus-main";
 import { cn } from "@/lib/utils";
 import { t } from "@/i18n";
 
-/**
- * Floating "scroll to top" bubble button.
- * Appears in the bottom-right corner after scrolling down 300px.
- */
+/** Floating "back to top" button in the corner, once the page is scrolled 300 px. Hidden, it is no tab stop either. */
 export function ScrollToTop() {
   const [visible, setVisible] = useState(false);
 
   useEffect(() => {
-    const handleScroll = () => {
-      setVisible(window.scrollY > 300);
-    };
-
+    const handleScroll = () => setVisible(window.scrollY > 300);
     window.addEventListener("scroll", handleScroll, { passive: true });
-    // Check initial position
     handleScroll();
-
     return () => window.removeEventListener("scroll", handleScroll);
   }, []);
 
   const scrollToTop = () => {
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    // The button is about to disappear: the keyboard goes on at the top of the page.
+    focusMain();
   };
 
   return (
     <button
+      type="button"
       onClick={scrollToTop}
       aria-label={t("common.scrollTop")}
       className={cn(
-        "fixed bottom-6 right-6 z-50",
-        "h-12 w-12 rounded-full",
-        "bg-primary",
-        "text-primary-foreground border border-primary",
-        "flex items-center justify-center",
-        "transition-all duration-300 ease-out",
-        "hover:bg-primary/90",
-        "active:scale-95",
-        visible
-          ? "opacity-100 translate-y-0 pointer-events-auto"
-          : "opacity-0 translate-y-4 pointer-events-none"
+        "fixed bottom-6 right-6 z-30 flex h-11 w-11 items-center justify-center rounded-full border border-foreground/20 bg-card text-foreground shadow-md",
+        "transition-[opacity,visibility] duration-200 hover:border-foreground/40 motion-reduce:transition-none",
+        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+        // Shown, it inherits: behind the app lock the whole page is invisible, and this has to be too.
+        visible ? "opacity-100" : "invisible opacity-0",
       )}
     >
-      <ArrowUp className="h-5 w-5" />
+      <ArrowUp className="h-5 w-5" aria-hidden />
     </button>
   );
 }
