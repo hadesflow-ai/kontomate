@@ -16,7 +16,7 @@ import { copyTree, readJson, removeTree, writeFileSafe } from "./files";
 /** KontoMate's own files and folders in an app folder. */
 export const APP_FILES = [
   "data", "backups", "logs", "token", "version", "jobs.json", "ai.json", "connections.json", "lock.json", "restore.json",
-  "update.json", "language",
+  "update.json", "language", "port",
 ];
 const POINTER = "location.json";
 /** In the new folder while a move copies into it: a folder with this holds nothing but an unfinished move. */

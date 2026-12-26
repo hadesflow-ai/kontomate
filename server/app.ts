@@ -8,6 +8,7 @@
  *   logs/        kontomate.log (errors only; no file contents, but a database error can name the value it is about)
  *   token        the local API token (http.ts; the MCP bridge reads it too)
  *   server.json  the running app's port and process id, for the MCP bridge (removed on close)
+ *   port         the desktop app's port, the same at every start (usualPort)
  *   version      the app version that last opened the data
  *   jobs.json    when each background job last ran (jobs.ts)
  *   language     the app's language, for messages when the database doesn't open (recovery.ts)
@@ -117,6 +118,24 @@ async function copyBeforeUpgrade(appDir: string, from: string, to: string, open:
   log(`upgrade ${from} → ${to}: data copied to ${copy}`);
 }
 
+/**
+ * Starts the server on the port it had last time: the page keeps its choices (Hide amounts, theme, hints) per address,
+ * so a new port at every start would forget them. If another program has the port, a new one is taken and kept.
+ */
+export async function usualPort<S extends { port: number }>(file: string, start: (port: number) => Promise<S>): Promise<S> {
+  const last = Number(readText(file));
+  // Below the ports that systems give to outgoing connections (from 32768), where another program may sit by chance.
+  const some = () => crypto.randomInt(20_000, 32_000);
+  for (const port of [last >= 1024 && last <= 65_535 ? last : some(), some(), some()]) {
+    try {
+      const server = await start(port);
+      if (port !== last) try { writeFileSafe(file, String(port)); } catch { /* another one next time */ }
+      return server;
+    } catch { /* in use, or kept back by the system */ }
+  }
+  return start(0);
+}
+
 export async function startApp(options: AppOptions): Promise<RunningApp> {
   const log = options.log ?? makeLogger(options.appDir);
   const undo: (() => unknown)[] = [];
@@ -223,7 +242,8 @@ async function start(
   undo.push(() => connections.stop());
   const lock = createLock(path.join(appDir, "lock.json"));
   const routes = createRoutes({ db, log, version, onCall, files: { appDir, backupDir: backups, reveal, desktop, note, health }, lock, ai, connections, mcp, update });
-  const server = await startServer({ routes, staticDir, token: localToken(appDir), port, devOrigin, log });
+  const listen = (on: number) => startServer({ routes, staticDir, token: localToken(appDir), port: on, devOrigin, log });
+  const server = port === undefined ? await usualPort(path.join(appDir, "port"), listen) : await listen(port);
   undo.push(() => server.close());
   const serverFile = path.join(appDir, "server.json");
   writeFileSafe(serverFile, JSON.stringify({ port: server.port, pid: process.pid }));

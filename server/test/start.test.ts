@@ -5,7 +5,7 @@
 import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
-import { SCHEMA, startApp } from "../app";
+import { SCHEMA, startApp, usualPort } from "../app";
 import { hasData, pointTo, resolveAppDir } from "../datadir";
 import { openDb, OpenError } from "../db";
 import { explain, startLanguage, StartError } from "../recovery";
@@ -86,5 +86,30 @@ await app.close();
 const holes = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort().join();
 const wrong = LANGS.flatMap((l) => (Object.keys(START_TEXTS.en) as (keyof typeof START_TEXTS.en)[]).filter((k) => !START_TEXTS[l][k] || holes(START_TEXTS[l][k]) !== holes(START_TEXTS.en[k])).map((k) => `${l}.${k}`));
 check("every text is there in every language, with the same placeholders", wrong.length === 0, wrong);
+
+// --- The same address at every start: the page keeps Hide amounts and the theme per address ---
+const home = appFolder("same-port");
+app = await start(home);
+const first = app.server.port;
+await app.close();
+app = await start(home);
+check("the next start has the same address", app.server.port === first && first >= 20_000 && first < 32_000, [first, app.server.port]);
+await app.close();
+const other = net.createServer();
+await new Promise<void>((ok) => other.listen(first, "127.0.0.1", ok));
+app = await start(home);
+const second = app.server.port;
+check("another program on that port: the app takes a new one…", second !== first && (await fetch(app.server.url)).status === 200, [first, second]);
+await app.close();
+other.close();
+app = await start(home);
+check("…and stays there", app.server.port === second, [second, app.server.port]);
+await app.close();
+app = await start(home, { port: 0 });
+check("a port asked for is used as before", app.server.port !== second, app.server.port);
+await app.close();
+let asked = 0;
+const last = await usualPort(path.join(home, "none"), async (port) => { asked += 1; if (port) throw new Error("EACCES"); return { port: 50_000 }; });
+check("where the system keeps ports back, any free one does", last.port === 50_000 && asked === 4, [last, asked]);
 
 done();
