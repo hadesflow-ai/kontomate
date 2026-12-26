@@ -63,13 +63,13 @@ jobs:
       - name: Start the packaged app once
         shell: bash
         run: |
+          screen=""
           if [ "$RUNNER_OS" = Linux ]; then
             # Ubuntu lets only programs it knows use the namespaces that Chromium's sandbox is made of.
             sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
-            xvfb-run -a node scripts/start-packaged.mjs
-          else
-            node scripts/start-packaged.mjs
+            screen="xvfb-run -a"
           fi
+          $screen node scripts/start-packaged.mjs
 
       - name: SHA-256 checksums
         shell: bash
