@@ -1,5 +1,5 @@
 import type { Account, Category, Transaction } from "@/lib/finance-types";
-import { daysAgo, isoDay, todayIso, valuesHidden } from "@/lib/format";
+import { daysAgo, formatMoney, isoDay, todayIso, valuesHidden } from "@/lib/format";
 import { t } from "@/i18n";
 import { displayName } from "@/lib/seed-names";
 import { amountError, dateError, MIN_DATE, numText, parseNum } from "@/lib/validate";
@@ -85,6 +85,22 @@ export const kindOf = (id: string, categories: Category[]) => categories.find((c
 export function turn(form: TxForm, side: "in" | "out", categories: Category[]): TxForm {
   const wrong = side === "in" ? "expense" : "income";
   return { ...form, side, category: form.side && form.side !== side && kindOf(form.category, categories) === wrong ? "" : form.category };
+}
+
+/** What the bank sent for the fields the user changed. `direction_unknown`: the amount came without a side, so it is above zero either way. */
+export type BankValues = Partial<Pick<Transaction, "booked_at" | "amount" | "description" | "counterparty">> & { direction_unknown?: boolean };
+
+/** The bank's amount as the form shows it, with its side if the bank gave one: "+€50.00". Nothing while amounts are hidden, nor when the row says the same. */
+export function bankAmount(bank: BankValues, tx: Transaction): string | undefined {
+  const amount = Number(bank.amount), sign = !bank.direction_unknown;
+  if (bank.amount === undefined || valuesHidden() || amount === (sign ? tx.amount : Math.abs(tx.amount))) return undefined;
+  return formatMoney(amount, tx.currency, { sign });
+}
+
+/** Back to the bank's amount and side; without a side from the bank the form's own stays. */
+export function withBankAmount(form: TxForm, bank: BankValues, categories: Category[]): TxForm {
+  const amount = Number(bank.amount);
+  return { ...(bank.direction_unknown ? form : turn(form, amount < 0 ? "out" : "in", categories)), amount: numText(Math.abs(amount)) };
 }
 
 const typedAmount = (form: TxForm, tx?: Transaction) => (tx && !form.amount.trim() ? Math.abs(tx.amount) : parseNum(form.amount));

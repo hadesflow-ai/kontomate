@@ -3,7 +3,7 @@ import type { Category, Transaction } from "@/lib/finance-types";
 import { daysAgo, isoDay, setHideValues, todayIso } from "@/lib/format";
 import { activate, check, done } from "./setup";
 import {
-  activeFilters, asksToAdd, changed, changeFilters, filterQuery, formErrors, formOf, kindOf, listParams, newForm, newTransaction, NO_FILTERS, readFilters, turn,
+  activeFilters, asksToAdd, bankAmount, type BankValues, changed, changeFilters, filterQuery, formErrors, formOf, kindOf, listParams, newForm, newTransaction, NO_FILTERS, readFilters, turn, withBankAmount,
 } from "@/lib/transactions";
 
 await activate("en");
@@ -85,6 +85,16 @@ const tx = {
   check("the bank didn't say: no side is chosen for the user", form.side === "" && same(changed(open, form), {}), form);
   check("the answer is sent, also when it is the side the row had", same([changed(open, { ...form, side: "in" }), changed(open, { ...form, side: "out" })], [{ amount: 45.2 }, { amount: -45.2 }]));
   check("another amount needs a side", !!formErrors({ ...form, amount: "50" }, open).side && !formErrors({ ...form, note: "x" }, open).side);
+}
+{
+  // "From the bank: +€50.00. Use this"
+  const mine = { ...tx, amount: -60 };
+  const used = (bank: BankValues, of = mine) => { const f = withBankAmount(formOf(of), bank, categories); return [f.side, f.amount, f.category]; };
+  check("back to money in, without a category of spending", same(used({ amount: 50 }), ["in", "50.00", ""]), used({ amount: 50 }));
+  check("back to money out", same(used({ amount: -45.2 }, { ...tx, amount: 60 }), ["out", "45.20", "1"]), used({ amount: -45.2 }, { ...tx, amount: 60 }));
+  check("the bank gave no side: the user's stays", same(used({ amount: 50, direction_unknown: true }), ["out", "50.00", "1"]), used({ amount: 50, direction_unknown: true }));
+  const said = [{ amount: 50 }, { amount: 60 }, { amount: -60 }, { amount: 50, direction_unknown: true }, { amount: 60, direction_unknown: true }, {}].map((bank) => bankAmount(bank, mine));
+  check("what the bank sent is shown with its side, unless it is what the row has", same(said, ["+€50.00", "+€60.00", undefined, "€50.00", undefined, undefined]), said);
 }
 {
   setHideValues(true);

@@ -11,8 +11,8 @@ import { NumberInput } from "@/components/finance/NumberInput";
 import { finance, useFinanceMutation } from "@/lib/api";
 import type { Account, Category, Transaction } from "@/lib/finance-types";
 import { formatDate, formatMoney, MASK, todayIso, valuesHidden } from "@/lib/format";
-import { accountName, changed, formErrors, formOf, kindOf, newForm, newTransaction, turn, type TxForm } from "@/lib/transactions";
-import { invalidProps, numText } from "@/lib/validate";
+import { accountName, bankAmount, type BankValues, changed, formErrors, formOf, kindOf, newForm, newTransaction, turn, type TxForm, withBankAmount } from "@/lib/transactions";
+import { invalidProps } from "@/lib/validate";
 import { displayName } from "@/lib/seed-names";
 import { cn } from "@/lib/utils";
 import { t } from "@/i18n";
@@ -36,9 +36,6 @@ export function TransactionDialog({ open, onOpenChange, ...props }: Props) {
     </Dialog>
   );
 }
-
-/** What the bank sent for the fields the user changed. */
-type BankValues = Partial<Pick<Transaction, "booked_at" | "amount" | "description" | "counterparty">>;
 
 function TransactionForm({ tx, accounts, categories, account, close }: Omit<Props, "open" | "onOpenChange"> & { close: () => void }) {
   // Cash, and accounts that were imported or added by hand; a connected account gets its transactions from the bank.
@@ -119,8 +116,7 @@ function TransactionForm({ tx, accounts, categories, account, close }: Omit<Prop
           <Field id="tx-amount" label={t("accounts.amountIn", { currency })} required={!tx} error={shown.amount} hint={tx && valuesHidden() ? t("accounts.amountHidden") : undefined}>
             <NumberInput id="tx-amount" value={form.amount} placeholder={tx && valuesHidden() ? MASK : undefined}
               {...invalidProps("tx-amount", shown.amount)} onChange={(e) => set({ amount: e.target.value })} />
-            <FromBank value={bankAmount(bank.amount, tx, currency)}
-              onUse={() => set({ amount: numText(Math.abs(Number(bank.amount))), ...(Number(bank.amount) < 0 ? { side: "out" as const } : {}) })} />
+            <FromBank value={tx && bankAmount(bank, tx)} onUse={() => setForm((f) => withBankAmount(f, bank, categories))} />
           </Field>
           <Field id="tx-day" label={t("accounts.date")} error={shown.day}>
             <Input id="tx-day" type="date" value={form.day} min="1900-01-01" max={tx && tx.booked_at > todayIso() ? tx.booked_at : todayIso()}
@@ -168,12 +164,6 @@ function TransactionForm({ tx, accounts, categories, account, close }: Omit<Prop
       </DialogFooter>
     </>
   );
-}
-
-/** Not shown while amounts are hidden, nor when only the side was the user's answer (the bank hadn't said it). */
-function bankAmount(amount: number | undefined, tx: Transaction | undefined, currency: string): string | undefined {
-  if (amount === undefined || !tx || valuesHidden() || Number(amount) === Math.abs(tx.amount)) return undefined;
-  return formatMoney(amount, currency);
 }
 
 /** Under a field the user has changed: what the bank sent, and the way back to it. */

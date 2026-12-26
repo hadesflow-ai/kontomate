@@ -1121,10 +1121,11 @@ END $$;
 -- Changes a transaction of any account: { id, booked_at?, amount?, description?, counterparty?, note?, category_id? }
 -- → { item }. What the user changes on a bank's or a statement's row is listed in edited, with the original in
 -- bank_values: a sync leaves it alone and still finds the payment. The amount also answers "is this money in or out?"
--- (direction_unknown). A new day or amount ends a linked transfer, which can be linked again if it still is one.
+-- (direction_unknown); bank_values then keep { direction_unknown: true } next to the bank's amount, which has no side.
+-- A new day or amount ends a linked transfer, which can be linked again if it still is one.
 CREATE OR REPLACE FUNCTION api.f_transactions__update(p jsonb) RETURNS jsonb
 LANGUAGE plpgsql AS $$
-DECLARE o transactions; r transactions; bank jsonb;
+DECLARE o transactions; r transactions; bank jsonb; no_side boolean;
 BEGIN
   SELECT * INTO o FROM transactions WHERE id = api.req_num(p, 'id')::bigint FOR UPDATE;
   IF o.id IS NULL THEN PERFORM api.fail('transaction_not_found'); END IF;
@@ -1139,9 +1140,11 @@ BEGIN
   IF p ? 'note' THEN r.note := api.opt_text(p, 'note', 500); END IF;
   IF o.external_id NOT LIKE 'manual-%' THEN -- typed in by hand: nothing to go back to
     SELECT jsonb_build_object('booked_at', b.day, 'amount', b.amount, 'description', b.descr, 'counterparty', b.cp) INTO bank FROM api.bank_side(o) b;
+    no_side := o.direction_unknown OR coalesce(o.bank_values ? 'direction_unknown', false);
     r.edited := ARRAY(SELECT k FROM jsonb_object_keys(bank) k
-      WHERE CASE WHEN p ? k THEN to_jsonb(r)->k <> bank->k OR (k = 'amount' AND o.direction_unknown) ELSE k = ANY(o.edited) END);
-    r.bank_values := (SELECT jsonb_object_agg(k, bank->k) FROM unnest(r.edited) k);
+      WHERE CASE WHEN p ? k THEN to_jsonb(r)->k <> bank->k OR (k = 'amount' AND no_side) ELSE k = ANY(o.edited) END);
+    r.bank_values := (SELECT jsonb_object_agg(k, bank->k) FROM unnest(r.edited) k)
+      || CASE WHEN no_side AND 'amount' = ANY(r.edited) THEN '{"direction_unknown": true}' ELSE '{}' END::jsonb;
   END IF;
   UPDATE transactions SET booked_at = r.booked_at, amount = r.amount, description = r.description, counterparty = r.counterparty, note = r.note,
     edited = r.edited, bank_values = r.bank_values, direction_unknown = o.direction_unknown AND NOT p ? 'amount' WHERE id = o.id;
@@ -3854,7 +3857,8 @@ BEGIN
   END IF;
   IF a.edited <> '{}' AND b.edited = '{}' THEN
     UPDATE transactions t SET edited = a.edited,
-      bank_values = (SELECT jsonb_object_agg(f, to_jsonb(t) -> f) FROM unnest(a.edited) f),
+      bank_values = (SELECT jsonb_object_agg(f, to_jsonb(t) -> f) FROM unnest(a.edited) f)
+        || CASE WHEN t.direction_unknown AND 'amount' = ANY(a.edited) THEN '{"direction_unknown": true}' ELSE '{}' END::jsonb,
       booked_at = CASE WHEN 'booked_at' = ANY(a.edited) THEN a.booked_at ELSE t.booked_at END,
       amount = CASE WHEN 'amount' = ANY(a.edited) THEN a.amount ELSE t.amount END,
       description = CASE WHEN 'description' = ANY(a.edited) THEN a.description ELSE t.description END,
@@ -4037,7 +4041,8 @@ BEGIN
       CASE WHEN 'counterparty' = ANY(o.edited) THEN o.counterparty ELSE coalesce(x.cp, o.counterparty) END AS cp,
       NOT x.known AND NOT 'amount' = ANY(o.edited) AND o.amount > 0 AND (o.direction_unknown OR old_rows) AS unknown,
       CASE WHEN o.edited <> '{}' THEN (SELECT jsonb_object_agg(f, CASE f WHEN 'booked_at' THEN to_jsonb(x.day) WHEN 'amount' THEN to_jsonb(s.amount)
-        WHEN 'description' THEN to_jsonb(coalesce(x.descr, b.descr)) ELSE to_jsonb(coalesce(x.cp, b.cp)) END) FROM unnest(o.edited) f) END AS bank
+        WHEN 'description' THEN to_jsonb(coalesce(x.descr, b.descr)) ELSE to_jsonb(coalesce(x.cp, b.cp)) END) FROM unnest(o.edited) f)
+        || CASE WHEN NOT x.known AND o.bank_values ? 'direction_unknown' THEN '{"direction_unknown": true}' ELSE '{}' END::jsonb END AS bank
     FROM unnest(inc) x JOIN transactions o ON o.id = got[x.ord] CROSS JOIN LATERAL api.bank_side(o) b
     -- A direction known before stays when the bank doesn't say it this time.
     CROSS JOIN LATERAL (SELECT CASE WHEN x.known OR b.amount > 0 THEN x.amount ELSE -abs(x.amount) END AS amount) s

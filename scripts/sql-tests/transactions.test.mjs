@@ -55,6 +55,25 @@ const imported = async (name, rows, more = {}) => (await db.finance("transaction
   await store("unsure", again);
   await store("unsure", again);
   check("the answer survives the next syncs", (await rowsOf("unsure")).map((r) => [r.amount, r.direction_unknown]), [[25, false], [-60, false]]);
+
+  // The form's way back to the bank's amount takes the bank's side with it, if it gave one.
+  const original = async (id, fields = {}) => (await update(id, fields)).item.bank_values;
+  check("the bank gave the amount, not the side", await original(shell.id), { amount: 60, direction_unknown: true });
+  check("also after another change", await original(shell.id, { amount: -45 }), { amount: 60, direction_unknown: true });
+  await update(shell.id, { amount: 60 });
+  await store("unsure", again);
+  const other = await find("unsure", "SHELL FUEL");
+  check("another answer is the user's too", [other.amount, other.direction_unknown, other.edited, await original(shell.id)], [60, false, ["amount"], { amount: 60, direction_unknown: true }]);
+  await store("unsure", [tx("u1b", "2026-12-10", -60, "SHELL FUEL"), again[1]]);
+  check("once the bank gives the side, it is the bank's", await original(shell.id), { amount: -60 });
+  await store("sure", [tx("s1", "2026-12-10", 50, "REFUND LIDL")]);
+  check("money in, as the bank said", await original((await find("sure", "REFUND LIDL")).id, { amount: -60 }), { amount: 50 });
+
+  const [from, to] = await db.all(`INSERT INTO transactions (account_id, external_id, booked_at, amount, currency, description, edited, bank_values, direction_unknown)
+    VALUES ($1, 'h1', '2026-12-13', -8, 'EUR', 'KIOSK', '{amount}', '{"amount": 9}', false), ($1, 'h2', '2026-12-13', 9, 'EUR', 'KIOSK', '{}', NULL, true) RETURNING id`, [acc]);
+  await db.all("SELECT api.hand_over($1, $2)", [from.id, to.id]);
+  check("an answer handed over to a row without a side", (await db.one("SELECT amount::float AS amount, direction_unknown AS unknown, bank_values AS bank FROM transactions WHERE id = $1", [to.id])),
+    { amount: -8, unknown: false, bank: { amount: 9, direction_unknown: true } });
 }
 
 // A deleted bank row stays deleted, one row for one deletion, also under another id or once it books.
