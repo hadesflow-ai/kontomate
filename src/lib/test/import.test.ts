@@ -163,6 +163,34 @@ saved = sent("transactions.import")[0].params;
 check("IBAN, balance, day and currency are saved with the rows", saved.iban === "BG…5501" && JSON.stringify(saved.closing_balance) === '{"amount":1234.56,"date":"2026-12-14","currency":"EUR"}', saved.closing_balance);
 check("a newer balance that stays is said", getDraft().saved?.balanceKept === true);
 
+// One IBAN can hold several currencies (Revolut): the statement goes into its own currency's account, or stays where the user put it.
+const LT = "LT…8901", pocket = (id: number, currency: string, iban: string | null = LT) => account(id, { name: currency, currency, iban });
+const goes = async (accounts: Account[], to: string, over: Body) => {
+  answers["import-extract"] = () => statement({ iban: LT, ...over });
+  setDraft({ account: to });
+  await chooseFiles([csv(`${Math.random()}.csv`)]);
+  await readFiles({ ...flow, accounts });
+  const { account: into, review } = getDraft();
+  discardReview();
+  return `${into}${review?.pickedByIban ? " by IBAN" : ""}`;
+};
+const eur = pocket(10, "EUR"), usd = pocket(11, "USD"), other = account(1);
+for (const [name, accounts, to, over, want] of [
+  ["the user's dollar account stays chosen", [eur, usd], "11", { currency: "USD" }, "11"],
+  ["the IBAN and the currency find it", [other, eur, usd], "1", { currency: "USD" }, "11 by IBAN"],
+  ["also from the account in euros, the last one used", [eur, usd], "10", { currency: "USD" }, "11 by IBAN"],
+  ["a third currency can be a new account", [eur, usd], "new", { currency: "CHF" }, "new"],
+  ["a dollar account that has no IBAN yet stays chosen", [eur, pocket(12, "USD", null)], "12", { currency: "USD" }, "12"],
+  ["of two accounts for the same money, the user's", [eur, pocket(13, "EUR")], "13", { currency: "EUR" }, "13"],
+  ["without a currency the user's choice counts", [eur, usd], "11", { currency: null }, "11"],
+  ["and then the first with that IBAN", [other, eur, usd], "1", { currency: null }, "10 by IBAN"],
+  ["a Bulgarian account in leva is the one in euros now", [other, pocket(14, "EUR", "BG…5501")], "1", { currency: "BGN", iban: "BG…5501" }, "14 by IBAN"],
+  ["and the other way round until it is switched", [other, pocket(14, "BGN", "BG…5501")], "new", { currency: "EUR", iban: "BG…5501" }, "14 by IBAN"],
+] as [string, Account[], string, Body, string][]) {
+  const got = await goes(accounts, to, over);
+  check(name, got === want, got);
+}
+
 await read({}, "1");
 check("the next statement starts without a balance", getDraft().review?.closing === null);
 await saveReview(flow);

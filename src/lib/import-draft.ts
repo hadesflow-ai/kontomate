@@ -196,9 +196,20 @@ function toReview(kind: Kind, reads: { name: string; sha256: string; answer: Ext
   };
 }
 
+/**
+ * The account a statement is from. One IBAN can hold several currencies (Revolut), so its currency decides with it; a
+ * Bulgarian account in leva and in euros is the same one, before and after the switch. Of several, the user's choice.
+ */
+function accountOf({ iban, currency }: Review, accounts: Account[]): Account | undefined {
+  const same = accounts.filter((a) => iban && shortIban(a.iban) === iban);
+  const exact = same.filter((a) => !currency || a.currency === currency);
+  const fits = exact.length || !iban?.startsWith("BG") ? exact : same.filter((a) => [a.currency, currency].every((c) => c === "BGN" || c === "EUR"));
+  return fits.find((a) => String(a.id) === draft.account) ?? fits[0];
+}
+
 /** The account stays the user's choice; the statement only helps: its IBAN picks the matching account, its bank fills in a new one. */
 function openReview(review: Review, platform: string | null | undefined, accounts: Account[]) {
-  const match = review.iban ? accounts.find((a) => shortIban(a.iban) === review.iban) : undefined;
+  const match = accountOf(review, accounts);
   setDraft({
     review: { ...review, pickedByIban: !!match && String(match.id) !== draft.account },
     ...(match && { account: String(match.id) }),
