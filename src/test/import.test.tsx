@@ -1,10 +1,10 @@
-// The Import page with a statement under review: what it says about the currency of the amounts.
-import { setDraft, type NewAccount } from "@/lib/import-draft";
+// The Import page: what a statement under review says about its currency, and what can be started when.
+import { setDraft, type Draft, type NewAccount } from "@/lib/import-draft";
 import type { Review } from "@/lib/import-review";
 import type { Account } from "@/lib/finance-types";
 import { activate, check, done, inEveryLanguage } from "@/lib/test/setup";
 import Import from "@/pages/Import";
-import { pageText } from "./pages";
+import { pageHtml, pageText } from "./pages";
 
 (globalThis as Record<string, unknown>).localStorage ??= { getItem: () => null };
 const accounts = [{ id: 1, name: "Current", platform: "Postbank", provider: "import", kind: "bank", currency: "EUR", iban: null, balance: 10 }] as Account[];
@@ -28,5 +28,19 @@ has("one that was is worth a look", review({ currency: "USD" }, "1"), RIGHT);
 has("a corrected currency is said, and can be changed back", review({ amountsIn: "EUR" }), "The statement says BGN, you chose EUR.", IN, "€3,911.66");
 has("a currency that couldn't be read is asked for", review({ currency: null }, "1"), "The statement doesn't say which currency it is in.", IN, "€3,911.66");
 await inEveryLanguage((lang) => check(`in ${lang}, leva and the fixed rate are said in words`, /1[.,]95583/.test(review({}))));
+
+// While a file is read or saved, no button of the overview may start another import: the file would go there.
+await activate("en");
+const overview = { accounts: [{ id: 1, bank: "Postbank", name: "Current", kind: "bank", currency: "EUR", balance: 10, transactions: 1, first_date: null, last_date: "2026-12-01", files: 1 }],
+  platforms: [{ id: 2, platform: "Kraken", name: "Kraken", portfolio: true, positions: 1, value_eur: 5, imported_at: "2026-12-01" }],
+  purchases: [{ platform: "Tavex", lots: 1, last_bought: "2026-12-01", total_eur: 90 }], history: [] };
+const starts = (over: Partial<Draft>) => {
+  setDraft({ reading: null, saving: false, review: null, ...over });
+  const html = pageHtml(<Import />, [["accounts.list", { items: accounts }], ["imports.overview", overview]], "/import");
+  return [...html.matchAll(/<button\b([^>]*)>(.*?)<\/button>/gs)].filter((m) => /Import statement|Update positions|Import invoices/.test(m[2])).map((m) => / disabled=""/.test(m[1]));
+};
+check("the overview starts imports", starts({}).join() === "false,false,false", starts({}));
+check("not while a file is read", starts({ reading: { done: 0, total: 1 } }).join() === "true,true,true", starts({ reading: { done: 0, total: 1 } }));
+check("nor while one is saved", starts({ saving: true }).join() === "true,true,true", starts({ saving: true }));
 
 done();

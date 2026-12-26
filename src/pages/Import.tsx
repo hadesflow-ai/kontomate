@@ -25,7 +25,7 @@ import type { Account, CoverageAccount } from "@/lib/finance-types";
 import { formatDate, formatMonthName, formatPeriod } from "@/lib/format";
 import {
   accountCurrency, addPurchase, checkPositions, checkRows, chooseFiles, chooseKind, discardReview, getDraft, LAST_ACCOUNT_KEY, readFiles, setDraft,
-  targetAccount, targetReady, useImportDraft, type NewAccount,
+  startImport, targetAccount, targetReady, useImportDraft, type NewAccount,
 } from "@/lib/import-draft";
 import { positionRows, statementRows, type Kind } from "@/lib/import-review";
 import { accountLabel, displayName } from "@/lib/seed-names";
@@ -132,12 +132,10 @@ const Import = () => {
     shown.current = { review: !!review, saved: !!saved };
   }, [review, saved]);
 
+  /** While a file is read or saved, nothing else can take its place. */
+  const busy = !!reading || draft.saving;
   /** From a row of the overview: the kind and where it goes are chosen, then the file is next. */
-  const startImport = (k: Kind, target: string) => orAsk(() => {
-    chooseKind(k);
-    setDraft({ files: [], ...(k === "transactions" ? { account: target } : { platform: target }) });
-    goTo(formRef.current);
-  });
+  const onImport = (k: Kind, target: string) => orAsk(() => { if (startImport(k, target)) goTo(formRef.current); });
   const setNew = (patch: Partial<NewAccount>) => setDraft({ newAccount: { ...newAccount, ...patch } });
   const need: MessageKey | null = ai.data && !ai.data.configured ? "import.needKey" : !files.length ? "import.needFile"
     : !targetReady(accounts) ? (kind === "transactions" ? "import.needAccount" : "import.needPlatform") : null;
@@ -155,7 +153,7 @@ const Import = () => {
         )}
         <div ref={formRef} tabIndex={-1} className="scroll-mt-20 outline-none">
         <Panel title={t("import.step1")}>
-          <fieldset disabled={!!reading || draft.saving} className="min-w-0">
+          <fieldset disabled={busy} className="min-w-0">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <Field id="im-kind" label={t("import.contains")} hint={t(kind === "holdings" ? "import.kindHintHoldings" : kind === "purchases" ? "import.kindHintPurchases" : "import.kindHintTransactions")}>
               <NativeSelect id="im-kind" value={kind} onChange={(e) => { const k = e.target.value as Kind; orAsk(() => chooseKind(k)); }}>
@@ -239,7 +237,7 @@ const Import = () => {
         </Panel>
         </div>
         {review && <div ref={reviewRef} tabIndex={-1} className="scroll-mt-20 outline-none"><ImportReview flow={flow} onCancel={() => orAsk(discardReview)} /></div>}
-        <ImportOverview accounts={accounts} all={accountsQ.data?.items ?? []} onImport={startImport} />
+        <ImportOverview accounts={accounts} all={accountsQ.data?.items ?? []} busy={busy} onImport={onImport} />
         <ImportHistory />
         <HowItWorks closable safetyLink={false} />
       </div>
@@ -286,8 +284,8 @@ function MonthStrip({ account }: { account: CoverageAccount }) {
 type OverviewAccount = ImportOverviewData["accounts"][number];
 
 /** One imported bank account or card on the Import page. */
-function AccountTile({ a, full, months, all, onImport }: {
-  a: OverviewAccount; full?: Account; months?: CoverageAccount; all: Account[]; onImport: () => void;
+function AccountTile({ a, full, months, all, busy, onImport }: {
+  a: OverviewAccount; full?: Account; months?: CoverageAccount; all: Account[]; busy: boolean; onImport: () => void;
 }) {
   const [dialog, setDialog] = useState<"rename" | "merge" | "delete" | null>(null);
   const isCard = a.kind === "credit_card";
@@ -314,7 +312,7 @@ function AccountTile({ a, full, months, all, onImport }: {
       </div>
       {months && <MonthStrip account={months} />}
       <div className="mt-auto flex items-center gap-2 border-t border-border pt-3">
-        <Button size="sm" variant="outline" className="h-10 flex-1 sm:flex-none" onClick={onImport}><FileUp /> {t("importHub.importStatement")}</Button>
+        <Button size="sm" variant="outline" className="h-10 flex-1 sm:flex-none" disabled={busy} onClick={onImport}><FileUp /> {t("importHub.importStatement")}</Button>
         {/* modal={false}: no scroll lock, which made the page jump on iPhone while the menu opened and closed. */}
         <DropdownMenu modal={false}>
           <DropdownMenuTrigger asChild>
@@ -340,7 +338,7 @@ function AccountTile({ a, full, months, all, onImport }: {
  * months with a statement), investment platforms (positions) and purchases (lots). Each row starts the next
  * import with its target chosen, and an imported account or platform can be deleted with all it holds.
  */
-function ImportOverview({ accounts, all, onImport }: { accounts: Account[]; all: Account[]; onImport: (k: Kind, target: string) => void }) {
+function ImportOverview({ accounts, all, busy, onImport }: { accounts: Account[]; all: Account[]; busy: boolean; onImport: (k: Kind, target: string) => void }) {
   const q = useFinance<ImportOverviewData>("imports.overview");
   const cov = useFinance<{ missing_total: number; items: CoverageAccount[] }>("imports.coverage");
   const d = q.data;
@@ -356,7 +354,7 @@ function ImportOverview({ accounts, all, onImport }: { accounts: Account[]; all:
             {d.accounts.map((a) => (
               <AccountTile key={a.id} a={a} full={accounts.find((x) => x.id === a.id)}
                 months={cov.data?.items.find((x) => x.account_id === a.id)}
-                all={all}
+                all={all} busy={busy}
                 onImport={() => onImport("transactions", String(a.id))} />
             ))}
           </ul>
@@ -375,7 +373,7 @@ function ImportOverview({ accounts, all, onImport }: { accounts: Account[]; all:
                   <Money value={pl.value_eur} className="shrink-0 text-lg" />
                 </div>
                 <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-x-4">
-                  {pl.portfolio && <Button size="sm" variant="outline" className="w-full sm:w-auto" onClick={() => onImport("holdings", pl.platform)}><FileUp /> {t("importHub.updatePositions")}</Button>}
+                  {pl.portfolio && <Button size="sm" variant="outline" className="w-full sm:w-auto" disabled={busy} onClick={() => onImport("holdings", pl.platform)}><FileUp /> {t("importHub.updatePositions")}</Button>}
                   <div className="flex items-center"><DeleteImportedAccount id={pl.id} name={displayName(pl.platform)} /></div>
                 </div>
               </li>
@@ -395,7 +393,7 @@ function ImportOverview({ accounts, all, onImport }: { accounts: Account[]; all:
                   </div>
                   <Money value={pu.total_eur} className="shrink-0 text-lg" />
                 </div>
-                <Button size="sm" variant="outline" className="w-full sm:w-auto" onClick={() => onImport("purchases", pu.platform)}><FileUp /> {t("importHub.importInvoices")}</Button>
+                <Button size="sm" variant="outline" className="w-full sm:w-auto" disabled={busy} onClick={() => onImport("purchases", pu.platform)}><FileUp /> {t("importHub.importInvoices")}</Button>
               </li>
             ))}
           </ul>

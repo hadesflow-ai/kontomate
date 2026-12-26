@@ -3,7 +3,7 @@
  * Run: npm run test:ui-lib -- import
  */
 import type { Account } from "@/lib/finance-types";
-import { checkRows, chooseFiles, chooseKind, discardReview, getDraft, patchReview, readFiles, saveReview, setDraft, updateRow } from "@/lib/import-draft";
+import { checkRows, chooseFiles, chooseKind, discardReview, getDraft, patchReview, readFiles, saveReview, setDraft, startImport, updateRow } from "@/lib/import-draft";
 import { closingAmount, closingDay, isSkipped, type HoldingRow, type TxRow } from "@/lib/import-review";
 import { activate, check, done } from "./setup";
 
@@ -62,6 +62,40 @@ answers["imports.check"] = (p) => ({ items: [{ sha256: (p.hashes as string[])[0]
 await chooseFiles([csv("old.csv")]);
 check("a file imported before is refused with its name", getDraft().files.length === 0 && /old\.csv/.test(getDraft().problem?.text ?? ""), getDraft().problem);
 answers["imports.check"] = () => ({ items: [] });
+
+// --- While a file is being read or saved ------------------------------------------------------------------------------
+const kinds = () => sent("import-extract").map((c) => c.params.kind).join();
+/** Does something while the server answers the first call of a step. */
+const during = async (call: string, step: () => Promise<void>, change: () => unknown) => {
+  const answer = answers[call];
+  let got: unknown;
+  answers[call] = (p) => { answers[call] = answer; got = change(); return answer(p); };
+  await step();
+  return got;
+};
+answers["import-extract"] = (p) => (p.kind === "purchases" ? { platform: "Tavex", currency: "EUR", rows: [{ date: "2026-12-05", symbol: "XAU", quantity: 1, total: 90, currency: "EUR" }] } : statement());
+chooseKind("purchases");
+await chooseFiles([csv("r1.csv"), csv("r2.csv"), csv("r3.csv")]);
+calls.length = 0;
+await during("import-extract", () => readFiles(flow), () => setDraft({ kind: "transactions", platform: "" }));
+check("every file is read as what it was chosen as", kinds() === "purchases,purchases,purchases", kinds());
+check("and the review is of that kind and platform", getDraft().kind === "purchases" && getDraft().platform === "Tavex" && getDraft().review?.kind === "purchases", getDraft());
+discardReview();
+chooseKind("transactions");
+setDraft({ account: "1" });
+await chooseFiles([csv("dec.csv")]);
+await during("import-extract", () => readFiles(flow), () => setDraft({ account: "3" }));
+check("a statement goes where it was meant to go", getDraft().account === "1", getDraft().account);
+discardReview();
+for (const [k, target] of [["transactions", "2"], ["holdings", "Kraken"]] as const) {
+  await chooseFiles([csv(`${k}.csv`)]);
+  check(`no other import starts while a file is read (${k})`, await during("import-extract", () => readFiles(flow), () => startImport(k, target)) === false && getDraft().account === "1" && getDraft().files.length === 1 && getDraft().review?.kind === "transactions", getDraft());
+  calls.length = 0;
+  check("nor while it is saved", await during("transactions.import_check", () => saveReview(flow), () => startImport(k, target)) === false && sent("transactions.import")[0]?.params.account_id === 1, sent("transactions.import"));
+  check("nor while files are looked up", await during("imports.check", () => chooseFiles([csv(`${k} 2.csv`)]), () => startImport(k, target)) === false && getDraft().account === "1" && getDraft().files.length === 1, getDraft());
+}
+check("then it does, with its target and without the old file", startImport("transactions", "2") && getDraft().account === "2" && !getDraft().files.length, getDraft());
+answers["import-extract"] = () => statement();
 
 // --- Which rows are saved -------------------------------------------------------------------------------------------
 answers["transactions.import_check"] = () => ({ existing: [0], likely: [2] });

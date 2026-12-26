@@ -86,6 +86,14 @@ export function chooseKind(kind: Kind) {
   setDraft({ kind, platform: untouched ? DEFAULT_PLATFORM[kind] : draft.platform, files: kind === "purchases" ? draft.files : draft.files.slice(0, 1), review: null, problem: null });
 }
 
+/** The next import: what it is and where it goes, an account's id or a platform. False while files are looked up, read or saved: those would go there instead. */
+export function startImport(kind: Kind, target: string): boolean {
+  if (draft.checking || draft.reading || draft.saving) return false;
+  chooseKind(kind);
+  setDraft({ files: [], ...(kind === "transactions" ? { account: target } : { platform: target }) });
+  return true;
+}
+
 async function sha256Hex(file: File): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
   return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
@@ -129,16 +137,16 @@ async function prepare({ file }: Draft["files"][number]): Promise<File | Problem
 }
 
 /** One AI call. Photos (incl. HEIC from iPhones) are re-encoded to JPEG; PDFs and CSVs go as they are. */
-async function extract(file: File, from: string): Promise<Extracted> {
+async function extract(file: File, kind: Kind, from: string): Promise<Extracted> {
   const isImage = file.type.startsWith("image/");
   const mime = isImage ? "image/jpeg" : file.type || (/\.(csv|txt)$/i.test(file.name) ? "text/csv" : "application/octet-stream");
   const data = isImage ? (await imageToJpegBase64(file, 2200)).data : await bytesToBase64(file);
-  return withAiLimit(() => apiPost<Extracted>(config.routes.importExtract, { kind: draft.kind, platform: from, language: getLanguage(), file: { name: file.name, mime, data } }, 180_000));
+  return withAiLimit(() => apiPost<Extracted>(config.routes.importExtract, { kind, platform: from, language: getLanguage(), file: { name: file.name, mime, data } }, 180_000));
 }
 
 /** Reads the chosen files, one after another, and opens the review. Each file costs an AI call, so a second click does nothing. */
 export async function readFiles(flow: Flow) {
-  const { files, kind } = draft;
+  const { files, kind, account, platform, newAccount } = draft;
   if (draft.reading || draft.checking || !files.length) return;
   setDraft({ reading: { done: 0, total: files.length }, review: null, saved: null, problem: null });
   try {
@@ -149,18 +157,19 @@ export async function readFiles(flow: Flow) {
       ready.push(r);
     }
     // Only a hint for reading it.
-    const from = kind === "transactions" ? targetAccount(flow.accounts)?.platform ?? draft.newAccount.bank.trim() : draft.platform.trim();
+    const from = kind === "transactions" ? targetAccount(flow.accounts)?.platform ?? newAccount.bank.trim() : platform.trim();
     const reads: { name: string; sha256: string; answer: Extracted }[] = [];
     const failed: Review["failed"] = [];
     for (const [i, { file, sha256 }] of files.entries()) {
       setDraft({ reading: { done: i, total: files.length } });
       // A bad file doesn't lose the others.
-      try { reads.push({ name: file.name, sha256, answer: await extract(ready[i], from) }); }
+      try { reads.push({ name: file.name, sha256, answer: await extract(ready[i], kind, from) }); }
       catch (e) { failed.push({ name: file.name, error: errorText(e) }); }
     }
     if (!reads.length) { setDraft({ problem: { title: t("import.readFailed"), text: failed[0].error } }); return; }
     const review = toReview(kind, reads, failed);
     if (!review.rows.length) { setDraft({ problem: { title: t("import.noRows"), text: review.note || t("import.noRowsText") } }); return; }
+    setDraft({ kind, account, platform, newAccount }); // what was chosen for these files, whatever happened to the form meanwhile
     openReview(review, reads[0].answer.platform, flow.accounts);
     if (kind === "transactions") await checkRows(flow).catch(() => {});
     if (kind === "holdings") await checkPositions().catch(() => {});
