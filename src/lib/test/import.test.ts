@@ -3,7 +3,7 @@
  * Run: npm run test:ui-lib -- import
  */
 import type { Account } from "@/lib/finance-types";
-import { checkRows, chooseFiles, chooseKind, discardReview, getDraft, patchReview, readFiles, saveReview, setDraft, startImport, updateRow } from "@/lib/import-draft";
+import { checkRows, chooseFiles, chooseKind, discardReview, getDraft, patchReview, readFiles, resetDraft, saveReview, setDraft, startImport, updateRow } from "@/lib/import-draft";
 import { closingAmount, closingDay, isSkipped, type HoldingRow, type TxRow } from "@/lib/import-review";
 import { activate, check, done } from "./setup";
 
@@ -96,6 +96,15 @@ for (const [k, target] of [["transactions", "2"], ["holdings", "Kraken"]] as con
 }
 check("then it does, with its target and without the old file", startImport("transactions", "2") && getDraft().account === "2" && !getDraft().files.length, getDraft());
 answers["import-extract"] = () => statement();
+
+// --- After "Delete everything" -------------------------------------------------------------------------------------
+await read({ currency: "USD" });
+resetDraft();
+check("nothing of the import stays", !getDraft().review && !getDraft().files.length && !getDraft().account && !getDraft().saved, getDraft());
+await chooseFiles([csv("d1.csv"), csv("d2.csv")]);
+calls.length = 0;
+await during("import-extract", () => readFiles(flow), resetDraft);
+check("nor of files that were being read", !getDraft().review && !getDraft().reading && !getDraft().problem && sent("import-extract").length === 1, [getDraft(), sent("import-extract").length]);
 
 // --- Which rows are saved -------------------------------------------------------------------------------------------
 answers["transactions.import_check"] = () => ({ existing: [0], likely: [2] });

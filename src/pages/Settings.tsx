@@ -21,6 +21,7 @@ import { formatDate, todayIso } from "@/lib/format";
 import { translateApiError } from "@/lib/errors";
 import { askInDialog, backupCall, type BackupStatus } from "@/lib/backup";
 import { useMcpInfo } from "@/lib/mcp-info";
+import { resetDraft } from "@/lib/import-draft";
 import { namesFrom } from "@/lib/own-names";
 import { SETTINGS_SECTIONS } from "@/lib/settings-sections";
 import { useUpdateStatus } from "@/lib/update-status";
@@ -419,6 +420,7 @@ function DeletePanel() {
       setConfirm("");
       setPassword("");
       setBackupsToo(false);
+      resetDraft();
       refresh();
       qc.invalidateQueries({ queryKey: ["backup-status"] });
     } catch (e) {

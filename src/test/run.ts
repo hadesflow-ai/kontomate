@@ -33,6 +33,12 @@ const inRouter = () => new Map<unknown, unknown>([
   [NavigationContext, { basename: "/", static: false, navigator: { push: () => {}, replace: () => {}, go: () => {}, createHref: () => "" } }],
 ]);
 
+/** Every element inside what a component returned, also those passed as props (a dialog's trigger, a page's buttons). */
+export function elements(node: unknown): Element[] {
+  if (Array.isArray(node)) return node.flatMap(elements);
+  return React.isValidElement(node) ? [node as Element, ...Object.values(node.props as Props).flatMap(elements)] : [];
+}
+
 export function run({ type, props }: Element, client = new QueryClient(), contexts = inRouter()) {
   const cells: unknown[] = [];
   let at = 0, changed = true, effects: (() => void)[] = [], shown: unknown = null;
@@ -64,16 +70,7 @@ export function run({ type, props }: Element, client = new QueryClient(), contex
     }
     return shown;
   };
-  /** Every element it returned, also those passed as props (a dialog's trigger, a page's buttons). */
-  const all = (): Element[] => {
-    const found: Element[] = [];
-    const walk = (x: unknown) => {
-      if (Array.isArray(x)) x.forEach(walk);
-      else if (React.isValidElement(x)) { found.push(x as Element); Object.values(x.props as Props).forEach(walk); }
-    };
-    walk(update());
-    return found;
-  };
+  const all = () => elements(update());
   return {
     all, client,
     find: (match: (e: Element) => boolean) => all().find(match),
@@ -81,6 +78,9 @@ export function run({ type, props }: Element, client = new QueryClient(), contex
     refresh: () => { changed = true; },
   };
 }
+
+/** The element of a component that its file doesn't export, by the component's name. */
+export const named = (all: Element[], name: string) => all.find((e) => typeof e.type === "function" && new RegExp(`^${name}\\d*$`).test(e.type.name))!;
 
 /** The words directly inside an element: "Add car". */
 export const words = (e: Element | undefined): string => [e?.props.children].flat(9).filter((x) => typeof x === "string" || typeof x === "number").join("").trim();

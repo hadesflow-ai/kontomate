@@ -7,7 +7,7 @@ import Car from "@/pages/Car";
 import Markets from "@/pages/Markets";
 import Portfolio from "@/pages/Portfolio";
 import { pageHtml, pageText, textOf } from "./pages";
-import { run, serve, words } from "./run";
+import { named, run, serve, words } from "./run";
 
 await activate("en");
 const tick = () => new Promise((r) => setTimeout(r, 20));
@@ -45,7 +45,7 @@ alerts.all();
 await tick();
 const rule = alerts.find((e) => e.props.rule?.id === 1);
 check("the rule says the limit in dollars", words(rule && run(rule).find((e) => e.props.className === "font-medium")) === "Dollars: balance below $100.00", rule && run(rule).all().map(words));
-const form = run(alerts.find((e) => (e.type as { name?: string }).name?.startsWith("RuleDialog") === true)!);
+const form = run(named(alerts.all(), "RuleDialog"));
 const limit = () => form.find((e) => e.props.id === "r-th" && !!e.props.label)!.props.label;
 form.find((e) => "onOpenChange" in e.props)!.props.onOpenChange(true);
 form.find((e) => e.props.id === "r-kind" && "onChange" in e.props)!.props.onChange({ target: { value: "low_balance" } });

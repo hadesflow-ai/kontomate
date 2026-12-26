@@ -4,9 +4,13 @@ import { LockForm } from "@/components/AppLock";
 import { AlertDialog } from "@/components/ui/alert-dialog";
 import { activate, check, done } from "@/lib/test/setup";
 import { askInDialog, type BackupStatus } from "@/lib/backup";
+import { config } from "@/lib/config";
+import { getDraft, setDraft } from "@/lib/import-draft";
+import type { Review } from "@/lib/import-review";
 import { namesFrom } from "@/lib/own-names";
 import Settings from "@/pages/Settings";
 import { pageText } from "./pages";
+import { elements, named, run, serve } from "./run";
 
 await activate("en");
 const missing = (text: string, ...parts: string[]) => parts.filter((p) => !text.includes(p));
@@ -52,5 +56,16 @@ check("a forgotten password: the lock screen says which folder, with a button to
 check("without the path there is no button", !locked().includes("Copy the folder's path") && locked().includes("KontoMate is locked"), locked());
 
 check("names: one per line, without empty ones and doubles", JSON.stringify(namesFrom(" Ivan  Ivanov \n\nИван Иванов\nIvan Ivanov")) === JSON.stringify(["Ivan Ivanov", "Иван Иванов"]), namesFrom(" Ivan  Ivanov \n\nИван Иванов\nIvan Ivanov"));
+
+// --- deleting everything
+serve({ [config.routes.dataDelete]: (p: { confirm: string }) => (p.confirm === "ИЗТРИЙ" ? { ok: true, copies_left: 0 } : new Error("invalid_input")) });
+const sections = run({ type: Settings, props: {} }).find((e) => typeof e.props.children === "function")!.props.children({ settings: {} });
+const panel = run(named(elements(sections), "DeletePanel"));
+const review = { kind: "transactions", rows: [{ date: "2026-12-10", amount: -20, description: "LIDL" }] } as unknown as Review;
+setDraft({ account: "1", review });
+panel.find((e) => e.type === "form")!.props.onSubmit({ preventDefault: () => {} });
+check("while it is not deleted yet, a statement under review stays", getDraft().review === review, getDraft());
+await new Promise((r) => setTimeout(r, 50));
+check("after deleting everything it is gone", getDraft().review === null && getDraft().account === "", getDraft());
 
 done();

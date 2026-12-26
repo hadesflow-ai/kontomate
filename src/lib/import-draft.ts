@@ -52,10 +52,11 @@ export const MAX_BYTES = 8 * 1024 * 1024;
 const DEFAULT_PLATFORM: Record<Kind, string> = { holdings: "Revolut", transactions: "", purchases: "Tavex" };
 const NO_ACCOUNT: NewAccount = { bank: "", name: "", kind: "bank", currency: null };
 
-let draft: Draft = {
+const NOTHING: Draft = {
   kind: "transactions", platform: "", files: [], checking: false, reading: null, account: "", newAccount: NO_ACCOUNT,
   review: null, saving: false, saved: null, problem: null,
 };
+let draft = NOTHING;
 const listeners = new Set<() => void>();
 const subscribe = (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; };
 export const getDraft = () => draft;
@@ -63,6 +64,8 @@ export function setDraft(patch: Partial<Draft>) {
   draft = { ...draft, ...patch };
   listeners.forEach((l) => l());
 }
+/** After "Delete everything": the accounts the import was for are gone. */
+export const resetDraft = () => setDraft(NOTHING);
 export const useImportDraft = () => useSyncExternalStore(subscribe, getDraft, getDraft);
 export const patchReview = (patch: Partial<Review>) => { if (draft.review) setDraft({ review: { ...draft.review, ...patch } }); };
 
@@ -165,6 +168,7 @@ export async function readFiles(flow: Flow) {
       // A bad file doesn't lose the others.
       try { reads.push({ name: file.name, sha256, answer: await extract(ready[i], kind, from) }); }
       catch (e) { failed.push({ name: file.name, error: errorText(e) }); }
+      if (draft.files !== files) return; // everything was deleted meanwhile (resetDraft)
     }
     if (!reads.length) { setDraft({ problem: { title: t("import.readFailed"), text: failed[0].error } }); return; }
     const review = toReview(kind, reads, failed);
