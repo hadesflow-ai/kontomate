@@ -107,9 +107,9 @@ export function McpPanel() {
         <details className="rounded-md border border-border p-3">
           <summary className="flex cursor-pointer items-center gap-2 font-medium"><PlugZap className="h-4 w-4" aria-hidden /> {t("mcp.toolsTitle", { count: d.tools.length })}</summary>
           <p className="mt-3 text-xs font-medium text-muted-foreground">{t("mcp.readTools")}</p>
-          <p className="mt-1">{reads.map((x) => x.title).join(" · ")}</p>
+          <p className="mt-1">{reads.map((x) => x.title).join(", ")}</p>
           <p className="mt-3 text-xs font-medium text-muted-foreground">{t("mcp.writeTools")}</p>
-          <p className={cn("mt-1", !d.writes && "text-muted-foreground line-through")}>{writes.map((x) => x.title).join(" · ")}</p>
+          <p className={cn("mt-1", !d.writes && "text-muted-foreground line-through")}>{writes.map((x) => x.title).join(", ")}</p>
         </details>
       </div>}
     </Panel>

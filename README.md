@@ -76,9 +76,9 @@ Each release lists SHA-256 checksums (`SHA256SUMS-<os>.txt`).
 | macOS | `~/Library/Application Support/KontoMate` |
 | Linux | `~/.config/KontoMate` |
 
-- **Backups:** KontoMate makes a backup every day and before every upgrade, keeping 7 daily and 4 weekly copies in `backups/`. *Settings → Your data* can back up now, restore a backup or a file, open the folder, or move it (for example to a synced or encrypted drive).
-- **Keys** (bank, platform, AI) are encrypted with your system's key store (Windows DPAPI, macOS Keychain, Linux Secret Service). They are never in backups or exports.
-- **App lock:** an optional password that locks KontoMate after a few minutes of inactivity.
+- **Backups:** KontoMate makes a backup every day and before every upgrade, keeping 7 daily and 4 weekly copies in `backups/`. *Settings → Backups* can back up now, restore a backup or a file, open the folder, or move it (for example to an encrypted drive).
+- **Keys** (bank, platform, AI) are encrypted with your system's key store (Windows DPAPI, macOS Keychain, Linux Secret Service). Where there is none (some Linux systems, `npm run serve`), they stay unencrypted in the data folder and KontoMate says so. They are never in backups or exports.
+- **App lock:** an optional password that locks KontoMate after the idle time you choose. It doesn't encrypt the files: use your system's disk encryption for that.
 - **Uninstalling** keeps the data folder. Delete it yourself if you want it gone.
 
 <picture>
@@ -86,11 +86,11 @@ Each release lists SHA-256 checksums (`SHA256SUMS-<os>.txt`).
   <img src="docs/readme/privacy-light.png" alt="Everything stays on your computer: the app, your data and your keys. The only things that leave it are price requests, your AI provider when you use AI, your bank or broker connections, and the update check." width="100%">
 </picture>
 
-**What leaves your computer:** price requests (only coin and currency names), what you send to your AI provider when you use an AI feature, your bank and platform requests, and one update check against GitHub Releases. That's all: no analytics, no telemetry.
+**What leaves your computer:** price requests (only coin and currency names), what an AI feature needs when you use it (*Settings → AI → What is sent* lists it), your bank and platform requests, and an update check against GitHub Releases at the start and every 6 hours, with an automatic download on Windows and AppImage (you can switch it off). That's all: no analytics, no telemetry.
 
 ## Connect AI apps (MCP)
 
-*Settings → Connect to AI apps* shows the exact snippet for Claude Desktop, Claude Code, Codex and Cursor. The AI app can then read your accounts, transactions, budget, portfolio and reports, and starts KontoMate if it isn't running. Changes (a cash transaction, a category, a price alert) work only while you switch on *Allow changes*. Nothing can delete data or move money. What you ask goes to that AI app's provider, under its terms.
+*Settings → Connect to AI apps* shows the exact snippet for Claude Desktop, Claude Code, Codex and Cursor. The AI app can then read your accounts, transactions, budget, portfolio and reports, and starts KontoMate if it isn't running. Changes (a cash transaction, a category, a price alert, marking a recurring investment as done) work only while you switch on *Allow changes*. Nothing can delete data or move money. What you ask, and the accounts and transactions the AI app reads to answer, go to its provider, under its terms.
 
 ## Run from source
 

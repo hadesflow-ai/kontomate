@@ -27,6 +27,7 @@ const body = text.slice(text.indexOf(TITLES.join(" | ")) + TITLES.join(" | ").le
 const at = ["Appearance and language | “System”", "| App lock | A password", "| Backups | KontoMate backs up", "| Your data |", "| Notifications |", "| AI | Reading statements", "| Connect to AI apps | Let Claude", "| Updates | You have", "| Delete all financial data"].map((p) => body.indexOf(p));
 check("everyday sections come before the technical ones, deleting is last", at.every((x, i) => x >= 0 && (i === 0 || x > at[i - 1])), at);
 check("the setup for AI apps is folded away", !text.includes("claude_desktop_config.json") && text.includes("Set up"), text.slice(text.indexOf("| Connect to AI apps | Let"), text.indexOf("| Updates | You")));
+check("the AI section lists what is sent, and what is never masked", missing(text, "What is sent", "To read a file", "To sort transactions", "For the assistant", "For the monthly report", "and what you type are not").length === 0, text);
 check("the own name can be set, and the text says who gets it", missing(text, "Your name, as your banks write it", "it is sent to your AI provider", "Ivan Ivanov").length === 0, text);
 check("delete-all says that older backups stay", missing(text, "A backup is made first", "The 12 backups you have stay in the backups folder.", "Delete my backups too").length === 0, body.slice(at[8]));
 

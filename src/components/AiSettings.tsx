@@ -92,6 +92,13 @@ export function AiPanel() {
   return (
     <section>
       <Panel title={t("ai.title")} description={t("ai.text")}>
+        <details className="mb-4 rounded-lg border border-border p-3 text-sm">
+          <summary className="cursor-pointer font-medium">{t("ai.sent")}</summary>
+          <ul className="mt-2 list-disc space-y-1 pl-5 text-muted-foreground">
+            {(["ai.sentFile", "ai.sentSort", "ai.sentChat", "ai.sentReport"] as const).map((k) => <li key={k}>{t(k)}</li>)}
+          </ul>
+          <p className="mt-2 text-muted-foreground">{t("ai.sentMask")}</p>
+        </details>
         {s.configured && (
           <p className="mb-4 flex items-center gap-2 text-sm">
             <CheckCircle2 className="h-4 w-4 text-success" aria-hidden />

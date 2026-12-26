@@ -22,6 +22,7 @@ import { translateApiError } from "@/lib/errors";
 import { askInDialog, backupCall, type BackupStatus } from "@/lib/backup";
 import { useMcpInfo } from "@/lib/mcp-info";
 import { namesFrom } from "@/lib/own-names";
+import { SETTINGS_SECTIONS } from "@/lib/settings-sections";
 import { useUpdateStatus } from "@/lib/update-status";
 import { useOnboarding } from "@/lib/onboarding";
 import { DOWNLOAD_URL } from "@/lib/app";
@@ -84,19 +85,6 @@ function AppearancePanel() {
   );
 }
 
-/** The page's sections in order: what everyone needs first, the technical ones later, deleting last. */
-const SECTIONS: { id: string; title: MessageKey }[] = [
-  { id: "appearance", title: "settings.appearance" },
-  { id: "lock", title: "lock.settingsTitle" },
-  { id: "backups", title: "settings.backups" },
-  { id: "data", title: "settings.yourData" },
-  { id: "notifications", title: "settings.notifications" },
-  { id: "ai", title: "ai.title" },
-  { id: "mcp", title: "mcp.title" },
-  { id: "updates", title: "update.title" },
-  { id: "delete", title: "settings.deleteAll" },
-];
-
 /** Links to the sections that this installation has: the online demo has none that need the desktop app. */
 function SectionList() {
   const mcp = useMcpInfo().data?.available;
@@ -107,7 +95,7 @@ function SectionList() {
   return (
     <nav aria-label={t("settings.sections")}>
       <ul className="flex flex-wrap gap-2">
-        {SECTIONS.filter((s) => !missing.includes(s.id)).map((s) => (
+        {SETTINGS_SECTIONS.filter((s) => !missing.includes(s.id)).map((s) => (
           <li key={s.id}>
             <a href={`#${s.id}`} className="inline-flex min-h-9 items-center rounded-full border border-border bg-card px-3.5 text-sm font-medium transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
               {t(s.title)}
