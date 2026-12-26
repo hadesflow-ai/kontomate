@@ -3690,7 +3690,16 @@ LANGUAGE sql STABLE AS $$
     'id', a.id, 'method', a.method, 'params', a.params, 'created_at', a.created_at,
     'recurring_name', (SELECT ri.name FROM recurring_investments ri WHERE ri.id = (a.params->>'id')::bigint AND a.method = 'recurring.mark_done'),
     'asset_symbol', (SELECT s.symbol FROM assets s WHERE s.id = (a.params->>'asset_id')::bigint AND a.method = 'alerts.upsert'),
-    'category_name', (SELECT c.name FROM categories c WHERE c.id = (a.params->>'category_id')::bigint AND a.method = 'transactions.add')
+    'category_name', (SELECT c.name FROM categories c WHERE c.id = (a.params->>'category_id')::bigint AND a.method = 'transactions.add'),
+    -- the currency its amount is saved in; null: euro
+    'currency', CASE a.method
+      WHEN 'recurring.mark_done' THEN (SELECT ri.currency FROM recurring_investments ri WHERE ri.id = (a.params->>'id')::bigint)
+      WHEN 'alerts.upsert' THEN (SELECT pl.currency FROM prices_latest pl WHERE pl.asset_id = (a.params->>'asset_id')::bigint)
+      WHEN 'transactions.add' THEN coalesce(upper(nullif(a.params->>'currency', '')), (
+        SELECT acc.currency FROM accounts acc JOIN connections c ON c.id = acc.connection_id
+        WHERE CASE WHEN nullif(a.params->>'account_id', '') IS NULL THEN c.provider = 'manual' AND acc.external_id = 'cash'
+          ELSE acc.id = (a.params->>'account_id')::bigint END))
+    END
   ) ORDER BY a.id DESC), '[]'))
   FROM assistant_actions a
   WHERE a.status = 'pending' AND a.created_at > now() - interval '1 day'

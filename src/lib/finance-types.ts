@@ -226,7 +226,8 @@ export interface PlanItem {
   day_of_month: number | null;
   is_active: boolean;
   note: string | null;
-  monthly_eur: number;
+  /** null: no exchange rate for its currency. */
+  monthly_eur: number | null;
   category_id?: number | null;
   category_name?: string | null;
 }

@@ -139,7 +139,7 @@ export function createRoutes({ db, files, lock, ai: aiSettings, connections, mcp
         if (e instanceof LockError) return fail(e.message);
         throw e;
       }
-      return ok(lock.status());
+      return ok({ ...lock.status(), folder: files?.appDir }); // for whoever forgot the password
     },
 
     // --- The app itself (business logic in SQL) ---
@@ -206,7 +206,11 @@ export function createRoutes({ db, files, lock, ai: aiSettings, connections, mcp
 
     "POST /api/backup": async (b) => {
       if (!files) return fail("not_available");
-      if (b.action === "now") return ok({ file: (await backupNow(db, files.backupDir)).split(/[\\/]/).pop() });
+      if (b.action === "now") {
+        const file = (await backupNow(db, files.backupDir)).split(/[\\/]/).pop();
+        delete files.health?.backup_failed;
+        return ok({ file });
+      }
       if (b.action === "reveal") { files.reveal?.(files.appDir); return ok(); }
       const desktop = files.desktop;
       if (b.action === "wait") return dialogAnswer();

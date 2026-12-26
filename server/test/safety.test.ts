@@ -81,6 +81,8 @@ app = await start();
 await until(async () => (await json(post(app, "backup", { action: "status" }))).backup_failed !== undefined, 60_000);
 fs.openSync = openSync;
 check("a daily backup that fails is no secret", (await json(post(app, "backup", { action: "status" }))).backup_failed === "disk_full", await json(post(app, "backup", { action: "status" })));
+await post(app, "backup", { action: "now" });
+check("…and a backup by hand settles it", !("backup_failed" in await json(post(app, "backup", { action: "status" }))), await json(post(app, "backup", { action: "status" })));
 await app.close();
 
 // --- File dialogs ---
