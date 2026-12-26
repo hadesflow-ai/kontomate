@@ -41,6 +41,8 @@ const en = {
   "costs.rememberPayeeGeneric": "From now on, payments to this payee go here",
   "common.loadErrorTitle": "The data didn't load",
   "common.loadErrorText": "The data couldn't be loaded.",
+  "common.staleData": "Couldn't refresh. Last refreshed at {when}.",
+  "common.notSaved": "The change wasn't saved",
   "common.language": "Language",
 
   // theme

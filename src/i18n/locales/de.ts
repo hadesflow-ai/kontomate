@@ -42,6 +42,8 @@ const de: Messages = {
   "costs.rememberPayeeGeneric": "Zahlungen an diesen Empfänger ab jetzt hierher",
   "common.loadErrorTitle": "Die Daten wurden nicht geladen",
   "common.loadErrorText": "Die Daten konnten nicht geladen werden.",
+  "common.staleData": "Aktualisieren fehlgeschlagen. Letzter Stand: {when}.",
+  "common.notSaved": "Die Änderung wurde nicht gespeichert",
   "common.language": "Sprache",
 
   // theme
