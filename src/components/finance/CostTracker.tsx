@@ -1,4 +1,4 @@
-import { useEffect, useState, type ComponentType } from "react";
+import { useState, type ComponentType } from "react";
 import { Link } from "react-router";
 import { BellRing, CheckCircle2, Landmark, Loader2, Pencil, Plus, Sparkles, Trash2, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -64,11 +64,10 @@ export function CostTracker({ cfg }: { cfg: TrackerConfig }) {
   const [selected, setSelected] = useState<number | null>(null);
   const [editingItem, setEditingItem] = useState<Partial<TrackedItem> | null>(null);
   const [editingCost, setEditingCost] = useState<Partial<Cost> | null>(null);
+  // The first until one is chosen; a new one is chosen before the list has it.
   const item = items.find((c) => c.id === selected) ?? items[0];
   const Icon = cfg.icon;
   const blank = { currency: "EUR", is_active: true };
-
-  useEffect(() => { if (item && selected !== item.id) setSelected(item.id); }, [item, selected]);
 
   return (
     <Page title={tk("title")} subtitle={tk("subtitle")} wide
