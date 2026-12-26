@@ -1,7 +1,7 @@
 /**
  * What KontoMate says when it can't start: the desktop app's native dialogs (electron/recover.ts) and the console of
- * `npm run serve`. There is no page and no database at that moment, so these texts are not in src/i18n.
- * {name} is filled in by startText().
+ * `npm run serve`. There is no page and no database at that moment, so these texts are not in src/i18n. Also the one
+ * text of its own that a desktop notification needs (electron/notes.ts). {name} is filled in by startText().
  */
 export const LANGS = ["en", "bg", "de", "es", "fr", "it", "pl", "ro"] as const;
 export type Lang = (typeof LANGS)[number];
@@ -57,6 +57,7 @@ const en = {
   btn_ok: "OK",
   console_restore: "To restore a backup, start KontoMate with one of these:",
   console_empty: "To start without data:",
+  something_new: "There is something new. Open KontoMate to see it.",
 };
 export type StartKey = keyof typeof en;
 
@@ -111,6 +112,7 @@ const bg: Record<StartKey, string> = {
   btn_ok: "Добре",
   console_restore: "За да възстановите копие, стартирайте KontoMate с едно от тези:",
   console_empty: "За да започнете без данни:",
+  something_new: "Има нещо ново. Отворете KontoMate, за да го видите.",
 };
 
 const de: Record<StartKey, string> = {
@@ -164,6 +166,7 @@ const de: Record<StartKey, string> = {
   btn_ok: "OK",
   console_restore: "Um eine Sicherung wiederherzustellen, starte KontoMate mit einem davon:",
   console_empty: "Um ohne Daten neu anzufangen:",
+  something_new: "Es gibt etwas Neues. Öffne KontoMate, um es zu sehen.",
 };
 
 const es: Record<StartKey, string> = {
@@ -217,6 +220,7 @@ const es: Record<StartKey, string> = {
   btn_ok: "Aceptar",
   console_restore: "Para restaurar una copia, inicia KontoMate con una de estas opciones:",
   console_empty: "Para empezar sin datos:",
+  something_new: "Hay algo nuevo. Abre KontoMate para verlo.",
 };
 
 const fr: Record<StartKey, string> = {
@@ -270,6 +274,7 @@ const fr: Record<StartKey, string> = {
   btn_ok: "OK",
   console_restore: "Pour restaurer une sauvegarde, démarrez KontoMate avec l’une de ces options :",
   console_empty: "Pour commencer sans données :",
+  something_new: "Il y a du nouveau. Ouvrez KontoMate pour en savoir plus.",
 };
 
 const it: Record<StartKey, string> = {
@@ -323,6 +328,7 @@ const it: Record<StartKey, string> = {
   btn_ok: "OK",
   console_restore: "Per ripristinare un backup, avvia KontoMate con una di queste opzioni:",
   console_empty: "Per iniziare senza dati:",
+  something_new: "C’è una novità. Apri KontoMate per vederla.",
 };
 
 const pl: Record<StartKey, string> = {
@@ -376,6 +382,7 @@ const pl: Record<StartKey, string> = {
   btn_ok: "OK",
   console_restore: "Aby przywrócić kopię, uruchom KontoMate z jedną z tych opcji:",
   console_empty: "Aby zacząć bez danych:",
+  something_new: "Jest coś nowego. Otwórz KontoMate, aby to zobaczyć.",
 };
 
 const ro: Record<StartKey, string> = {
@@ -429,6 +436,7 @@ const ro: Record<StartKey, string> = {
   btn_ok: "OK",
   console_restore: "Ca să restaurezi o copie, pornește KontoMate cu una dintre acestea:",
   console_empty: "Ca să începi fără date:",
+  something_new: "A apărut ceva nou. Deschide KontoMate ca să vezi.",
 };
 
 export const START_TEXTS: Record<Lang, Record<StartKey, string>> = { en, bg, de, es, fr, it, pl, ro };

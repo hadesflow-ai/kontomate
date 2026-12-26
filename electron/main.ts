@@ -21,8 +21,10 @@ import { bringUpdateSwitch, isThere, resolveAppDir } from "../server/datadir";
 import { explain, startLanguage, toStartError } from "../server/recovery";
 import type { UpdateHooks } from "../server/update";
 import { keyCodec } from "./key-codec";
+import { notesToShow } from "./notes";
 import { recover } from "./recover";
 import { createUpdater } from "./updater";
+import { externalLink, isApp, limitPermissions } from "./window";
 
 app.setName("KontoMate");
 // KONTOMATE_DIR: keep the data somewhere else (development, a second profile, a USB stick).
@@ -147,9 +149,10 @@ async function open(baseDir: string, appDir: string, allowEmpty: boolean, log: (
       pickFile,
       pickFolder,
     },
-    onNotify: (items) => {
+    onNotify: async (items, locked) => {
       if (!Notification.isSupported() || win?.isFocused()) return;
-      for (const n of items) {
+      const lang = startLanguage([appDir, baseDir], app.getLocale());
+      for (const n of await notesToShow(items, { locked, page: win?.webContents, lang })) {
         const note = new Notification({ title: n.title, body: n.body });
         note.on("click", () => {
           if (!win || !running) return;
@@ -180,19 +183,15 @@ function createWindow() {
   win.on("closed", () => { win = null; });
 
   // Links to anything but the app open in the user's browser; the window never navigates away from the app.
-  // Compared by exact origin: a prefix test would let http://127.0.0.1:5000 match http://127.0.0.1:50001.
-  const isApp = (url: string) => {
-    try { return new URL(url).origin === origin; } catch { return false; }
-  };
   const external = (url: string) => {
-    if (/^https?:\/\//i.test(url) && !isApp(url)) shell.openExternal(url);
+    const link = externalLink(url);
+    if (link) void shell.openExternal(link);
   };
   win.webContents.setWindowOpenHandler(({ url }) => { external(url); return { action: "deny" }; });
   win.webContents.on("will-navigate", (e, url) => {
-    if (!isApp(url)) { e.preventDefault(); external(url); }
+    if (!isApp(url, origin)) { e.preventDefault(); external(url); }
   });
-  // The app asks for the camera (statement photos) and the microphone (speaking to the assistant); nothing else.
-  win.webContents.session.setPermissionRequestHandler((_wc, permission, cb) => cb(permission === "media" || permission === "clipboard-sanitized-write"));
+  limitPermissions(win.webContents.session, origin);
 
   win.loadURL(running.server.openUrl);
 }

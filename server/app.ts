@@ -60,7 +60,8 @@ export interface AppOptions {
   log?: (msg: string) => void;
   /** Opens a folder in the file manager (desktop app only). */
   reveal?: (path: string) => void;
-  onNotify?: (items: { id: number; title: string; body: string; link: string | null }[]) => void;
+  /** New notifications, and whether the app is locked just then. */
+  onNotify?: (items: { id: number; title: string; body: string; link: string | null }[], locked: boolean) => void;
   /** Encrypts the user's keys at rest (the desktop app passes the OS key store); plain text without it. */
   keyCodec?: KeyCodec;
   /** How AI apps start the MCP bridge on this install (shown in Settings → Connect to AI apps). */
@@ -220,13 +221,14 @@ async function start(
   for (const store of [ai, keys]) await store.protect().catch((e) => log(`keys not encrypted: ${(e as Error).message}`)); // tried again at the next start
   const connections = createConnections({ db, log, keys });
   undo.push(() => connections.stop());
-  const routes = createRoutes({ db, log, version, onCall, files: { appDir, backupDir: backups, reveal, desktop, note, health }, lock: createLock(path.join(appDir, "lock.json")), ai, connections, mcp, update });
+  const lock = createLock(path.join(appDir, "lock.json"));
+  const routes = createRoutes({ db, log, version, onCall, files: { appDir, backupDir: backups, reveal, desktop, note, health }, lock, ai, connections, mcp, update });
   const server = await startServer({ routes, staticDir, token: localToken(appDir), port, devOrigin, log });
   undo.push(() => server.close());
   const serverFile = path.join(appDir, "server.json");
   writeFileSafe(serverFile, JSON.stringify({ port: server.port, pid: process.pid }));
   undo.push(() => fs.rmSync(serverFile, { force: true }));
-  const jobs = startJobs({ db, stateFile: path.join(appDir, "jobs.json"), onNotify, log, getAi: async () => { const c = await ai.get(); return c ? createAi(c) : null; },
+  const jobs = startJobs({ db, stateFile: path.join(appDir, "jobs.json"), onNotify: onNotify && ((items) => onNotify(items, lock.isLocked())), log, getAi: async () => { const c = await ai.get(); return c ? createAi(c) : null; },
     syncConnections: (only) => connections.sync(only ?? null, null, false) });
 
   if (desktop) finishMove(desktop.baseDir, log); // started from a moved folder: the old copy can go
