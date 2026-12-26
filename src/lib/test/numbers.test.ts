@@ -2,10 +2,9 @@
  * Typed numbers: what each language's user means by a text, and that every number the app shows or puts into a field
  * is read back as the same number. Run: npm run test:ui-lib
  */
-import { check, done } from "../../../server/test/harness";
 import { formatMoney, formatNumber } from "@/lib/format";
 import { amountError, numText, parseNum, quantityError, tidyNumber, type NumberKind } from "@/lib/validate";
-import { activate, inEveryLanguage } from "./languages";
+import { activate, check, done, inEveryLanguage } from "./setup";
 
 const reads = (cases: [string, number][], kind?: NumberKind) =>
   cases.filter(([text, n]) => !Object.is(parseNum(text, kind), n)).map(([text, n]) => `"${text}" → ${parseNum(text, kind)} (expected ${n})`);

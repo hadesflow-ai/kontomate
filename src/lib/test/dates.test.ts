@@ -1,7 +1,6 @@
 /** Days are the user's own, wherever they live: shortly after midnight it is already the new day. Run: npm run test:ui-lib */
-import { check, done } from "../../../server/test/harness";
 import { daysAgo, isoDay, todayIso } from "@/lib/format";
-import { activate } from "./languages";
+import { activate, check, done } from "./setup";
 
 const RealDate = Date;
 /** Runs with the clock at that moment in that time zone. */
