@@ -992,6 +992,7 @@ const ro: Messages = {
   "plan.rentPh": "Chirie",
   "plan.amount": "Sumă",
   "plan.currency": "Monedă",
+  "plan.newCurrencyAmount": "Introdu suma în noua monedă",
   "plan.frequency": "Frecvență",
   "plan.dayOfMonth": "Ziua din lună",
   "plan.note2": "Notă",

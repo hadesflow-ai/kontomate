@@ -992,6 +992,7 @@ const de: Messages = {
   "plan.rentPh": "Miete",
   "plan.amount": "Betrag",
   "plan.currency": "Währung",
+  "plan.newCurrencyAmount": "Gib den Betrag in der neuen Währung ein",
   "plan.frequency": "Häufigkeit",
   "plan.dayOfMonth": "Tag im Monat",
   "plan.note2": "Notiz",

@@ -13,7 +13,7 @@ import type { Review } from "@/lib/import-review";
 import { namesFrom } from "@/lib/own-names";
 import Settings from "@/pages/Settings";
 import { pageText } from "./pages";
-import { elements, named, run, serve, words } from "./run";
+import { named, run, serve, words } from "./run";
 
 await activate("en");
 const missing = (text: string, ...parts: string[]) => parts.filter((p) => !text.includes(p));
@@ -80,8 +80,8 @@ check("a form says it itself, and not before it was sent", !opened.length && !ch
 
 // --- deleting everything
 serve({ [config.routes.dataDelete]: (p: { confirm: string }) => (p.confirm === "ИЗТРИЙ" ? { ok: true, copies_left: 0 } : new Error("invalid_input")) });
-const sections = run({ type: Settings, props: {} }).find((e) => typeof e.props.children === "function")!.props.children({ settings: {} });
-const panel = run(named(elements(sections), "DeletePanel"));
+client.setQueryData(["finance", 1, "settings.get", {}], { settings: {} });
+const panel = run(named(run({ type: Settings, props: {} }, client).all(), "DeletePanel"));
 const review = { kind: "transactions", rows: [{ date: "2026-12-10", amount: -20, description: "LIDL" }] } as unknown as Review;
 setDraft({ account: "1", review });
 panel.find((e) => e.type === "form")!.props.onSubmit({ preventDefault: () => {} });

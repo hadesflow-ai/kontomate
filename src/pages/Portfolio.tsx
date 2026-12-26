@@ -234,7 +234,7 @@ function PriceDialog({ item: h, onClose }: { item: Holding; onClose: () => void 
         </DialogHeader>
         <form id="price-form" onSubmit={(e) => { e.preventDefault(); if (valid && !save.isPending) save.mutate(parseNum(price, "quantity")); }}>
           <Field id="pr-price" label={t("markets.priceIn", { currency })} required error={error}>
-            <NumberInput id="pr-price" kind="quantity" autoFocus value={price} {...invalidProps("pr-price", error)} onChange={(e) => setPrice(e.target.value)} />
+            <NumberInput id="pr-price" kind="quantity" isPublic autoFocus value={price} {...invalidProps("pr-price", error)} onChange={(e) => setPrice(e.target.value)} />
           </Field>
         </form>
         <DialogFooter>

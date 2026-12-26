@@ -33,13 +33,18 @@ const inRouter = () => new Map<unknown, unknown>([
   [NavigationContext, { basename: "/", static: false, navigator: { push: () => {}, replace: () => {}, go: () => {}, createHref: () => "" } }],
 ]);
 
-/** Every element inside what a component returned, also those passed as props (a dialog's trigger, a page's buttons). */
-export function elements(node: unknown): Element[] {
+/** Every element inside what a component returned, also those passed as props (a dialog's trigger, a page's buttons) and what a <QueryState> makes of its data. */
+function elements(node: unknown): Element[] {
   if (Array.isArray(node)) return node.flatMap(elements);
-  return React.isValidElement(node) ? [node as Element, ...Object.values(node.props as Props).flatMap(elements)] : [];
+  if (!React.isValidElement(node)) return [];
+  const { props } = node as Element;
+  const loaded = typeof props.children === "function" && props.query?.data !== undefined ? elements(props.children(props.query.data)) : [];
+  return [node as Element, ...Object.values(props).flatMap(elements), ...loaded];
 }
 
 export function run({ type, props }: Element, client = new QueryClient(), contexts = inRouter()) {
+  const wrapped = type as { render?: unknown; type?: unknown }; // a forwardRef, a memo
+  const draw = (typeof type === "function" ? type : wrapped.render ?? wrapped.type) as (p: Props) => unknown;
   const cells: unknown[] = [];
   let at = 0, changed = true, effects: (() => void)[] = [], shown: unknown = null;
   const cell = <T,>(make: () => T) => { const i = at++; if (!(i in cells)) cells[i] = make(); return [cells[i] as T, i] as const; };
@@ -65,7 +70,7 @@ export function run({ type, props }: Element, client = new QueryClient(), contex
       changed = false; at = 0; effects = [];
       const before = dispatcher.current;
       dispatcher.current = hooks;
-      try { shown = (type as (p: Props) => unknown)(props); } finally { dispatcher.current = before; }
+      try { shown = draw(props); } finally { dispatcher.current = before; }
       for (const work of effects) work();
     }
     return shown;

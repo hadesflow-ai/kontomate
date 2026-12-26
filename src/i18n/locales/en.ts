@@ -991,6 +991,7 @@ const en = {
   "plan.rentPh": "Rent",
   "plan.amount": "Amount",
   "plan.currency": "Currency",
+  "plan.newCurrencyAmount": "Enter the amount in the new currency",
   "plan.frequency": "Frequency",
   "plan.dayOfMonth": "Day of the month",
   "plan.note2": "Note",

@@ -992,6 +992,7 @@ const bg: Messages = {
   "plan.rentPh": "Наем",
   "plan.amount": "Сума",
   "plan.currency": "Валута",
+  "plan.newCurrencyAmount": "Въведете сумата в новата валута",
   "plan.frequency": "Честота",
   "plan.dayOfMonth": "Ден от месеца",
   "plan.note2": "Бележка",

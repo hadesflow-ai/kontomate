@@ -10,7 +10,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { getLanguage, t } from "@/i18n";
 import type { Account } from "@/lib/finance-types";
-import { ASSET_CLASS_LABEL, formatDate, formatMoney, formatQuantity } from "@/lib/format";
+import { ASSET_CLASS_LABEL, formatDate, formatMoney, formatQuantity, valuesHidden } from "@/lib/format";
 import {
   accountCurrency, addPurchase, amountsCurrency, getDraft, patchReview, removeRow, saveBlocker, saveReview, targetAccount, tickAll, updateRow, useImportDraft,
   type Flow, type Saved,
@@ -162,13 +162,13 @@ function ClosingBalance({ review, accounts }: { review: Review; accounts: Accoun
  * A number in a row. The row keeps the text while it is typed and gets the number when the field is left, so typing
  * "2.5" never loses its point.
  */
-function NumberCell({ value, kind = "money", label, error, className, onValue, signed }: {
-  value: Typed; kind?: NumberKind; label: string; error?: string; className?: string; signed?: boolean; onValue: (v: Typed) => void;
+function NumberCell({ value, kind = "money", label, error, className, onValue, ...props }: {
+  value: Typed; kind?: NumberKind; label: string; error?: string; className?: string; signed?: boolean; isPublic?: boolean; onValue: (v: Typed) => void;
 }) {
   return (
-    <NumberInput aria-label={label} kind={kind} signed={signed} {...cell(error)} className={cn("h-9 text-right stat-number", bad(error), className)}
+    <NumberInput aria-label={label} kind={kind} {...props} {...cell(error)} className={cn("h-9 text-right stat-number", bad(error), className)}
       value={typedText(value, kind)} onChange={(e) => onValue(e.target.value)}
-      onBlur={(e) => { const n = typedNumber(e.target.value, kind); if (typeof value === "string" && !Number.isNaN(n)) onValue(n); }} />
+      onBlur={() => { const n = typedNumber(value, kind); if (typeof value === "string" && !Number.isNaN(n)) onValue(n); }} />
   );
 }
 
@@ -187,9 +187,9 @@ function TxReview({ review, currency }: { review: Review; currency: string }) {
     const sums = [...by].filter(([, n]) => n);
     return (sums.length ? sums : [[currency, 0] as const]).map(([c, n]) => formatMoney(n, c)).join(" + ");
   };
-  // Also a prop: the rows are drawn again only when they change, or when the language does.
-  const lang = getLanguage();
-  const lines = (wide: boolean) => rows.map((r, i) => <TxLine key={i} r={r} i={i} wide={wide} foreign={foreignCurrency(review, r)} lang={lang} />);
+  // Also props: the rows are drawn again only when they change, or when the language does or amounts are hidden.
+  const lang = getLanguage(), hidden = valuesHidden();
+  const lines = (wide: boolean) => rows.map((r, i) => <TxLine key={i} r={r} i={i} wide={wide} foreign={foreignCurrency(review, r)} lang={lang} hidden={hidden} />);
   return (
     <div>
       <div className="grid grid-cols-1 gap-2 border-y border-border p-4 sm:grid-cols-3">
@@ -212,7 +212,7 @@ function TxReview({ review, currency }: { review: Review; currency: string }) {
   );
 }
 
-const TxLine = memo(function TxLine({ r, i, wide, foreign }: { r: TxRow; i: number; wide: boolean; foreign: string | null; lang: string }) {
+const TxLine = memo(function TxLine({ r, i, wide, foreign }: { r: TxRow; i: number; wide: boolean; foreign: string | null; lang: string; hidden: boolean }) {
   const skipped = isSkipped(r), err = rowErrors("transactions", r);
   const faded = skipped && r.mark !== "likely"; // a likely one is still for the user to decide
   // What the account already has is never saved again, so there is nothing to tick.
@@ -324,7 +324,7 @@ function HoldingTable({ rows }: { rows: HoldingRow[] }) {
               <td className="px-2 py-1.5">{classCell(r, i, ["stock", "etf", "crypto", "gold", "silver", "fund", "bond", "other"])}</td>
               <td className="px-2 py-1.5"><NumberCell label={t("portfolio.quantity")} kind="quantity" className="w-28" error={err.quantity} value={r.quantity} onValue={(quantity) => updateRow(i, { quantity })} /></td>
               <td className="px-2 py-1.5"><NumberCell label={t("import.avgPriceLong")} kind="quantity" className="w-28" error={err.avg_cost} value={r.avg_cost} onValue={(avg_cost) => updateRow(i, { avg_cost })} /></td>
-              <td className="px-2 py-1.5"><NumberCell label={t("import.currentPrice")} kind="quantity" className="w-28" error={err.price} value={r.price} onValue={(price) => updateRow(i, { price })} /></td>
+              <td className="px-2 py-1.5"><NumberCell label={t("import.currentPrice")} kind="quantity" isPublic className="w-28" error={err.price} value={r.price} onValue={(price) => updateRow(i, { price })} /></td>
               <td className="px-2 py-1.5">{currencyCell(r, i)}</td>
               <td className="px-2">{removeButton(i)}</td>
             </tr>

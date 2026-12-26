@@ -992,6 +992,7 @@ const pl: Messages = {
   "plan.rentPh": "Czynsz",
   "plan.amount": "Kwota",
   "plan.currency": "Waluta",
+  "plan.newCurrencyAmount": "Wpisz kwotę w nowej walucie",
   "plan.frequency": "Częstotliwość",
   "plan.dayOfMonth": "Dzień miesiąca",
   "plan.note2": "Notatka",

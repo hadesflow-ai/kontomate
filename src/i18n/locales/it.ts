@@ -992,6 +992,7 @@ const it: Messages = {
   "plan.rentPh": "Affitto",
   "plan.amount": "Importo",
   "plan.currency": "Valuta",
+  "plan.newCurrencyAmount": "Inserisci l’importo nella nuova valuta",
   "plan.frequency": "Frequenza",
   "plan.dayOfMonth": "Giorno del mese",
   "plan.note2": "Nota",
