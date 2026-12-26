@@ -673,7 +673,7 @@ const fr: Messages = {
   "settings.notifications": "Notifications",
   "settings.notificationsText": "Les alertes, rappels d’investissement et le rapport mensuel s’affichent ici dans l’app, et en notification sur cet ordinateur tant que KontoMate est ouvert.",
   "settings.monthlyReport": "Rapport mensuel",
-  "settings.monthlyReportText": "Rapport mensuel IA le 1er",
+  "settings.monthlyReportText": "Les chiffres du mois précédent, dans les premiers jours du mois, avec l’IA si vous avez ajouté une clé",
   "settings.exportFailed": "L’export a échoué",
   "settings.deleted": "Toutes les données financières ont été supprimées",
   "settings.deletedText": "{count, plural, =0 {Vos sauvegardes sont supprimées aussi.} one {# sauvegarde reste dans le dossier des sauvegardes.} other {# sauvegardes restent dans le dossier des sauvegardes.}}",
@@ -1444,7 +1444,7 @@ const fr: Messages = {
   "reports.months": "Mois",
   "reports.created": "Créé le {date}",
   "reports.empty": "Pas encore de rapport",
-  "reports.emptyText": "Avec une clé d’IA, le premier rapport est rédigé le 1er pour le mois précédent. Il apparaît ici, avec une notification dans l’app.",
+  "reports.emptyText": "Le premier rapport arrive dans les premiers jours du mois, sur le mois précédent. Il apparaît ici, avec une notification dans l’app.",
 
   // callback
 

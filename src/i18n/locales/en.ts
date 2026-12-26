@@ -672,7 +672,7 @@ const en = {
   "settings.notifications": "Notifications",
   "settings.notificationsText": "Alerts, investment reminders and the monthly report show here in the app, and as a notification on this computer while KontoMate is open.",
   "settings.monthlyReport": "Monthly report",
-  "settings.monthlyReportText": "Monthly AI report on the 1st",
+  "settings.monthlyReportText": "Last month's figures, in the first days of the month, with AI if you added a key",
   "settings.exportFailed": "Export failed",
   "settings.deleted": "All financial data was deleted",
   "settings.deletedText": "{count, plural, =0 {Your backups are gone too.} one {# backup is still in the backups folder.} other {# backups are still in the backups folder.}}",
@@ -1443,7 +1443,7 @@ const en = {
   "reports.months": "Months",
   "reports.created": "Created on {date}",
   "reports.empty": "No reports yet",
-  "reports.emptyText": "With an AI key, the first report is written on the 1st for the previous month. It shows up here, with a notification in the app.",
+  "reports.emptyText": "The first report comes in the first days of a month, about the month before. It shows up here, with a notification in the app.",
 
   // callback
 

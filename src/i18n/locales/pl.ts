@@ -673,7 +673,7 @@ const pl: Messages = {
   "settings.notifications": "Powiadomienia",
   "settings.notificationsText": "Alerty, przypomnienia o inwestycjach i raport miesięczny pojawiają się tutaj w aplikacji oraz jako powiadomienie na tym komputerze, gdy KontoMate jest otwarty.",
   "settings.monthlyReport": "Raport miesięczny",
-  "settings.monthlyReportText": "Miesięczny raport AI 1. dnia miesiąca",
+  "settings.monthlyReportText": "Liczby z poprzedniego miesiąca, w pierwszych dniach nowego, z pomocą AI, jeśli dodasz klucz",
   "settings.exportFailed": "Eksport nie powiódł się",
   "settings.deleted": "Usunięto wszystkie dane finansowe",
   "settings.deletedText": "{count, plural, =0 {Kopie zapasowe też zostały usunięte.} one {# kopia pozostaje w folderze kopii.} few {# kopie pozostają w folderze kopii.} other {# kopii pozostaje w folderze kopii.}}",
@@ -1444,7 +1444,7 @@ const pl: Messages = {
   "reports.months": "Miesiące",
   "reports.created": "Utworzono {date}",
   "reports.empty": "Brak raportów",
-  "reports.emptyText": "Z kluczem AI pierwszy raport powstaje 1. dnia za poprzedni miesiąc. Pojawi się tutaj, z powiadomieniem w aplikacji.",
+  "reports.emptyText": "Pierwszy raport pojawia się w pierwszych dniach miesiąca i dotyczy poprzedniego. Znajdziesz go tutaj, z powiadomieniem w aplikacji.",
 
   // callback
 

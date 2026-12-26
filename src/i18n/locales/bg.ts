@@ -673,7 +673,7 @@ const bg: Messages = {
   "settings.notifications": "Известия",
   "settings.notificationsText": "Сигналите, напомнянията за инвестиции и месечният отчет се показват тук в приложението и като известие на този компютър, докато KontoMate е отворен.",
   "settings.monthlyReport": "Месечен отчет",
-  "settings.monthlyReportText": "Месечен AI отчет на 1-во число",
+  "settings.monthlyReportText": "Числата за миналия месец, в първите дни на новия, с AI, ако сте добавили ключ",
   "settings.exportFailed": "Експортът не успя",
   "settings.deleted": "Всички финансови данни са изтрити",
   "settings.deletedText": "{count, plural, =0 {Резервните копия също са изтрити.} one {# резервно копие остава в папката с копия.} other {# резервни копия остават в папката с копия.}}",
@@ -1444,7 +1444,7 @@ const bg: Messages = {
   "reports.months": "Месеци",
   "reports.created": "Създаден на {date}",
   "reports.empty": "Още няма отчети",
-  "reports.emptyText": "С AI ключ първият отчет се пише на 1-во число за предишния месец. Появява се тук, с известие в приложението.",
+  "reports.emptyText": "Първият отчет идва в първите дни на месеца, за предишния месец. Появява се тук, с известие в приложението.",
 
   // callback
 

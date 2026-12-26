@@ -673,7 +673,7 @@ const de: Messages = {
   "settings.notifications": "Benachrichtigungen",
   "settings.notificationsText": "Warnungen, Investment-Erinnerungen und der Monatsbericht erscheinen hier in der App und als Mitteilung auf diesem Computer, solange KontoMate geöffnet ist.",
   "settings.monthlyReport": "Monatsbericht",
-  "settings.monthlyReportText": "Monatlicher KI-Bericht am 1.",
+  "settings.monthlyReportText": "Die Zahlen des Vormonats, in den ersten Tagen des Monats, mit KI, wenn du einen Schlüssel hinzugefügt hast",
   "settings.exportFailed": "Export fehlgeschlagen",
   "settings.deleted": "Alle Finanzdaten wurden gelöscht",
   "settings.deletedText": "{count, plural, =0 {Auch deine Sicherungen sind gelöscht.} one {# Sicherung liegt noch im Sicherungsordner.} other {# Sicherungen liegen noch im Sicherungsordner.}}",
@@ -1444,7 +1444,7 @@ const de: Messages = {
   "reports.months": "Monate",
   "reports.created": "Erstellt am {date}",
   "reports.empty": "Noch keine Berichte",
-  "reports.emptyText": "Mit KI-Schlüssel wird der erste Bericht am 1. für den Vormonat geschrieben. Er erscheint hier, mit einer Benachrichtigung in der App.",
+  "reports.emptyText": "Der erste Bericht kommt in den ersten Tagen eines Monats, über den Vormonat. Er erscheint hier, mit einer Benachrichtigung in der App.",
 
   // callback
 

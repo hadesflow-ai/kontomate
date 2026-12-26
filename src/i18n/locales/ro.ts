@@ -673,7 +673,7 @@ const ro: Messages = {
   "settings.notifications": "Notificări",
   "settings.notificationsText": "Alertele, mementourile de investiții și raportul lunar apar aici în aplicație și ca notificare pe acest computer cât timp KontoMate este deschis.",
   "settings.monthlyReport": "Raport lunar",
-  "settings.monthlyReportText": "Raport lunar cu AI pe 1 ale lunii",
+  "settings.monthlyReportText": "Cifrele lunii trecute, în primele zile ale lunii, cu AI dacă ai adăugat o cheie",
   "settings.exportFailed": "Exportul a eșuat",
   "settings.deleted": "Toate datele financiare au fost șterse",
   "settings.deletedText": "{count, plural, =0 {Au fost șterse și copiile de rezervă.} one {# copie rămâne în folderul de copii.} few {# copii rămân în folderul de copii.} other {# de copii rămân în folderul de copii.}}",
@@ -1444,7 +1444,7 @@ const ro: Messages = {
   "reports.months": "Luni",
   "reports.created": "Creat pe {date}",
   "reports.empty": "Încă nu există rapoarte",
-  "reports.emptyText": "Cu o cheie AI, primul raport se scrie pe 1 pentru luna anterioară. Apare aici, cu o notificare în aplicație.",
+  "reports.emptyText": "Primul raport vine în primele zile ale lunii, despre luna trecută. Apare aici, cu o notificare în aplicație.",
 
   // callback
 

@@ -32,6 +32,8 @@ await inEveryLanguage((lang) => {
   const wrong = articles.flatMap((a) => a.text[lang].body.split(settings).slice(1).map((x) => x.slice(0, 40))).filter((x) => !sections.some((s) => x.startsWith(s)));
   check(`${lang}: help articles name the page and its sections as the app does`, !lost.length && !wrong.length, { lost, wrong });
   check(`${lang}: exporting is one JSON file, and reading a file always needs AI`, !body("privacy-data", lang).includes("CSV") && !/CSV, Excel/.test(body("import-problems", lang)), body("import-problems", lang).slice(0, 160));
+  const report = `${t("reports.emptyText")} ${t("settings.monthlyReportText")} ${body("alerts-notifications", lang)}`;
+  check(`${lang}: the monthly report needs no AI, and has no fixed day`, !/\b(AI|KI|IA)\b/.test(t("reports.emptyText")) && !/1st|1-во|am 1\.|día 1|1er|giorno 1|1\. dnia|pe 1/.test(report), report);
 });
 check("all languages were checked", LANGUAGES.length === 8);
 done();
