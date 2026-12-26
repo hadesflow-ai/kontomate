@@ -978,6 +978,18 @@ BEGIN
   ON CONFLICT (account_id, as_of) DO UPDATE SET amount = EXCLUDED.amount, currency = EXCLUDED.currency;
 END $$;
 
+-- An older version ran on this data since the last start (openDb in server/db.ts). Its syncs stored payments again under
+-- ids of its own, so the next sync reads all the bank has and sorts them out (api.store_bank_rows). Its cash balance
+-- didn't follow the payments, and where it deleted everything, the balance they count from goes too.
+CREATE OR REPLACE FUNCTION api.after_older_version() RETURNS void
+LANGUAGE plpgsql AS $$
+BEGIN
+  UPDATE accounts SET sync_version = 0;
+  UPDATE accounts a SET anchor_amount = NULL, anchor_date = NULL, anchor_seq = NULL
+  WHERE a.anchor_date IS NOT NULL AND NOT EXISTS (SELECT 1 FROM balance_snapshots s WHERE s.account_id = a.id);
+  PERFORM api.roll_balance(a.id) FROM accounts a;
+END $$;
+
 -- Set the balance of a manual account ("Пари в брой" or another manual one), or of an imported bank or
 -- credit card account: { id, amount, as_of? } (a card: minus what is owed; as_of: the day it was so, default
 -- today). The balance then follows the transactions from there.
@@ -3977,6 +3989,17 @@ BEGIN
     END LOOP;
   END LOOP;
 
+  -- A payment that has its row, stored once more under an id 0.1.2 gave it: a copy, not one of the payments below.
+  IF old_rows THEN
+    FOR m IN
+      SELECT DISTINCT ON (t.id) t.id, got[i.ord] AS stays FROM unnest(inc) i JOIN transactions t ON t.account_id = p_acc AND t.external_id = ANY(i.ids) AND t.currency = i.currency
+      CROSS JOIN LATERAL api.bank_side(t) b WHERE got[i.ord] IS NOT NULL AND t.id <> ALL(used) AND b.day = i.day AND abs(b.amount) = abs(i.amount) ORDER BY t.id, i.ord
+    LOOP
+      PERFORM api.hand_over(m.id, m.stays);
+      extra := extra || m.id;
+    END LOOP;
+  END IF;
+
   -- The rest by likeness, the likeliest pair first: 5 a pending payment under its id (day and amount may change),
   -- 6 the bank reworded or moved a payment: its complete list no longer has the old version (its first day may be
   -- listed in part, and some banks give fewer days than asked for, but never less than two weeks), 7 a pending payment that booked, 8 and 9 the row of a statement merged into this account.
@@ -3984,7 +4007,7 @@ BEGIN
     SELECT i.ord, s.id FROM (SELECT * FROM unnest(inc) x WHERE got[x.ord] IS NULL) i
     JOIN (SELECT t.id, t.external_id, t.currency, t.is_pending, v.*, b.descr, b.cp, b.synced, f.period_to FROM transactions t
           CROSS JOIN LATERAL api.bank_side(t) b CROSS JOIN LATERAL api.faces(t) v LEFT JOIN imported_files f ON f.id = t.import_id
-          WHERE t.account_id = p_acc AND t.id <> ALL(used) AND (t.booked_at BETWEEN lo - 30 AND hi + 5 OR t.bank_values IS NOT NULL)) s
+          WHERE t.account_id = p_acc AND t.id <> ALL(used || extra) AND (t.booked_at BETWEEN lo - 30 AND hi + 5 OR t.bank_values IS NOT NULL)) s
       ON s.currency = i.currency AND (s.amount = i.amount OR (s.amount = -i.amount AND (NOT i.known OR (old_rows AND s.synced))) OR (s.is_pending AND s.external_id = ANY(i.ids || i.ext)))
     CROSS JOIN LATERAL (SELECT api.similar_text(concat_ws(' ', i.descr, i.cp), concat_ws(' ', s.descr, s.cp)) AS alike,
       api.row_text(i.descr, i.cp) AS i_txt, api.row_text(s.descr, s.cp) AS s_txt) w
@@ -4001,13 +4024,16 @@ BEGIN
     got[m.ord] := m.id; used := used || m.id;
   END LOOP;
 
-  -- What the user deleted stays deleted: one listed payment for each, after every row found its own.
+  -- What the user deleted stays deleted: one listed payment for each, after every row found its own. A row that came
+  -- after that under an id of 0.1.2 is the same payment, stored again when the user went back to it for a while.
   FOR m IN
-    SELECT i.ord, i.ext, i.day, d.id FROM unnest(inc) i JOIN deleted_transactions d ON d.account_id = p_acc AND d.currency = i.currency AND abs(d.amount) = abs(i.amount)
+    SELECT i.ord, i.ext, i.day, d.id, t.id AS again FROM unnest(inc) i LEFT JOIN transactions t ON t.id = got[i.ord] JOIN deleted_transactions d ON d.account_id = p_acc AND d.currency = i.currency AND abs(d.amount) = abs(i.amount)
       AND ((d.external_id = ANY(i.ids || i.ext) AND abs(d.booked_at - i.day) <= 5) OR (d.booked_at = i.day AND d.txt = md5(api.row_text(i.descr, i.cp))))
-    WHERE got[i.ord] IS NULL ORDER BY d.external_id = i.ext DESC, abs(d.booked_at - i.day), d.id, i.ord
+    WHERE got[i.ord] IS NULL OR (old_rows AND t.external_id = ANY(i.ids) AND t.created_at > d.created_at AND t.note IS NULL AND t.category_source IS DISTINCT FROM 'user')
+    ORDER BY t.id IS NOT NULL, d.external_id = i.ext DESC, abs(d.booked_at - i.day), d.id, i.ord
   LOOP
-    CONTINUE WHEN got[m.ord] IS NOT NULL OR m.id = ANY(tomb);
+    CONTINUE WHEN got[m.ord] IS DISTINCT FROM m.again OR m.id = ANY(tomb);
+    IF m.again IS NOT NULL THEN extra := extra || m.again; END IF;
     got[m.ord] := 0; tomb := tomb || m.id;
     UPDATE deleted_transactions SET external_id = m.ext, booked_at = m.day WHERE id = m.id;
   END LOOP;
@@ -4022,7 +4048,7 @@ BEGIN
             AND (api.norm_text(x.descr) <> '' OR i.amount <> b.amount OR api.norm_text(x.cp) = api.norm_text(b.cp))
           ORDER BY i.amount = b.amount DESC, i.ord LIMIT 1) AS stays
       FROM transactions t CROSS JOIN LATERAL api.bank_side(t) b
-      WHERE t.account_id = p_acc AND b.synced AND b.day > full_from AND t.id <> ALL(used)
+      WHERE t.account_id = p_acc AND b.synced AND b.day > full_from AND t.id <> ALL(used || extra)
     LOOP
       CONTINUE WHEN m.stays IS NULL;
       PERFORM api.hand_over(m.id, m.stays);

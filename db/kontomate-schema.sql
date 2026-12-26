@@ -797,6 +797,25 @@ DO $$ BEGIN
       AND (c.provider = 'manual' OR (c.provider = 'import' AND a.kind IN ('bank', 'credit_card')));
   END IF;
 END $$;
+-- Someone may go back to 0.1.2 for a while and update again. Its accounts.set_balance keeps a cash count only as the
+-- balance of that day, and any other balance without its moment. The database notes both here as this version counts,
+-- or it would forget the one and count rows of that day twice on top of the other. This version's own set_balance
+-- stores the moment itself and leaves the balance to api.roll_balance.
+CREATE OR REPLACE FUNCTION api.note_old_set_balance() RETURNS trigger
+LANGUAGE plpgsql AS $$
+DECLARE callers text;
+BEGIN
+  GET DIAGNOSTICS callers = PG_CONTEXT;
+  IF callers NOT LIKE '%api.f_accounts\_\_set\_balance(%' OR callers LIKE '%api.roll\_balance(%' THEN RETURN NEW; END IF;
+  IF TG_TABLE_NAME = 'balance_snapshots' THEN
+    UPDATE accounts SET anchor_amount = NEW.amount, anchor_date = NEW.as_of, anchor_seq = nextval('transactions_id_seq') WHERE id = NEW.account_id;
+  ELSIF NEW.anchor_seq IS NOT DISTINCT FROM OLD.anchor_seq THEN
+    NEW.anchor_seq := nextval('transactions_id_seq');
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE OR REPLACE TRIGGER note_old_set_balance BEFORE UPDATE ON accounts FOR EACH ROW EXECUTE FUNCTION api.note_old_set_balance();
+CREATE OR REPLACE TRIGGER note_old_set_balance AFTER INSERT OR UPDATE ON balance_snapshots FOR EACH ROW EXECUTE FUNCTION api.note_old_set_balance();
 
 -- Bills: the latest charge of a detected subscription, and the price before it changed (two charges in a
 -- row at a new amount; one odd charge is never a price change).
