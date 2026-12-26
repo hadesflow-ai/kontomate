@@ -103,6 +103,11 @@ CREATE TABLE IF NOT EXISTS accounts (
 -- Only the country and the last 4 characters of an IBAN are kept (02.12.2026, data minimisation; api.short_iban).
 UPDATE accounts SET iban = left(upper(replace(iban, ' ', '')), 2) || '…' || right(upper(replace(iban, ' ', '')), 4)
 WHERE iban IS NOT NULL AND upper(replace(iban, ' ', '')) ~ '^[A-Z]{2}[0-9]{2}[A-Z0-9]{8,30}$';
+-- 0.1.2 named a bank's account by its full IBAN when the bank gave no other name. Only the account's own number in a bank
+-- connection is shortened: any other name was typed by the user.
+UPDATE accounts a SET name = a.iban FROM connections c
+WHERE c.id = a.connection_id AND c.provider = 'enable_banking' AND upper(replace(a.name, ' ', '')) ~ '^[A-Z]{2}[0-9]{2}[A-Z0-9]{8,30}$'
+  AND a.iban = left(upper(replace(a.name, ' ', '')), 2) || '…' || right(upper(replace(a.name, ' ', '')), 4);
 
 -- Daily cash balance per account (banks, broker cash). Latest row = current balance.
 CREATE TABLE IF NOT EXISTS balance_snapshots (

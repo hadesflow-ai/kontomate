@@ -1,5 +1,5 @@
 // Accounts added by hand, cards, one real account held twice, and merging.
-import { account, balance, file, row, setNow, undoFile } from "./bank.mjs";
+import { account, asAdmin, balance, file, row, setNow, startAgain, undoFile } from "./bank.mjs";
 import { check, finish, openTestDb } from "./lib.mjs";
 
 setNow("2026-12-20");
@@ -132,6 +132,25 @@ const texts = async (id) => (await list(id)).items.map((r) => `${r.booked_at.sli
   await db.internal("sync.store", { provider: "enable_banking", connection: { external_id: "consent-Tokuda-2", name: "Tokuda", institution: "Tokuda" },
     accounts: [{ external_id: "uid-Tokuda-2", name: "Tokuda", kind: "bank", currency: "EUR", iban: "BG11CREX93000000008888", transactions: [] }] });
   check("and comes back in euro with its history", [(await account(db, old)).currency, (await list(old)).total], ["EUR", 1]);
+}
+
+// 0.1.2 named a bank's account by its full IBAN when the bank gave no other name.
+{
+  const full = "BG80UBBS88881000005501", other = "DE89370400440532013000";
+  const named = async (name, iban = full, provider = "enable_banking") => (await db.one(`WITH c AS (
+      INSERT INTO connections (provider, external_id, name) VALUES ($1, gen_random_uuid()::text, 'Bank') RETURNING id)
+    INSERT INTO accounts (connection_id, external_id, name, kind, currency, iban) SELECT id, gen_random_uuid()::text, $2, 'bank', 'EUR', $3 FROM c RETURNING id`, [provider, name, iban])).id;
+  const names = async (ids) => (await db.all("SELECT name FROM accounts WHERE id = ANY($1) ORDER BY id", [ids])).map((r) => r.name);
+  const short = [await named(full, "BG…5501"), await named("bg80 ubbs 8888 1000 0055 01", "BG…5501"), await named(full), await named(other, "DE…3000")];
+  const typed = ["Savings", `Savings ${full}`, other, "BG 2024 savings", "BG…5501"];
+  const kept = [...await Promise.all(typed.map((name) => named(name, "BG…5501"))), await named(full, "BG…5501", "import"), await named(full, "BG…5501", "manual")];
+  const before = await names(kept);
+  await startAgain(db);
+  check("a full IBAN as a bank account's name is shortened like the number itself", await names(short), ["BG…5501", "BG…5501", "BG…5501", "DE…3000"]);
+  check("a name somebody typed stays, also one that is a number", [await names(kept), before.length], [before, 7]);
+  await db.finance("accounts.update", { id: short[0], name: "Everyday" });
+  await startAgain(db);
+  check("once is enough", await names(short), ["Everyday", "BG…5501", "BG…5501", "DE…3000"]);
 }
 
 finish("accounts");
