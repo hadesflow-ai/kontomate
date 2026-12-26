@@ -5,11 +5,11 @@ import { intlLocale, tMaybe } from "@/i18n";
 // group 5+ digits). Older browsers read "always" as true and fall back to the locale default.
 const ALWAYS_GROUP = "always" as unknown as boolean;
 const cache = new Map<string, Intl.NumberFormat>();
-function nf(min: number, max: number, currency?: string): Intl.NumberFormat {
-  const key = `${intlLocale()}|${min}|${max}|${currency ?? ""}`;
+function nf(min: number, max: number, currency?: string, group = true): Intl.NumberFormat {
+  const key = `${intlLocale()}|${min}|${max}|${currency ?? ""}|${group}`;
   let f = cache.get(key);
   if (!f) {
-    const base = { minimumFractionDigits: min, maximumFractionDigits: max, useGrouping: ALWAYS_GROUP };
+    const base = { minimumFractionDigits: min, maximumFractionDigits: max, useGrouping: group && ALWAYS_GROUP };
     try {
       f = new Intl.NumberFormat(intlLocale(), currency ? { ...base, style: "currency", currency, currencyDisplay: "narrowSymbol" } : base);
     } catch {
@@ -58,6 +58,9 @@ export function formatNumber(value: unknown, maxDigits = 8): string {
   if (n === null) return "—";
   return nf(0, maxDigits).format(n);
 }
+
+/** A plain number for a form field, never masked (numText in lib/validate.ts, which reads it back). */
+export const fieldNumber = (n: number, minDigits: number, group = true) => `${n < 0 ? "-" : ""}${nf(minDigits, 12, undefined, group).format(Math.abs(n))}`;
 
 // 1 234,56 € · 420 € · 1,5 лв. · 99.90 USD · €1,234 — the amounts that show up in free text.
 const AMOUNT_IN_TEXT = /[−+-]?\d+(?:[\s\u00a0\u202f.,']\d{3})*(?:[.,]\d+)?\s?(?:€|EUR|лв\.?|BGN|zł|PLN|lei|RON|USDT|USDC|USD|\$)|[€$]\s?\d+(?:[\s\u00a0\u202f.,']\d+)*/g;

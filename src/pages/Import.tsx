@@ -26,31 +26,31 @@ import { bytesToBase64, imageToJpegBase64 } from "@/lib/image";
 import { getLanguage, t, tMaybe, type MessageKey } from "@/i18n";
 import { accountLabel, displayName } from "@/lib/seed-names";
 import type { Account, CoverageAccount } from "@/lib/finance-types";
-import { amountError, dateError, parseNum, quantityError } from "@/lib/validate";
+import { amountError, dateError, parseNum, quantityError, typedNumber, typedText, type NumberKind, type Typed } from "@/lib/validate";
+import { NumberInput } from "@/components/finance/NumberInput";
 
 type Kind = "transactions" | "holdings" | "purchases";
 /** `skip` (an unticked row) and `exists` (the account has it already) are review-only state, stripped before saving. */
-interface TxRow { date: string; amount: number; description: string; counterparty?: string | null; currency?: string | null; skip?: boolean; exists?: boolean }
-interface HoldingRow { symbol: string; name: string; asset_class: string; quantity: number; avg_cost?: number | null; price?: number | null; currency: string }
-interface PurchaseRow { date: string; symbol: string; name?: string | null; asset_class?: string | null; quantity: number; ref?: string | null; line?: number | null; unit_price?: number | null; total: number | null; currency: string; file?: string; sha?: string }
+interface TxRow { date: string; amount: Typed; description: string; counterparty?: string | null; currency?: string | null; skip?: boolean; exists?: boolean }
+interface HoldingRow { symbol: string; name: string; asset_class: string; quantity: Typed; avg_cost?: Typed; price?: Typed; currency: string }
+interface PurchaseRow { date: string; symbol: string; name?: string | null; asset_class?: string | null; quantity: Typed; ref?: string | null; line?: number | null; unit_price?: number | null; total: Typed; currency: string; file?: string; sha?: string }
 type Row = TxRow | HoldingRow | PurchaseRow;
 
 // The cells of a row that can't be saved (INPUT-CHECKS): a real date 1900-2100, quantity > 0, prices and
 // totals not negative, everything within 1e12. The server checks the same (row_invalid / purchase_row_invalid).
 type RowErrors = Partial<Record<"date" | "amount" | "quantity" | "avg_cost" | "price" | "total", string>>;
-const str = (v: number | null | undefined) => (v === null || v === undefined ? "" : String(v));
-const req = (s: string) => (s.trim() === "" ? "NaN" : s);
+const req = <T extends Typed>(v: T) => (typedNumber(v) === null ? "?" : v);
 function rowErrors(kind: Kind, row: Row): RowErrors {
   if (kind === "transactions") {
     const r = row as TxRow;
-    return { date: dateError(req(r.date)), amount: amountError(req(str(r.amount)), { negative: true }) };
+    return { date: dateError(r.date || "?"), amount: amountError(req(r.amount), { negative: true }) };
   }
   if (kind === "purchases") {
     const r = row as PurchaseRow;
-    return { date: dateError(req(r.date)), quantity: quantityError(req(str(r.quantity))), total: amountError(str(r.total)) };
+    return { date: dateError(r.date || "?"), quantity: quantityError(req(r.quantity)), total: amountError(r.total) };
   }
   const r = row as HoldingRow;
-  return { quantity: quantityError(req(str(r.quantity))), avg_cost: amountError(str(r.avg_cost)), price: amountError(str(r.price)) };
+  return { quantity: quantityError(req(r.quantity)), avg_cost: amountError(r.avg_cost, { kind: "quantity" }), price: amountError(r.price, { kind: "quantity" }) };
 }
 /** aria for a cell with a bad value (it also gets a red border); the message is the line above the Save button. */
 const cell = (err: string | undefined) => ({ "aria-invalid": !!err, "aria-describedby": err ? "import-row-error" : undefined });
@@ -298,7 +298,7 @@ const Import = () => {
     setSaving(true);
     try {
       if (kind === "transactions") {
-        const rows = (result.rows as TxRow[]).filter((x) => !x.skip).map(({ skip: _skip, exists: _exists, ...x }) => x);
+        const rows = (result.rows as TxRow[]).filter((x) => !x.skip).map(({ skip: _skip, exists: _exists, ...x }) => ({ ...x, amount: typedNumber(x.amount) }));
         const closingAmount = closing.trim() ? parseNum(closing) : null;
         const target = accountChoice === "new"
           ? { new_account: { ...newAccount, bank: newAccount.bank.trim(), name: newAccount.name.trim() } }
@@ -315,7 +315,7 @@ const Import = () => {
         if (r.inserted > 0) void categorizeNow();
       } else if (kind === "purchases") {
         // Each lot says which file it came from, so undoing that file's import removes exactly its lots.
-        const rows = (result.rows as PurchaseRow[]).map(({ file: _file, sha, ...r }) => ({ ...r, file_sha256: sha }));
+        const rows = (result.rows as PurchaseRow[]).map(({ file: _file, sha, ...r }) => ({ ...r, quantity: typedNumber(r.quantity, "quantity"), total: typedNumber(r.total), file_sha256: sha }));
         const r = await finance<PurchasesSaved>("portfolio.record_purchases", { platform, rows, files: savedSources() });
         const months = r.months.map((m) => `${m.name} (${formatPeriod(m.period)})`).join(", ");
         toast({
@@ -323,7 +323,9 @@ const Import = () => {
           description: [r.skipped ? t("import.purchasesSkipped", { count: r.skipped }) : "", months ? t("import.monthsMarked", { months }) : ""].filter(Boolean).join(" ") || undefined,
         });
       } else {
-        const r = await finance<{ imported: number }>("portfolio.import_holdings", { platform, rows: result.rows, files: savedSources() });
+        const holdingRows = (result.rows as HoldingRow[]).map((r) => ({ ...r, quantity: typedNumber(r.quantity, "quantity"),
+          avg_cost: typedNumber(r.avg_cost, "quantity"), price: typedNumber(r.price, "quantity") }));
+        const r = await finance<{ imported: number }>("portfolio.import_holdings", { platform, rows: holdingRows, files: savedSources() });
         toast({ title: t("import.importedHoldings", { count: r.imported }), description: t("import.replaced", { platform }) });
       }
       setResult(null);
@@ -341,7 +343,6 @@ const Import = () => {
   const updateRow = (i: number, patch: Partial<TxRow & HoldingRow & PurchaseRow>) =>
     setResult((r) => r && { ...r, rows: r.rows.map((row, j) => (j === i ? { ...row, ...patch } : row)) });
   const removeRow = (i: number) => setResult((r) => r && { ...r, rows: r.rows.filter((_, j) => j !== i) });
-  const num = (v: string) => Number(v.replace(",", "."));
   const errors = (result?.rows ?? []).map((r) => ((r as TxRow).skip ? {} : rowErrors(kind, r)));
   const firstBad = errors.findIndex((e) => Object.values(e).some(Boolean));
   const badText = firstBad < 0 ? undefined
@@ -506,8 +507,8 @@ const Import = () => {
                             {["gold", "silver", "crypto", "stock", "etf", "fund", "bond", "other"].map((c) => <option key={c} value={c}>{ASSET_CLASS_LABEL[c]}</option>)}
                           </NativeSelect>
                         </td>
-                        <td className="px-2 py-1.5"><Input aria-label={t("portfolio.quantity")} inputMode="decimal" {...cell(errors[i]?.quantity)} className={cn("h-9 w-24 text-right stat-number", errors[i]?.quantity && "border-destructive")} value={r.quantity} onChange={(e) => updateRow(i, { quantity: num(e.target.value) })} /></td>
-                        <td className="px-2 py-1.5"><Input aria-label={t("import.total")} inputMode="decimal" {...cell(errors[i]?.total)} className={cn("h-9 w-28 text-right stat-number", errors[i]?.total && "border-destructive")} value={r.total ?? ""} onChange={(e) => updateRow(i, { total: e.target.value ? num(e.target.value) : null })} /></td>
+                        <td className="px-2 py-1.5"><NumberCell label={t("portfolio.quantity")} kind="quantity" className="w-24" error={errors[i]?.quantity} value={r.quantity} onValue={(quantity) => updateRow(i, { quantity })} /></td>
+                        <td className="px-2 py-1.5"><NumberCell label={t("import.total")} className="w-32" error={errors[i]?.total} value={r.total} onValue={(total) => updateRow(i, { total })} /></td>
                         <td className="px-2 py-1.5"><Input aria-label={t("plan.currency")} className="h-9 w-20" value={r.currency} maxLength={5} onChange={(e) => updateRow(i, { currency: e.target.value.toUpperCase() })} /></td>
                         <td className="px-2"><Button variant="ghost" size="icon" aria-label={t("import.removeRow")} onClick={() => removeRow(i)}><Trash2 className="h-4 w-4" /></Button></td>
                       </tr>
@@ -536,9 +537,9 @@ const Import = () => {
                             {["stock", "etf", "crypto", "gold", "silver", "fund", "bond", "other"].map((c) => <option key={c} value={c}>{ASSET_CLASS_LABEL[c]}</option>)}
                           </NativeSelect>
                         </td>
-                        <td className="px-2 py-1.5"><Input aria-label={t("portfolio.quantity")} inputMode="decimal" {...cell(errors[i]?.quantity)} className={cn("h-9 w-28 text-right stat-number", errors[i]?.quantity && "border-destructive")} value={r.quantity} onChange={(e) => updateRow(i, { quantity: Number(e.target.value.replace(",", ".")) })} /></td>
-                        <td className="px-2 py-1.5"><Input aria-label={t("import.avgPriceLong")} inputMode="decimal" {...cell(errors[i]?.avg_cost)} className={cn("h-9 w-24 text-right stat-number", errors[i]?.avg_cost && "border-destructive")} value={r.avg_cost ?? ""} onChange={(e) => updateRow(i, { avg_cost: e.target.value ? Number(e.target.value.replace(",", ".")) : null })} /></td>
-                        <td className="px-2 py-1.5"><Input aria-label={t("import.currentPrice")} inputMode="decimal" {...cell(errors[i]?.price)} className={cn("h-9 w-24 text-right stat-number", errors[i]?.price && "border-destructive")} value={r.price ?? ""} onChange={(e) => updateRow(i, { price: e.target.value ? Number(e.target.value.replace(",", ".")) : null })} /></td>
+                        <td className="px-2 py-1.5"><NumberCell label={t("portfolio.quantity")} kind="quantity" className="w-28" error={errors[i]?.quantity} value={r.quantity} onValue={(quantity) => updateRow(i, { quantity })} /></td>
+                        <td className="px-2 py-1.5"><NumberCell label={t("import.avgPriceLong")} kind="quantity" className="w-28" error={errors[i]?.avg_cost} value={r.avg_cost} onValue={(avg_cost) => updateRow(i, { avg_cost })} /></td>
+                        <td className="px-2 py-1.5"><NumberCell label={t("import.currentPrice")} kind="quantity" className="w-28" error={errors[i]?.price} value={r.price} onValue={(price) => updateRow(i, { price })} /></td>
                         <td className="px-2 py-1.5"><Input aria-label={t("plan.currency")} className="h-9 w-20" value={r.currency} maxLength={5} onChange={(e) => updateRow(i, { currency: e.target.value.toUpperCase() })} /></td>
                         <td className="px-2"><Button variant="ghost" size="icon" aria-label={t("import.removeRow")} onClick={() => removeRow(i)}><Trash2 className="h-4 w-4" /></Button></td>
                       </tr>
@@ -552,7 +553,7 @@ const Import = () => {
               {kind === "transactions" && (
                 <Field id="im-closing" className="mr-auto w-full sm:w-80" label={targetIsCard ? t("import.closingOwed") : t("import.closingBalance")}
                   hint={t("import.closingHint")} error={closingErr}>
-                  <Input id="im-closing" inputMode="decimal" className="stat-number" value={closing} aria-invalid={!!closingErr}
+                  <NumberInput id="im-closing" signed={!targetIsCard} className="stat-number" value={closing} aria-invalid={!!closingErr}
                     onChange={(e) => setClosing(e.target.value)} />
                 </Field>
               )}
@@ -570,23 +571,38 @@ const Import = () => {
   );
 };
 
-/** Files imported before: a file listed here is refused; "Forget" allows importing it again. */
+/**
+ * A number in a row under review. The row keeps the text while it is typed and gets the number when the field is
+ * left, so typing "2.5" never loses its point.
+ */
+function NumberCell({ value, kind = "money", label, error, className, onValue, signed }: {
+  value: Typed; kind?: NumberKind; label: string; error?: string; className?: string; signed?: boolean; onValue: (v: Typed) => void;
+}) {
+  return (
+    <NumberInput aria-label={label} kind={kind} signed={signed} {...cell(error)} className={cn("h-9 text-right stat-number", error && "border-destructive", className)}
+      value={typedText(value, kind)} onChange={(e) => onValue(e.target.value)}
+      onBlur={(e) => { const n = typedNumber(e.target.value, kind); if (typeof value === "string" && !Number.isNaN(n)) onValue(n); }} />
+  );
+}
+
+/** A row's amount for the totals: 0 while it isn't a number. */
+const amountOf = (r: TxRow) => typedNumber(r.amount) || 0;
+
 /** The transactions review: every row has a tick (unticked rows are not saved), and totals cover the ticked rows. */
 function TxReview({ rows, currency, errors, onChange, onRemove }: {
   rows: TxRow[]; currency: string; errors: RowErrors[];
   onChange: (i: number, patch: Partial<TxRow>) => void; onRemove: (i: number) => void;
 }) {
   const picked = rows.filter((r) => !r.skip);
-  const sumIn = picked.reduce((a, r) => a + (r.amount > 0 ? r.amount : 0), 0);
-  const sumOut = picked.reduce((a, r) => a + (r.amount < 0 ? r.amount : 0), 0);
+  const sumIn = picked.reduce((a, r) => a + Math.max(amountOf(r), 0), 0);
+  const sumOut = picked.reduce((a, r) => a + Math.min(amountOf(r), 0), 0);
   const all = picked.length === rows.length;
   const existing = rows.filter((r) => r.exists).length;
   const here = (r: TxRow) => r.exists && <span className="ml-1 shrink-0 rounded border border-border px-1.5 py-0.5 text-[11px] text-muted-foreground">{t("import.alreadyHere")}</span>;
   const setAll = (on: boolean) => rows.forEach((_, i) => onChange(i, { skip: !on }));
   const amountInput = (r: TxRow, i: number, className: string) => (
-    <Input aria-label={t("accounts.amount")} inputMode="decimal" {...cell(errors[i]?.amount)}
-      className={cn("h-9 text-right stat-number", r.amount > 0 && "text-success", errors[i]?.amount && "border-destructive", className)}
-      value={r.amount} onChange={(e) => onChange(i, { amount: Number(e.target.value.replace(",", ".")) })} />
+    <NumberCell label={t("accounts.amount")} signed className={cn(amountOf(r) > 0 && "text-success", className)} error={errors[i]?.amount}
+      value={r.amount} onValue={(amount) => onChange(i, { amount })} />
   );
   return (
     <div>
@@ -624,7 +640,7 @@ function TxReview({ rows, currency, errors, onChange, onRemove }: {
               <td className="px-4 py-1.5"><Checkbox aria-label={t("import.includeRow")} checked={!r.skip} onCheckedChange={(v) => onChange(i, { skip: v !== true })} /></td>
               <td className="px-2 py-1.5"><Input aria-label={t("accounts.date")} type="date" min="1900-01-01" max="2100-12-31" {...cell(errors[i]?.date)} className={cn("h-9 w-40", errors[i]?.date && "border-destructive")} value={r.date} onChange={(e) => onChange(i, { date: e.target.value })} /></td>
               <td className="px-2 py-1.5"><div className="flex items-center gap-1"><Input aria-label={t("accounts.description")} className="h-9" maxLength={300} value={r.description} onChange={(e) => onChange(i, { description: e.target.value })} />{here(r)}</div></td>
-              <td className="px-2 py-1.5">{amountInput(r, i, "w-28")}</td>
+              <td className="px-2 py-1.5">{amountInput(r, i, "w-32")}</td>
               <td className="px-2"><Button variant="ghost" size="icon" aria-label={t("import.removeRow")} onClick={() => onRemove(i)}><Trash2 className="h-4 w-4" /></Button></td>
             </tr>
           ))}
