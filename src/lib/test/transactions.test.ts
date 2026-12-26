@@ -1,9 +1,9 @@
 /** The transactions list's filters and what the form sends. Run: npm run test:ui-lib transactions */
 import type { Category, Transaction } from "@/lib/finance-types";
-import { daysAgo, setHideValues, todayIso } from "@/lib/format";
+import { daysAgo, isoDay, setHideValues, todayIso } from "@/lib/format";
 import { activate, check, done } from "./setup";
 import {
-  activeFilters, changed, changeFilters, filterQuery, formErrors, formOf, kindOf, listParams, newForm, newTransaction, NO_FILTERS, readFilters, turn,
+  activeFilters, asksToAdd, changed, changeFilters, filterQuery, formErrors, formOf, kindOf, listParams, newForm, newTransaction, NO_FILTERS, readFilters, turn,
 } from "@/lib/transactions";
 
 await activate("en");
@@ -20,7 +20,7 @@ const read = (query: string) => readFilters(new URLSearchParams(query));
   const own = listParams(read("account=7&from=2024-02-01&to=2024-02-29"), " lidl ");
   check("a link opens an account and a range of days",
     same(own, { from: "2024-02-01", to: "2024-02-29", account_id: "7", category_id: undefined, direction: undefined, q: "lidl" }), own);
-  check("only one end: up to today, or from the start", same([read("from=2024-02-01").to, read("to=2024-02-01").from], [todayIso(), "1900-01-01"]));
+  check("only a last day: from the start", read("to=2024-02-01").from === "1900-01-01");
   check("open questions are looked for in all years", read("direction=unknown").period === "all" && read("direction=unknown&period=30").period === "30");
   check("what isn't a filter is left out", same(read("account=x%27&from=2024-13-45&to=&category=1;2&direction=sideways&period=9"), NO_FILTERS), read("account=x%27&from=2024-13-45"));
   for (const query of ["", "period=all", "period=365&account=3", "account=3&category=none&direction=out&from=2024-01-01&to=2024-01-31", "direction=unknown", "direction=unknown&period=90"])
@@ -30,6 +30,21 @@ const read = (query: string) => readFilters(new URLSearchParams(query));
   check("and ends when another period is chosen", same(changeFilters(range, { period: "30" }), NO_FILTERS));
   check("leaving the open questions returns to the usual period", same(changeFilters(read("direction=unknown"), { direction: "" }), NO_FILTERS));
   check("the button on a phone counts the filters in use", activeFilters(read("")) === 0 && activeFilters(read("account=3&direction=in&period=all")) === 3);
+}
+
+// --- addresses other pages link to ---------------------------------------------------------------------------------
+{
+  const link = (query: string) => { const { account_id, category_id, direction, ...days } = listParams(read(query), ""); return { ...days, account_id, category_id, direction }; };
+  const now = new Date(), monthEnd = isoDay(new Date(now.getFullYear(), now.getMonth() + 1, 0));
+  const uncategorised = link("category=none&from=2026-11-01");
+  check("the dashboard's payments without a category: to the end of this month, as they are counted",
+    uncategorised.from === "2026-11-01" && uncategorised.to === monthEnd && uncategorised.category_id === "none" && !uncategorised.direction && !uncategorised.account_id, uncategorised);
+  const unknown = link("direction=unknown");
+  check("the dashboard's payments to ask about: all years, and nothing else narrows them", unknown.from === "1900-01-01" && unknown.to > "2100" && unknown.direction === "unknown" && !unknown.category_id && !unknown.account_id, unknown);
+  const by = new URLSearchParams("add=1");
+  check("the menu's \"By hand\" and the welcome guide open the \"Add account\" dialog", asksToAdd(by) && !asksToAdd(new URLSearchParams("account=3")));
+  check("which is no filter: the page stays at its top", filterQuery(readFilters(by)).size === 0 && same(readFilters(by), NO_FILTERS));
+  check("opened over a chosen list, it closes back to that list", filterQuery(read("account=3"), true).toString() === "account=3&add=1" && filterQuery(read("account=3&add=1")).toString() === "account=3");
 }
 
 // --- the form ------------------------------------------------------------------------------------------------------

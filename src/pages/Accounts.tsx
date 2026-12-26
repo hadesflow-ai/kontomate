@@ -11,7 +11,7 @@ import { ConfirmAction, EmptyState, ErrorState, LoadingRows, Money, Page, Panel 
 import { cn } from "@/lib/utils";
 import { t } from "@/i18n";
 import { displayName } from "@/lib/seed-names";
-import { accountName, changeFilters, filterQuery, listParams, NO_FILTERS, readFilters, type TxFilters } from "@/lib/transactions";
+import { accountName, asksToAdd, changeFilters, filterQuery, listParams, NO_FILTERS, readFilters, type TxFilters } from "@/lib/transactions";
 import { AccountCard } from "@/components/finance/AccountCard";
 import { AddAccountDialog } from "@/components/finance/AddAccountDialog";
 import { Notice } from "@/components/finance/Notice";
@@ -58,7 +58,9 @@ const Accounts = () => {
   // Accounts from statements that are connected by now: both count until they are merged.
   const twins = visible.flatMap((a) => { const other = all.find((o) => o.id === a.same_as); return other ? [{ a, other }] : []; });
   const [merging, setMerging] = useState<{ open: boolean; account?: Account }>({ open: false });
-  const [adding, setAdding] = useState(query.get("add") === "account"); // /accounts?add=account opens the dialog
+  // Only the address says whether this dialog is open, so a link to it also works while this page is already there.
+  const adding = asksToAdd(query);
+  const setAdding = (open: boolean) => setQuery(filterQuery(filters, open), { replace: true });
 
   // A link to a chosen list opens at the list, not at the accounts above it.
   const list = useRef<HTMLDivElement>(null);
@@ -161,7 +163,7 @@ const Accounts = () => {
           </Panel>
         </div>
       </div>
-      <AddAccountDialog open={adding} onOpenChange={(o) => { setAdding(o); if (!o && query.has("add")) show(filters); }} />
+      <AddAccountDialog open={adding} onOpenChange={setAdding} />
       {merging.account && <MergeAccount account={merging.account} targets={mergeTargets(merging.account, all)} open={merging.open} onOpenChange={(open) => setMerging((m) => ({ ...m, open }))} />}
       <TransactionDialog open={dialog.open} tx={dialog.tx} onOpenChange={(o) => setDialog((d) => ({ ...d, open: o }))}
         accounts={all} categories={categories.data?.items ?? []} account={filters.account} />

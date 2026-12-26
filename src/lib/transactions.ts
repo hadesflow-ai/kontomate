@@ -1,5 +1,5 @@
 import type { Account, Category, Transaction } from "@/lib/finance-types";
-import { daysAgo, todayIso, valuesHidden } from "@/lib/format";
+import { daysAgo, isoDay, todayIso, valuesHidden } from "@/lib/format";
 import { t } from "@/i18n";
 import { displayName } from "@/lib/seed-names";
 import { amountError, dateError, MIN_DATE, numText, parseNum } from "@/lib/validate";
@@ -7,6 +7,7 @@ import { amountError, dateError, MIN_DATE, numText, parseNum } from "@/lib/valid
 /**
  * The filters of the transactions list. They live in the page's address, so a link opens a chosen list and Back returns
  * to it: /accounts?account=3&from=2026-01-01&to=2026-01-31, /accounts?period=all, /accounts?direction=unknown.
+ * With only a first day the list runs to the end of this month, like the counts and totals of the dashboard.
  */
 export const PERIODS = ["30", "90", "365", "all", "custom"] as const;
 export type Period = (typeof PERIODS)[number];
@@ -16,21 +17,27 @@ export const NO_FILTERS: TxFilters = { period: "30", from: "", to: "", account: 
 /** Payments whose direction the bank didn't say are looked for in all years: each is a question to answer. */
 const usualPeriod = (direction: string): Period => (direction === "unknown" ? "all" : NO_FILTERS.period);
 
+const endOfMonth = (now = new Date()) => isoDay(new Date(now.getFullYear(), now.getMonth() + 1, 0));
+
 export function readFilters(p: URLSearchParams): TxFilters {
   const get = (key: string, valid: RegExp) => { const v = p.get(key) ?? ""; return valid.test(v) ? v : ""; };
   const day = (key: string) => { const v = p.get(key) ?? ""; return dateError(v) ? "" : v; };
   const direction = get("direction", /^(in|out|unknown)$/);
   const rest = { account: get("account", /^\d+$/), category: get("category", /^(\d+|none)$/), direction };
   const from = day("from"), to = day("to");
-  if (from || to) return { period: "custom", from: from || MIN_DATE, to: to || todayIso(), ...rest };
+  if (from || to) return { period: "custom", from: from || MIN_DATE, to: to || endOfMonth(), ...rest };
   return { period: (get("period", /^(30|90|365|all)$/) as Period) || usualPeriod(direction), from: "", to: "", ...rest };
 }
 
-export function filterQuery(f: TxFilters): URLSearchParams {
+/** /accounts?add=1 opens the "Add account" dialog over the page (the menu's "By hand", the welcome guide). */
+export const asksToAdd = (p: URLSearchParams) => p.has("add");
+
+export function filterQuery(f: TxFilters, add = false): URLSearchParams {
   const p = new URLSearchParams();
   for (const key of ["account", "category", "direction"] as const) if (f[key]) p.set(key, f[key]);
   if (f.period === "custom") { p.set("from", f.from); p.set("to", f.to); }
   else if (f.period !== usualPeriod(f.direction)) p.set("period", f.period);
+  if (add) p.set("add", "1");
   return p;
 }
 
