@@ -17,7 +17,7 @@ import { useToast } from "@/hooks/use-toast";
 import { apiPost, finance, useFinance, useFinanceMutation, useRefreshFinance } from "@/lib/api";
 import { config } from "@/lib/config";
 import { useAuth } from "@/contexts/AuthContext";
-import { ASSET_CLASS_LABEL, formatDate, formatMoney, formatMonthName, formatPeriod } from "@/lib/format";
+import { ASSET_CLASS_LABEL, formatDate, formatMoney, formatMonthName, formatPeriod, todayIso } from "@/lib/format";
 import { Field, Money, NativeSelect, Page, Panel, Stat } from "@/components/finance/ui";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { DeleteImportedAccount, MergeAccount, RenameAccount } from "@/components/finance/ImportedAccountActions";
@@ -85,9 +85,8 @@ async function sha256Hex(file: File): Promise<string> {
 }
 
 const KINDS: Kind[] = ["holdings", "transactions", "purchases"];
-const today = () => new Date().toISOString().slice(0, 10);
 /** A blank purchase row: one gram of gold bought today, in EUR. */
-const blankPurchase = (): PurchaseRow => ({ date: today(), symbol: "XAU", name: null, asset_class: "gold", quantity: 1, ref: null, total: null, currency: "EUR" });
+const blankPurchase = (): PurchaseRow => ({ date: todayIso(), symbol: "XAU", name: null, asset_class: "gold", quantity: 1, ref: null, total: null, currency: "EUR" });
 const DEFAULT_PLATFORM: Record<Kind, string> = { holdings: "Revolut", transactions: "Revolut", purchases: "Tavex" };
 /**
  * Platforms whose statements, exports or screenshots people import (27.11.2026: there are no platform keys; KontoMate
