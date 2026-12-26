@@ -13,6 +13,8 @@ const run = (cmd, args, cwd = root) => {
   const r = spawnSync(cmd, args, { cwd, stdio: "inherit", shell: process.platform === "win32" });
   if (r.status !== 0) process.exit(r.status ?? 1);
 };
+// The filter does nothing, but without one Node 22 on Windows crashes when a path has letters like "ж" or "é".
+const copy = (from, to) => fs.cpSync(from, to, { recursive: true, filter: () => true });
 const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
 const RUNTIME = ["@electric-sql/pglite", "electron-updater"];
 
@@ -21,7 +23,7 @@ run("npm", ["run", "build:desktop"]);
 const stage = path.join(root, "release", "app");
 fs.rmSync(stage, { recursive: true, force: true });
 fs.mkdirSync(stage, { recursive: true });
-for (const d of ["dist", "dist-electron"]) fs.cpSync(path.join(root, d), path.join(stage, d), { recursive: true });
+for (const d of ["dist", "dist-electron"]) copy(path.join(root, d), path.join(stage, d));
 const all = { ...pkg.dependencies, ...pkg.devDependencies };
 fs.writeFileSync(path.join(stage, "package.json"), JSON.stringify({
   name: "kontomate",
@@ -54,7 +56,8 @@ const take = (name, from) => {
   const src = path.join(dir, "node_modules", name);
   if (taken.has(src)) return;
   taken.add(src);
-  fs.cpSync(src, path.join(stage, path.relative(base, src)), { recursive: true });
+  const to = path.join(stage, path.relative(base, src));
+  if (!fs.existsSync(to)) copy(src, to); // one inside another package came along with it
   for (const d of Object.keys(JSON.parse(fs.readFileSync(path.join(src, "package.json"), "utf8")).dependencies ?? {})) take(d, src);
 };
 for (const name of RUNTIME) take(name, base);
