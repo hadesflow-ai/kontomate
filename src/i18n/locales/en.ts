@@ -88,6 +88,16 @@ const en = {
   "chart.netWorthLabel": "Chart of net worth over time",
   "chart.incomeExpensesLabel": "Income and expenses by month",
   "chart.noBreakdown": "No data to break down.",
+  "chart.range": "Period of the chart",
+  "chart.range.1m": "1M",
+  "chart.range.3m": "3M",
+  "chart.range.1y": "1Y",
+  "chart.range.all": "All",
+  "chart.range.1mLong": "1 month",
+  "chart.range.3mLong": "3 months",
+  "chart.range.1yLong": "1 year",
+  "chart.since": "{date}: {amount}, today: {today}",
+  "chart.otherOf": "Other ({names})",
 
   // sync
 
@@ -809,6 +819,7 @@ const en = {
   "budget.heatmap.summary": "{amount} spent on {count, plural, one {# day} other {# days}}",
   "budget.heatmap.day": "{date}: {amount} in {count, plural, one {# payment} other {# payments}}",
   "budget.heatmap.none": "{date}: nothing spent",
+  "budget.heatmap.back": "{date}: {amount} more came back than was spent",
   "budget.heatmap.label": "Spending per day from {from} to {to}",
   "budget.heatmap.less": "Less",
   "budget.heatmap.more": "More",
@@ -1676,6 +1687,8 @@ const en = {
   "cashflow.uncategorised": "Uncategorised",
   "cashflow.surplus": "Left over",
   "cashflow.fromSavings": "From savings",
+  "cashflow.refunds": "Refunds",
+  "cashflow.returned": "Paid back",
   "cashflow.node": "Cash flow",
   "cashflow.chartLabel": "Cash flow: {income} in, {expenses} out",
   "cashflow.in": "Money in",

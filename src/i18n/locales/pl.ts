@@ -89,6 +89,16 @@ const pl: Messages = {
   "chart.netWorthLabel": "Wykres wartości netto w czasie",
   "chart.incomeExpensesLabel": "Przychody i wydatki według miesięcy",
   "chart.noBreakdown": "Brak danych do podziału.",
+  "chart.range": "Okres wykresu",
+  "chart.range.1m": "1M",
+  "chart.range.3m": "3M",
+  "chart.range.1y": "1R",
+  "chart.range.all": "Całość",
+  "chart.range.1mLong": "1 miesiąc",
+  "chart.range.3mLong": "3 miesiące",
+  "chart.range.1yLong": "1 rok",
+  "chart.since": "{date}: {amount}, dziś: {today}",
+  "chart.otherOf": "Inne ({names})",
 
   // sync
 
@@ -810,6 +820,7 @@ const pl: Messages = {
   "budget.heatmap.summary": "{amount} wydane w {count, plural, one {# dzień} few {# dni} many {# dni} other {# dnia}}",
   "budget.heatmap.day": "{date}: {amount} w {count, plural, one {# płatności} few {# płatnościach} many {# płatnościach} other {# płatności}}",
   "budget.heatmap.none": "{date}: brak wydatków",
+  "budget.heatmap.back": "{date}: wróciło o {amount} więcej, niż wydano",
   "budget.heatmap.label": "Wydatki dzień po dniu od {from} do {to}",
   "budget.heatmap.less": "Mniej",
   "budget.heatmap.more": "Więcej",
@@ -1677,6 +1688,8 @@ const pl: Messages = {
   "cashflow.uncategorised": "Bez kategorii",
   "cashflow.surplus": "Zostało",
   "cashflow.fromSavings": "Z oszczędności",
+  "cashflow.refunds": "Zwroty",
+  "cashflow.returned": "Oddane",
   "cashflow.node": "Przepływ",
   "cashflow.chartLabel": "Przepływ: {income} wpływów, {expenses} wydatków",
   "cashflow.in": "Wpływy",

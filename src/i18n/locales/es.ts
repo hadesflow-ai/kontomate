@@ -89,6 +89,16 @@ const es: Messages = {
   "chart.netWorthLabel": "Gráfico del patrimonio neto a lo largo del tiempo",
   "chart.incomeExpensesLabel": "Ingresos y gastos por mes",
   "chart.noBreakdown": "No hay datos para desglosar.",
+  "chart.range": "Período del gráfico",
+  "chart.range.1m": "1M",
+  "chart.range.3m": "3M",
+  "chart.range.1y": "1A",
+  "chart.range.all": "Todo",
+  "chart.range.1mLong": "1 mes",
+  "chart.range.3mLong": "3 meses",
+  "chart.range.1yLong": "1 año",
+  "chart.since": "{date}: {amount}, hoy: {today}",
+  "chart.otherOf": "Otros ({names})",
 
   // sync
 
@@ -810,6 +820,7 @@ const es: Messages = {
   "budget.heatmap.summary": "{amount} gastados en {count, plural, one {# día} other {# días}}",
   "budget.heatmap.day": "{date}: {amount} en {count, plural, one {# pago} other {# pagos}}",
   "budget.heatmap.none": "{date}: sin gastos",
+  "budget.heatmap.back": "{date}: volvieron {amount} más de lo gastado",
   "budget.heatmap.label": "Gastos por día del {from} al {to}",
   "budget.heatmap.less": "Menos",
   "budget.heatmap.more": "Más",
@@ -1677,6 +1688,8 @@ const es: Messages = {
   "cashflow.uncategorised": "Sin categoría",
   "cashflow.surplus": "Sobrante",
   "cashflow.fromSavings": "De los ahorros",
+  "cashflow.refunds": "Reembolsos",
+  "cashflow.returned": "Devuelto",
   "cashflow.node": "Flujo de caja",
   "cashflow.chartLabel": "Flujo de caja: {income} de entrada, {expenses} de salida",
   "cashflow.in": "Entradas",

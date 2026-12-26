@@ -89,6 +89,16 @@ const bg: Messages = {
   "chart.netWorthLabel": "Графика на нетната стойност във времето",
   "chart.incomeExpensesLabel": "Приходи и разходи по месеци",
   "chart.noBreakdown": "Няма данни за разпределение.",
+  "chart.range": "Период на графиката",
+  "chart.range.1m": "1М",
+  "chart.range.3m": "3М",
+  "chart.range.1y": "1Г",
+  "chart.range.all": "Всичко",
+  "chart.range.1mLong": "1 месец",
+  "chart.range.3mLong": "3 месеца",
+  "chart.range.1yLong": "1 година",
+  "chart.since": "{date}: {amount}, днес: {today}",
+  "chart.otherOf": "Други ({names})",
 
   // sync
 
@@ -810,6 +820,7 @@ const bg: Messages = {
   "budget.heatmap.summary": "{amount} похарчени за {count, plural, one {# ден} other {# дни}}",
   "budget.heatmap.day": "{date}: {amount} в {count, plural, one {# плащане} other {# плащания}}",
   "budget.heatmap.none": "{date}: без разходи",
+  "budget.heatmap.back": "{date}: върнати са {amount} повече от похарчените",
   "budget.heatmap.label": "Разходи по дни от {from} до {to}",
   "budget.heatmap.less": "По-малко",
   "budget.heatmap.more": "Повече",
@@ -1677,6 +1688,8 @@ const bg: Messages = {
   "cashflow.uncategorised": "Без категория",
   "cashflow.surplus": "Остатък",
   "cashflow.fromSavings": "От спестявания",
+  "cashflow.refunds": "Върнати суми",
+  "cashflow.returned": "Върнати приходи",
   "cashflow.node": "Паричен поток",
   "cashflow.chartLabel": "Паричен поток: {income} приходи, {expenses} разходи",
   "cashflow.in": "Приходи",

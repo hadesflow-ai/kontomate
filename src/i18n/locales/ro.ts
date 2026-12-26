@@ -89,6 +89,16 @@ const ro: Messages = {
   "chart.netWorthLabel": "Graficul averii nete în timp",
   "chart.incomeExpensesLabel": "Venituri și cheltuieli pe luni",
   "chart.noBreakdown": "Nu există date de împărțit.",
+  "chart.range": "Perioada graficului",
+  "chart.range.1m": "1L",
+  "chart.range.3m": "3L",
+  "chart.range.1y": "1A",
+  "chart.range.all": "Tot",
+  "chart.range.1mLong": "1 lună",
+  "chart.range.3mLong": "3 luni",
+  "chart.range.1yLong": "1 an",
+  "chart.since": "{date}: {amount}, azi: {today}",
+  "chart.otherOf": "Altele ({names})",
 
   // sync
 
@@ -810,6 +820,7 @@ const ro: Messages = {
   "budget.heatmap.summary": "{amount} cheltuiți în {count, plural, one {# zi} few {# zile} other {# de zile}}",
   "budget.heatmap.day": "{date}: {amount} în {count, plural, one {# plată} few {# plăți} other {# de plăți}}",
   "budget.heatmap.none": "{date}: fără cheltuieli",
+  "budget.heatmap.back": "{date}: s-au întors cu {amount} mai mult decât s-a cheltuit",
   "budget.heatmap.label": "Cheltuieli pe zile între {from} și {to}",
   "budget.heatmap.less": "Mai puțin",
   "budget.heatmap.more": "Mai mult",
@@ -1677,6 +1688,8 @@ const ro: Messages = {
   "cashflow.uncategorised": "Fără categorie",
   "cashflow.surplus": "Rămas",
   "cashflow.fromSavings": "Din economii",
+  "cashflow.refunds": "Rambursări",
+  "cashflow.returned": "Returnat",
   "cashflow.node": "Flux",
   "cashflow.chartLabel": "Flux de numerar: {income} intrări, {expenses} ieșiri",
   "cashflow.in": "Intrări",
