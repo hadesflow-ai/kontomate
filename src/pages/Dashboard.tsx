@@ -9,7 +9,8 @@ import { formatDate, formatEur, formatPeriod, formatQuantity, formatRelative, fo
 import { Change, EmptyState, ErrorState, LoadingRows, Money, NativeSelect, Panel, ProgressBar } from "@/components/finance/ui";
 import { AttentionStrip } from "@/components/AttentionStrip";
 import { CashflowSankey, type CashflowData } from "@/components/finance/CashflowSankey";
-import { Breakdown, NetWorthChart } from "@/components/finance/charts";
+import { Breakdown } from "@/components/finance/charts";
+import { NetWorthHistory } from "@/components/finance/NetWorthHistory";
 import { Skeleton } from "@/components/ui/skeleton";
 import { HideValuesToggle } from "@/components/HideValuesToggle";
 import { t, tNode } from "@/i18n";
@@ -43,7 +44,7 @@ const Dashboard = () => {
   const loading = q.isLoading || ob.isLoading;
 
   return (
-    <main className="mx-auto w-full max-w-6xl px-4 pb-16 pt-16 sm:px-6 md:pt-8 lg:px-8">
+    <div className="mx-auto w-full max-w-6xl px-4 pb-16 pt-16 sm:px-6 md:pt-8 lg:px-8">
       <header className="mb-6 flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold leading-tight tracking-[-0.025em] sm:text-3xl">{t("nav.dashboard")}</h1>
@@ -71,7 +72,7 @@ const Dashboard = () => {
             : <Panel><ErrorState error={q.error} onRetry={() => q.refetch()} /></Panel>)}
         </div>
       )}
-    </main>
+    </div>
   );
 };
 
@@ -105,8 +106,6 @@ function DashboardBody({ data }: { data: Overview }) {
   const markRead = useFinanceMutation("notifications.mark_read");
   const visible = useNavFilter();
   const nw = data.net_worth;
-  // The last point is today's live figure (dashboard.overview adds it).
-  const history = data.history;
   const m = data.month;
   const due = data.upcoming_investments.filter((i) => !i.done);
   // Someone who doesn't track investments isn't asked to plan them.
@@ -132,20 +131,19 @@ function DashboardBody({ data }: { data: Overview }) {
               {data.last_sync && <span className="text-muted-foreground">{t("dashboard.updated", { when: formatRelative(data.last_sync) })}</span>}
             </div>
             <NotInTotal items={nw.unvalued} />
-            <div className="mt-4">
-              {history.length > 1 ? <NetWorthChart data={history} /> : (
-                <p className="rounded-md border border-dashed border-border px-4 py-8 text-center text-sm text-muted-foreground">
-                  {t("dashboard.chartStarts")}
-                </p>
-              )}
-            </div>
+            {/* The last point is today's live figure (dashboard.overview adds it). */}
+            {data.history.length > 1 ? <NetWorthHistory history={data.history} /> : (
+              <p className="mt-4 rounded-md border border-dashed border-border px-4 py-8 text-center text-sm text-muted-foreground">
+                {t("dashboard.chartStarts")}
+              </p>
+            )}
           </div>
           <div className="space-y-4 lg:border-l lg:border-border lg:pl-6">
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-1 2xl:grid-cols-2">
               <BalanceTile icon={Wallet} label={t("dashboard.cash")} value={nw.cash_eur} className="bg-secondary text-foreground" to="/accounts" />
               <BalanceTile icon={PieChart} label={t("dashboard.investments")} value={nw.investments_eur} className="bg-secondary text-foreground" to="/portfolio" />
             </div>
-            <Breakdown data={nw.by_class} total={nw.total_eur} stack />
+            <Breakdown data={nw.by_class} stack />
           </div>
         </div>
       </section>

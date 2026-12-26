@@ -4,7 +4,7 @@
  * install's local token), so the database is only ever opened by the app itself (PGlite allows one process).
  *
  * The bridge holds no data and no keys. It finds the app through <appDir>/server.json (port) and <appDir>/token. If
- * KontoMate isn't running, it starts it (once) and waits for it; if the app is locked, the tool answers so.
+ * KontoMate isn't running, it starts it and waits for it; if the app is locked, the tool answers so.
  * Nothing goes to stdout but MCP messages: notes go to stderr.
  */
 import fs from "node:fs";
@@ -55,12 +55,13 @@ export function createBridgeClient({ appDir, launch, startTimeout = 60_000 }: Br
       headers: { "Content-Type": "application/json", Cookie: `kontomate_local=${encodeURIComponent(t.token)}` },
       body: JSON.stringify(body),
     });
+    launched = false; // it runs; when it is closed or crashes later, it may be started again
     const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
     if (!res.ok) throw new BridgeError(String(data.error ?? `http_${res.status}`));
     return data;
   };
 
-  /** Calls the app; starts it first (once) if nothing answers. */
+  /** Calls the app; starts it first if nothing answers, but not again and again when it can't start. */
   return async function call(body: Record<string, unknown>): Promise<Record<string, unknown>> {
     const t = target();
     if (t) {

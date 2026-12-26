@@ -5,7 +5,7 @@ import { Sheet, SheetContent, SheetTrigger, SheetTitle } from "@/components/ui/s
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/contexts/AuthContext";
 import { useFinance } from "@/lib/api";
-import { NAV_FOOTER, navItemAt, visibleSections, type NavItem } from "@/lib/nav";
+import { NAV_FOOTER, navItemAt, navPageAt, visibleSections, type NavItem } from "@/lib/nav";
 import { useNavFilter } from "@/lib/nav-visibility";
 import { APP_NAME } from "@/lib/app";
 import { t } from "@/i18n";
@@ -14,6 +14,7 @@ import { ThemeToggle } from "@/components/ThemeToggle";
 import { HideValuesToggle } from "@/components/HideValuesToggle";
 import { StaleNotice } from "@/components/StaleNotice";
 import { UnseenDot } from "@/components/UnseenDot";
+import { MAIN_ID, focusMain } from "@/lib/focus-main";
 
 const SIDEBAR_WIDTH = "w-64"; // 16rem / 256px — must match the md:pl-64 content offset
 
@@ -117,19 +118,30 @@ interface AppShellProps {
 }
 
 /**
- * Global navigation chrome:
+ * Global navigation chrome, and the one <main> around every page:
  *  • desktop (≥768px): permanent fixed left sidebar; page content gets md:pl-64
  *  • mobile (<768px): top-right ☰ opens a right-slide drawer (shadcn Sheet)
+ *  • the page's name in the window title, said to screen readers when it changes
+ *  • a link past the menu, the first thing the Tab key reaches
  */
 export function AppShell({ children }: AppShellProps) {
   const { user } = useAuth();
   const { pathname } = useLocation();
   const [open, setOpen] = useState(false);
+  const page = navPageAt(pathname);
+  const name = page ? t(page.title) : "404";
+  useEffect(() => { document.title = `${name} · ${APP_NAME}`; }, [name]);
 
   if (!user) return <>{children}</>;
 
   return (
     <>
+      <a href={`#${MAIN_ID}`} onClick={(e) => { e.preventDefault(); focusMain(); }}
+        className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[60] focus:rounded-md focus:bg-foreground focus:px-4 focus:py-2.5 focus:text-sm focus:font-semibold focus:text-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:ring-offset-background">
+        {t("common.skipToContent")}
+      </a>
+      <p className="sr-only" aria-live="polite">{name}</p>
+
       {/* Desktop sidebar */}
       <aside
         className={cn(
@@ -160,7 +172,7 @@ export function AppShell({ children }: AppShellProps) {
       </Sheet>
 
       {/* Page content — shifted right of the desktop sidebar */}
-      <div className="md:pl-64 min-h-screen">{children}</div>
+      <main id={MAIN_ID} tabIndex={-1} className="md:pl-64 min-h-screen focus:outline-none">{children}</main>
       {/* Above the message field on the assistant's page */}
       <StaleNotice className={pathname === "/assistant" ? "bottom-28" : undefined} />
     </>
