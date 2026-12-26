@@ -1,56 +1,78 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router";
-import { AlertTriangle, Bell, CalendarClock, CheckCircle2, MessageSquare, PieChart, Target, Wallet } from "lucide-react";
+import { Link } from "react-router";
+import { Bell, CalendarClock, CheckCircle2, MessageSquare, PieChart, Plus, Target, Wallet } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { useFinance } from "@/lib/api";
+import { useFinance, useFinanceMutation } from "@/lib/api";
 import { useAiStatus } from "@/lib/ai-status";
-import type { Overview } from "@/lib/finance-types";
-import { formatDate, formatEur, formatPeriod, formatRelative, formatToday, maskAmounts, PROVIDER_LABEL } from "@/lib/format";
+import type { Overview, Unvalued } from "@/lib/finance-types";
+import { formatDate, formatEur, formatPeriod, formatQuantity, formatRelative, formatToday, maskAmounts } from "@/lib/format";
 import { Change, EmptyState, ErrorState, LoadingRows, Money, NativeSelect, Panel, ProgressBar } from "@/components/finance/ui";
+import { AttentionStrip } from "@/components/AttentionStrip";
 import { CashflowSankey, type CashflowData } from "@/components/finance/CashflowSankey";
-import { Breakdown, NetWorthChart } from "@/components/finance/charts";
+import { Breakdown } from "@/components/finance/charts";
+import { NetWorthHistory } from "@/components/finance/NetWorthHistory";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useAuth } from "@/contexts/AuthContext";
 import { HideValuesToggle } from "@/components/HideValuesToggle";
 import { t, tNode } from "@/i18n";
-import { translateApiError } from "@/lib/errors";
 import { cn } from "@/lib/utils";
+import { navPageAt } from "@/lib/nav";
+import { useNavFilter } from "@/lib/nav-visibility";
 import { useOnboarding, type OnboardingStatus } from "@/lib/onboarding";
+import { displayName } from "@/lib/seed-names";
 import { DemoBanner, GettingStarted, StartHereExtras, WelcomeGuide } from "@/components/onboarding/Onboarding";
 
 /**
  * Dashboard: one question answered first — "what am I worth now, and what changed" —
- * then what needs attention today (issues, due investments, alerts, budget).
+ * then what needs attention, where the money went, and the month.
  */
 const Dashboard = () => {
-  const { user } = useAuth();
-  const navigate = useNavigate();
-  const q = useFinance<Overview>("dashboard.overview");
+  // The server brings new prices every 15 minutes: a dashboard left open follows them.
+  const q = useFinance<Overview>("dashboard.overview", {}, { refetchInterval: 5 * 60_000 });
   const ob = useOnboarding();
   const ai = useAiStatus();
   const aiMissing = !!ai.data && !ai.data.configured;
-  const today = formatToday();
+  const status = ob.data;
+
+  // The guide while the account is empty, and nothing else: a page of zeros helps nobody. Finished or skipped, "Start
+  // here" comes first. Neither while the demo is loaded. A guide opened again by hand (`reopened`, from Start here or
+  // the checklist) shows whatever the account holds, and the checklist waits until it is closed.
+  // A balance typed into the Cash account that is there from the start already counts as something to show.
+  const hasMoney = !!q.data && (q.data.net_worth.total_eur !== 0 || q.data.net_worth.unvalued.length > 0);
+  const empty = !!status && status.empty && !status.demo.loaded && !hasMoney;
+  const guide = !!status && !status.state.done && (!!status.state.reopened || empty);
+  const checklist = !!status && !guide && !status.empty && !status.demo.loaded && !status.state.checklist_hidden;
+  const loading = q.isLoading || ob.isLoading;
 
   return (
-    <main className="mx-auto w-full max-w-6xl px-4 pb-16 pt-16 sm:px-6 md:pt-8 lg:px-8">
+    <div className="mx-auto w-full max-w-6xl px-4 pb-16 pt-16 sm:px-6 md:pt-8 lg:px-8">
       <header className="mb-6 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <p className="text-sm capitalize text-muted-foreground">{today}</p>
-          <h1 className="mt-1 text-2xl font-semibold leading-tight tracking-[-0.025em] sm:text-3xl">
-            {user?.name ? t("home.greetingName", { name: user.name }) : t("home.greeting")}
-          </h1>
+          <h1 className="text-2xl font-semibold leading-tight tracking-[-0.025em] sm:text-3xl">{t("nav.dashboard")}</h1>
+          <p className="mt-1 text-sm text-muted-foreground first-letter:uppercase">{formatToday()}</p>
         </div>
-        <div className="flex items-center gap-2">
-          <Button size="sm" onClick={() => navigate(aiMissing ? "/settings#ai" : "/assistant")}>
-            <MessageSquare /> {t(aiMissing ? "dashboard.setUpAssistant" : "dashboard.askAssistant")}
-          </Button>
-        </div>
+        {/* The guide and "Start here" bring their own first step. */}
+        {!guide && !empty && (
+          <div className={cn("flex flex-wrap items-center gap-2", loading && "invisible")}>
+            <Button asChild size="sm" variant="outline">
+              <Link to={aiMissing ? "/settings#ai" : "/assistant"}><MessageSquare /> {t(aiMissing ? "dashboard.setUpAssistant" : "dashboard.askAssistant")}</Link>
+            </Button>
+            <Button asChild size="sm"><Link to="/import"><Plus /> {t("nav.addData")}</Link></Button>
+          </div>
+        )}
       </header>
 
-      {q.isLoading && <DashboardSkeleton />}
-      {q.error && <Panel><ErrorState error={q.error} onRetry={() => q.refetch()} /></Panel>}
-      {q.data && <DashboardBody data={q.data} onboarding={ob.data} />}
-    </main>
+      {loading ? <DashboardSkeleton /> : (
+        <div className="space-y-4">
+          {status?.demo.loaded && <DemoBanner />}
+          {guide && <WelcomeGuide key="guide" status={status} />}
+          {empty && !guide && <StartHere status={status} />}
+          {checklist && <GettingStarted status={status} />}
+          {!(guide && empty) && (q.data
+            ? <DashboardBody data={q.data} />
+            : <Panel><ErrorState error={q.error} onRetry={() => q.refetch()} /></Panel>)}
+        </div>
+      )}
+    </div>
   );
 };
 
@@ -63,35 +85,34 @@ function DashboardSkeleton() {
   );
 }
 
-function DashboardBody({ data, onboarding: ob }: { data: Overview; onboarding?: OnboardingStatus }) {
+/** An empty account after the guide: a bank statement is the first step. */
+function StartHere({ status }: { status: OnboardingStatus }) {
+  return (
+    <Panel>
+      <EmptyState icon={Wallet} title={t("dashboard.startHere")}
+        text={t("dashboard.startHereTextImport")}
+        action={
+          <div className="flex flex-wrap justify-center gap-2">
+            <Button asChild><Link to="/import?kind=transactions">{t("import.statementCta")}</Link></Button>
+            <Button asChild variant="outline"><Link to="/import?kind=holdings">{t("import.positionsCta")}</Link></Button>
+            <div className="basis-full"><StartHereExtras status={status} /></div>
+          </div>
+        } />
+    </Panel>
+  );
+}
+
+function DashboardBody({ data }: { data: Overview }) {
+  const markRead = useFinanceMutation("notifications.mark_read");
+  const visible = useNavFilter();
   const nw = data.net_worth;
-  const history = [...data.history];
-  // Show today's live figure as the last point of the chart.
-  const todayIso = new Date().toISOString().slice(0, 10);
-  if (!history.length || history[history.length - 1].date !== todayIso) {
-    history.push({ date: todayIso, total: nw.total_eur, cash: nw.cash_eur, investments: nw.investments_eur });
-  }
-  const isEmpty = nw.total_eur === 0 && !data.history.length;
   const m = data.month;
   const due = data.upcoming_investments.filter((i) => !i.done);
-  // Onboarding: the guide while the account is empty, the checklist after; neither while the demo is loaded. A guide
-  // opened again by hand (`reopened`, from Start here or the checklist) shows whatever the account holds, and the
-  // checklist waits until it is closed.
-  const guide = !!ob && !ob.state.done && (!!ob.state.reopened || (ob.empty && !ob.demo.loaded));
-  const checklist = !!ob && !guide && !ob.empty && !ob.demo.loaded && !ob.state.checklist_hidden;
+  // Someone who doesn't track investments isn't asked to plan them.
+  const investing = data.upcoming_investments.length > 0 || visible(navPageAt("/recurring")!);
 
   return (
-    <div className="space-y-4">
-      {ob?.demo.loaded && <DemoBanner />}
-      {guide && <WelcomeGuide key="guide" status={ob} />}
-      {checklist && <GettingStarted status={ob} />}
-      {/* Attention first: broken connections */}
-      {data.issues.map((c) => (
-        <Notice key={c.id} tone={c.status === "active" ? "warn" : "error"} icon={AlertTriangle} to="/import" action={t("import.title")}>
-          {`${PROVIDER_LABEL[c.provider] ?? c.provider} ${c.name}: ${c.status === "expired" ? t("dashboard.accessExpired") : translateApiError(c.last_error) || t("dashboard.syncError")}.`}
-        </Notice>
-      ))}
-
+    <>
       {/* The one bold element: net worth */}
       <section className="card-hero rounded-xl border border-border bg-card" aria-labelledby="nw-title">
         <div className="grid gap-6 p-4 sm:p-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
@@ -107,58 +128,54 @@ function DashboardBody({ data, onboarding: ob }: { data: Overview; onboarding?: 
               ) : (
                 <span className="text-muted-foreground">{t("dashboard.changeLater")}</span>
               )}
-              <span className="text-muted-foreground">{t("dashboard.updated", { when: formatRelative(data.last_sync) })}</span>
+              {data.last_sync && <span className="text-muted-foreground">{t("dashboard.updated", { when: formatRelative(data.last_sync) })}</span>}
             </div>
-            <div className="mt-4">
-              {history.length > 1 ? <NetWorthChart data={history} /> : (
-                <p className="rounded-md border border-dashed border-border px-4 py-8 text-center text-sm text-muted-foreground">
-                  {t("dashboard.chartStarts")}
-                </p>
-              )}
-            </div>
+            <NotInTotal items={nw.unvalued} />
+            {/* The last point is today's live figure (dashboard.overview adds it). */}
+            {data.history.length > 1 ? <NetWorthHistory history={data.history} /> : (
+              <p className="mt-4 rounded-md border border-dashed border-border px-4 py-8 text-center text-sm text-muted-foreground">
+                {t("dashboard.chartStarts")}
+              </p>
+            )}
           </div>
           <div className="space-y-4 lg:border-l lg:border-border lg:pl-6">
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-1 2xl:grid-cols-2">
               <BalanceTile icon={Wallet} label={t("dashboard.cash")} value={nw.cash_eur} className="bg-secondary text-foreground" to="/accounts" />
               <BalanceTile icon={PieChart} label={t("dashboard.investments")} value={nw.investments_eur} className="bg-secondary text-foreground" to="/portfolio" />
             </div>
-            <Breakdown data={nw.by_class} total={nw.total_eur} stack />
+            <Breakdown data={nw.by_class} stack />
           </div>
         </div>
-        {isEmpty && (
-          <div className="border-t border-border px-4 py-4 sm:px-6">
-            <p className="text-sm text-muted-foreground">
-              {tNode("dashboard.noData", {
-                connect: <Link to="/import?kind=transactions" className="text-primary underline-offset-4 hover:underline">{t("dashboard.noDataImport")}</Link>,
-                manual: <Link to="/portfolio" className="text-primary underline-offset-4 hover:underline">{t("dashboard.noDataManual")}</Link>,
-              })}
-            </p>
-          </div>
-        )}
       </section>
+
+      <AttentionStrip />
 
       <CashflowPanel />
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Panel title={<span className="capitalize">{formatPeriod(m.period)}</span>} action={<Link to="/budget" className="tap-target text-sm text-primary underline-offset-4 hover:underline">{t("dashboard.budget")}</Link>}>
           <dl className="space-y-2 text-sm">
             <Row label={t("common.income")}><Money value={m.income_eur} /></Row>
             <Row label={t("common.expenses")}><Money value={m.expenses_eur} /></Row>
             <Row label={t("dashboard.left")}><Money value={m.income_eur - m.expenses_eur} tone="auto" /></Row>
           </dl>
+          {data.unvalued.filter((u) => u.kind === "transactions").map((u) => (
+            <p key={u.currency} className="mt-2 text-xs text-muted-foreground">{t("dashboard.paymentsNotCounted", { count: u.count, currency: u.currency ?? "" })}</p>
+          ))}
           {m.budget_eur > 0 ? (
             <div className="mt-4 space-y-1.5">
               <div className="flex justify-between text-xs text-muted-foreground">
-                <span>{t("dashboard.budget")}</span><span className="stat-number">{formatEur(m.expenses_eur)} / {formatEur(m.budget_eur)}</span>
+                {/* Only what was spent in the categories that have a limit */}
+                <span>{t("dashboard.budget")}</span><span className="stat-number">{formatEur(m.limited_spent_eur)} / {formatEur(m.budget_eur)}</span>
               </div>
-              <ProgressBar value={m.expenses_eur} max={m.budget_eur} label={t("dashboard.budgetUsed")} />
+              <ProgressBar value={m.limited_spent_eur} max={m.budget_eur} label={t("dashboard.budgetUsed")} />
             </div>
           ) : (
-            <p className="mt-4 text-xs text-muted-foreground">{t("dashboard.setBudget")}</p>
+            <p className="mt-4 text-sm"><Link to="/budget" className="tap-target text-primary underline-offset-4 hover:underline">{t("dashboard.setBudget")}</Link></p>
           )}
         </Panel>
 
-        <Panel title={t("dashboard.investmentsThisMonth")} action={<Link to="/recurring" className="tap-target text-sm text-primary underline-offset-4 hover:underline">{t("common.all")}</Link>}>
+        {investing && <Panel title={t("dashboard.investmentsThisMonth")} action={<Link to="/recurring" className="tap-target text-sm text-primary underline-offset-4 hover:underline">{t("common.all")}</Link>}>
           {data.upcoming_investments.length ? (
             <ul className="space-y-2.5">
               {data.upcoming_investments.map((i) => (
@@ -168,7 +185,9 @@ function DashboardBody({ data, onboarding: ob }: { data: Overview; onboarding?: 
                     <span className={cn("block truncate font-medium", i.done && "text-muted-foreground line-through")}>{i.name}</span>
                     <span className="text-xs text-muted-foreground">{i.platform}, {formatDate(i.due_date)}</span>
                   </span>
-                  <Money value={i.amount} currency={i.currency} />
+                  {i.amount === null && i.quantity !== null
+                    ? <span className="stat-number whitespace-nowrap">{formatQuantity(i.quantity)}</span>
+                    : <Money value={i.amount} currency={i.currency} />}
                 </li>
               ))}
             </ul>
@@ -177,20 +196,21 @@ function DashboardBody({ data, onboarding: ob }: { data: Overview; onboarding?: 
               action={<Button asChild variant="outline"><Link to="/recurring">{t("recurring.addFirst")}</Link></Button>} />
           )}
           {due.length > 0 && <p className="mt-3 text-xs text-muted-foreground">{t("dashboard.dueLeft", { count: due.length })}</p>}
-        </Panel>
+        </Panel>}
 
         <Panel title={t("dashboard.latestAlerts")} action={<Link to="/alerts" className="tap-target text-sm text-primary underline-offset-4 hover:underline">{data.notifications_unread ? t("dashboard.newCount", { count: data.notifications_unread }) : t("common.all")}</Link>}>
           {data.latest_notifications.length ? (
-            <ul className="space-y-3">
+            <ul className="-mx-2 -my-1">
               {data.latest_notifications.map((n) => (
-                <li key={n.id} className="text-sm">
-                  <div className="flex items-start gap-2">
-                    {!n.read_at && <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-primary" aria-label={t("dashboard.unread")} />}
-                    <div className="min-w-0">
-                      <p className="font-medium leading-snug">{maskAmounts(n.title)}</p>
-                      <p className="text-xs text-muted-foreground">{formatRelative(n.created_at)}</p>
-                    </div>
-                  </div>
+                <li key={n.id}>
+                  <Link to={n.link ?? "/alerts"} onClick={() => { if (!n.read_at) markRead.mutate({ id: n.id }); }}
+                    className="flex min-h-11 items-start gap-2 rounded-sm px-2 py-1.5 text-sm hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
+                    <span className={cn("mt-1.5 h-2 w-2 shrink-0 rounded-full", !n.read_at && "bg-foreground")}>{!n.read_at && <span className="sr-only">{t("dashboard.unread")}</span>}</span>
+                    <span className="min-w-0">
+                      <span className="block font-medium leading-snug">{maskAmounts(n.title)}</span>
+                      <span className="block text-xs text-muted-foreground">{formatRelative(n.created_at)}</span>
+                    </span>
+                  </Link>
                 </li>
               ))}
             </ul>
@@ -199,12 +219,7 @@ function DashboardBody({ data, onboarding: ob }: { data: Overview; onboarding?: 
               action={<Button asChild variant="outline"><Link to="/alerts">{t("alerts.setUpCta")}</Link></Button>} />
           )}
         </Panel>
-      </div>
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <Panel title={t("dashboard.byPlatform")}>
-          <Breakdown data={nw.by_platform} labels={{}} total={nw.total_eur} />
-        </Panel>
         <Panel title={t("dashboard.goals")} action={<Link to="/goals" className="tap-target text-sm text-primary underline-offset-4 hover:underline">{t("dashboard.manage")}</Link>}>
           {data.goals?.length ? (
             <ul className="space-y-4">
@@ -227,23 +242,27 @@ function DashboardBody({ data, onboarding: ob }: { data: Overview; onboarding?: 
           )}
         </Panel>
       </div>
-
-      {isEmpty && !guide && (
-        <Panel>
-          {/* Banks: a bank statement is the first step (manual import only for now). */}
-          <EmptyState icon={Wallet} title={t("dashboard.startHere")}
-            text={t("dashboard.startHereTextImport")}
-            action={
-              <div className="flex flex-wrap justify-center gap-2">
-                <Button asChild><Link to="/import?kind=transactions">{t("import.statementCta")}</Link></Button>
-                <Button asChild variant="outline"><Link to="/import?kind=holdings">{t("import.positionsCta")}</Link></Button>
-                {ob && <div className="basis-full"><StartHereExtras status={ob} /></div>}
-              </div>
-            } />
-        </Panel>
-      )}
-    </div>
+    </>
   );
+}
+
+/** Accounts and positions the net worth leaves out, by name: a currency without a rate, or no price. Never a silent 0. */
+function NotInTotal({ items }: { items: Unvalued[] }) {
+  if (!items.length) return null;
+  const shown = items.slice(0, 3);
+  const list = (
+    <>
+      {shown.map((u, i) => (
+        <span key={`${u.kind}-${u.name}-${u.currency}`}>
+          {i > 0 && ", "}
+          <Link to={u.kind === "position" ? "/portfolio" : "/accounts"} className="tap-target text-foreground underline underline-offset-2 hover:no-underline">{displayName(u.name)}</Link>
+          {` (${u.reason === "no_price" ? t("dashboard.noPrice") : t("dashboard.noRate", { currency: u.currency ?? "" })})`}
+        </span>
+      ))}
+      {items.length > shown.length && `, +${items.length - shown.length}`}
+    </>
+  );
+  return <p className="mt-2 text-sm text-muted-foreground">{tNode("dashboard.notInTotal", { list })}</p>;
 }
 
 /** Bold coloured balance tile with a thick icon (Pluxee-style "benefit" card). */
@@ -261,17 +280,6 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
     <div className="flex items-center justify-between gap-2">
       <dt className="text-muted-foreground">{label}</dt>
       <dd>{children}</dd>
-    </div>
-  );
-}
-
-function Notice({ tone, icon: Icon, children, to, action }: { tone: "warn" | "error"; icon: React.ElementType; children: React.ReactNode; to: string; action: string }) {
-  return (
-    <div role="status" className={cn("flex flex-wrap items-center gap-3 rounded-lg border px-4 py-3 text-sm",
-      tone === "error" ? "border-destructive/40 bg-destructive/10" : "border-warning/40 bg-warning/10")}>
-      <Icon className={cn("h-5 w-5 shrink-0", tone === "error" ? "text-destructive" : "text-warning")} aria-hidden />
-      <p className="min-w-0 flex-1">{children}</p>
-      <Button asChild variant="outline" size="sm"><Link to={to}>{action}</Link></Button>
     </div>
   );
 }

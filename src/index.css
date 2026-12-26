@@ -36,33 +36,37 @@
     --accent: 60 8% 92%;               /* hover fill */
     --accent-foreground: 210 15% 14%;
 
-    --destructive: 352 62% 47%;        /* #c4304a loss / danger */
+    --destructive: 352 62% 46%;        /* #be2d40 loss / danger, also on its own 10% tint */
     --destructive-foreground: 0 0% 100%;
-    --success: 158 100% 24%;           /* #007a51 gain (5.3:1 on white) */
+    --success: 158 100% 21%;           /* #006b44 gain, also on its own 15% tint */
     --success-foreground: 0 0% 100%;
-    --warning: 36 100% 34%;            /* #ad6c00 */
+    --warning: 36 100% 29%;            /* #945900 */
     --info: 214 84% 46%;               /* #1366d6 */
 
     --border: 75 7% 88%;               /* #e3e4e0 */
-    --input: 90 5% 80%;
+    --input: 90 3% 53%;                /* edge of fields and switches: 3:1 on paper and white */
     --ring: 41 100% 27%;               /* focus ring (5.6:1 on white) */
 
     --radius: 1rem;                    /* 16px cards; controls use rounded-md (14px) / rounded-sm (12px) */
 
     --ink-3: 220 8% 45%;
 
-    --chart-1: 38 100% 40%;          /* deep gold: 3:1 on white */
-    --chart-2: 214 84% 52%;
-    --chart-3: 158 80% 36%;
-    --chart-4: 268 60% 58%;
-    --chart-5: 14 88% 56%;
-    --chart-6: 183 70% 38%;
-    --chart-7: 330 70% 56%;
-    --chart-8: 216 10% 55%;
+    /* Charts. The asset classes have fixed colours (src/lib/chart-data.ts): 1 gold, 2 ETF, 3 cash, 4 crypto, 5 bonds,
+       6 shares, 7 funds, 8 silver, "Other" grey. Any two can be told apart, also by colour-blind readers, in both
+       themes (src/test/colours.test.ts), so change them together. */
+    --chart-1: 38 100% 39%;            /* deep gold: 3:1 on white */
+    --chart-2: 216 76% 63%;
+    --chart-3: 156 54% 39%;
+    --chart-4: 279 43% 54%;
+    --chart-5: 24 84% 33%;
+    --chart-6: 211 97% 32%;
+    --chart-7: 319 74% 32%;
+    --chart-8: 230 11% 46%;
+    --chart-other: 234 6% 59%;
 
     /* Spending heatmap (Budget): no spending is --secondary; then pale gold to deep gold, the darker the more. */
     --heat-1: 48 92% 80%;
-    --heat-2: 49 97% 60%;
+    --heat-2: 44 96% 54%;
     --heat-3: 41 100% 42%;
     --heat-4: 36 100% 26%;
 
@@ -117,23 +121,24 @@
     --info: 207 100% 70%;
 
     --border: 220 13% 17%;             /* #262a32 */
-    --input: 220 12% 24%;
+    --input: 220 8% 44%;               /* 3:1 on every surface */
     --ring: 49 97% 60%;
 
     --ink-3: 216 11% 64%;
 
     --chart-1: 49 97% 60%;
-    --chart-2: 207 100% 66%;
-    --chart-3: 157 61% 46%;
-    --chart-4: 268 80% 74%;
-    --chart-5: 14 100% 70%;
-    --chart-6: 173 56% 58%;
-    --chart-7: 330 80% 72%;
-    --chart-8: 216 9% 56%;
+    --chart-2: 199 97% 64%;
+    --chart-3: 149 68% 66%;
+    --chart-4: 254 90% 75%;
+    --chart-5: 17 45% 50%;
+    --chart-6: 211 69% 47%;
+    --chart-7: 336 83% 73%;
+    --chart-8: 219 32% 88%;
+    --chart-other: 186 7% 40%;
 
     /* Spending heatmap: dim gold to bright yellow, the brighter the more. */
     --heat-1: 45 40% 22%;
-    --heat-2: 46 65% 34%;
+    --heat-2: 46 65% 29%;
     --heat-3: 48 85% 47%;
     --heat-4: 49 97% 62%;
 
@@ -293,6 +298,10 @@
 
   .chart-container { @apply rounded-lg p-4; }
 
+  /* A row that scrolls sideways on narrow windows, moved with the finger, the wheel or the arrow keys. */
+  .no-scrollbar { scrollbar-width: none; }
+  .no-scrollbar::-webkit-scrollbar { display: none; }
+
   .modern-scrollbar { scrollbar-width: thin; scrollbar-color: hsl(var(--muted-foreground) / 0.3) transparent; }
   .modern-scrollbar::-webkit-scrollbar { width: 8px; height: 8px; }
   .modern-scrollbar::-webkit-scrollbar-track { background: transparent; }
@@ -374,6 +383,7 @@
   *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; scroll-behavior: auto !important; }
 }
 
-/* Day number on the two strongest heatmap levels: white on deep gold (light), ink on bright yellow (dark). */
-.heat-strong { color: hsl(0 0% 100%); }
-.dark .heat-strong { color: hsl(var(--primary-foreground)); }
+/* Day number on a filled calendar square: ink on pale and mid gold, white on the deepest one (light); in the dark theme
+   the two brightest squares take the ink of yellow buttons. */
+.heat-4 { color: hsl(0 0% 100%); }
+.dark .heat-3, .dark .heat-4 { color: hsl(var(--primary-foreground)); }
