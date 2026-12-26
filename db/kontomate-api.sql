@@ -3427,7 +3427,7 @@ LANGUAGE sql STABLE AS $$
     'last_triggered_at', r.last_triggered_at, 'note', r.note,
     'asset_id', r.asset_id, 'asset_symbol', a.symbol, 'asset_name', a.name, 'asset_price', pl.price, 'asset_currency', pl.currency,
     'category_id', r.category_id, 'category_name', c.name,
-    'account_id', r.account_id, 'account_name', acc.name
+    'account_id', r.account_id, 'account_name', acc.name, 'account_currency', acc.currency -- low_balance: the threshold's
   ) ORDER BY r.kind, r.id), '[]'))
   FROM alert_rules r
   LEFT JOIN assets a ON a.id = r.asset_id

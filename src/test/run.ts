@@ -5,6 +5,7 @@
  */
 import * as React from "react";
 import { QueryClient, QueryClientContext } from "@tanstack/react-query";
+import { UNSAFE_LocationContext as LocationContext, UNSAFE_NavigationContext as NavigationContext } from "react-router";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- props of any component
 type Props = Record<string, any>;
@@ -13,7 +14,26 @@ export interface Element { type: unknown; props: Props }
 type Internals = { ReactCurrentDispatcher: { current: unknown } };
 const { ReactCurrentDispatcher: dispatcher } = (React as unknown as { __SECRET_INTERNALS_DO_NOT_USE_OR_YOU_WILL_BE_FIRED: Internals }).__SECRET_INTERNALS_DO_NOT_USE_OR_YOU_WILL_BE_FIRED;
 
-export function run({ type, props }: Element, client = new QueryClient(), contexts = new Map<unknown, unknown>()) {
+/** Answers the app's calls: with a value, or what a function makes of the parameters; an Error is a refusal. Returns the calls. */
+export function serve(answers: Props): { method: string; params: Props }[] {
+  const calls: { method: string; params: Props }[] = [];
+  globalThis.fetch = (async (url: string, init?: RequestInit) => {
+    const body = init?.body ? JSON.parse(String(init.body)) : {};
+    const method: string = body.method ?? url, params = body.params ?? body;
+    calls.push({ method, params });
+    const given = method in answers ? answers[method] : new Error(`the test has no answer for ${method}`);
+    const answer = given instanceof Function ? given(params) : given;
+    return answer instanceof Error ? new Response(JSON.stringify({ error: answer.message }), { status: 400 }) : new Response(JSON.stringify(answer));
+  }) as typeof fetch;
+  return calls;
+}
+
+const inRouter = () => new Map<unknown, unknown>([
+  [LocationContext, { location: { pathname: "/", search: "", hash: "", state: null, key: "" }, navigationType: "POP" }],
+  [NavigationContext, { basename: "/", static: false, navigator: { push: () => {}, replace: () => {}, go: () => {}, createHref: () => "" } }],
+]);
+
+export function run({ type, props }: Element, client = new QueryClient(), contexts = inRouter()) {
   const cells: unknown[] = [];
   let at = 0, changed = true, effects: (() => void)[] = [], shown: unknown = null;
   const cell = <T,>(make: () => T) => { const i = at++; if (!(i in cells)) cells[i] = make(); return [cells[i] as T, i] as const; };

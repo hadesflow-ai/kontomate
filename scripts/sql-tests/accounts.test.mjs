@@ -100,6 +100,9 @@ const texts = async (id) => (await list(id)).items.map((r) => `${r.booked_at.sli
   const car = (await db.finance("vehicles.upsert", { name: "Car" })).item.id;
   await db.one("INSERT INTO vehicle_costs (vehicle_id, kind, spent_at, amount, transaction_id) VALUES ($1, 'fuel', '2026-07-05', 60, $2) RETURNING id", [car, shell.id]);
   await db.finance("alerts.upsert", { kind: "low_balance", account_id: split.account_id, threshold: 10 }).catch(() => null);
+  const dollars = (await db.finance("accounts.add", { name: "Dollars", bank: "Revolut", kind: "bank", currency: "USD", balance: 80 })).id;
+  const { id: ruleId } = (await db.finance("alerts.upsert", { kind: "low_balance", account_id: dollars, threshold: 100 })).item;
+  check("a balance alert says in which currency its limit is", (await db.finance("alerts.list")).items.find((r) => r.id === ruleId).account_currency, "USD");
   await db.finance("accounts.merge", { from_id: split.account_id, into_id: good.account_id });
   const now = await list(good.account_id);
   check("a linked transfer stays linked", [now.in_eur, now.out_eur, (await list(savings.account_id)).in_eur], [0, 150, 0]);
