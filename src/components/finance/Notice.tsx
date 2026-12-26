@@ -17,11 +17,14 @@ export function Notice({ tone = "warning", title, children, action, className }:
   return (
     <div role={tone === "error" ? "alert" : "status"} className={cn("flex items-start gap-3 rounded-lg border p-3 text-sm text-foreground", box, className)}>
       <Icon className={cn("mt-0.5 h-4 w-4 shrink-0", mark)} aria-hidden />
-      <div className="min-w-0 flex-1 space-y-1">
-        {title && <p className="font-medium">{title}</p>}
-        {children}
+      {/* On a phone the button stands under the text, which keeps its full width. */}
+      <div className="flex min-w-0 flex-1 flex-col items-start gap-3 sm:flex-row">
+        <div className="min-w-0 space-y-1 sm:flex-1">
+          {title && <p className="font-medium">{title}</p>}
+          {children}
+        </div>
+        {action}
       </div>
-      {action}
     </div>
   );
 }

@@ -20,6 +20,7 @@ import { useToast } from "@/hooks/use-toast";
 import { t, type MessageKey } from "@/i18n";
 import { useAiStatus } from "@/lib/ai-status";
 import { finance, useFinance, useFinanceMutation, useRefreshFinance } from "@/lib/api";
+import { mergeTargets } from "@/lib/accounts";
 import type { Account, CoverageAccount } from "@/lib/finance-types";
 import { formatDate, formatMonthName, formatPeriod } from "@/lib/format";
 import {
@@ -238,7 +239,7 @@ const Import = () => {
         </Panel>
         </div>
         {review && <div ref={reviewRef} tabIndex={-1} className="scroll-mt-20 outline-none"><ImportReview flow={flow} onCancel={() => orAsk(discardReview)} /></div>}
-        <ImportOverview accounts={accounts} onImport={startImport} />
+        <ImportOverview accounts={accounts} all={accountsQ.data?.items ?? []} onImport={startImport} />
         <ImportHistory />
         <HowItWorks closable safetyLink={false} />
       </div>
@@ -285,8 +286,8 @@ function MonthStrip({ account }: { account: CoverageAccount }) {
 type OverviewAccount = ImportOverviewData["accounts"][number];
 
 /** One imported bank account or card on the Import page. */
-function AccountTile({ a, full, months, targets, onImport }: {
-  a: OverviewAccount; full?: Account; months?: CoverageAccount; targets: Account[]; onImport: () => void;
+function AccountTile({ a, full, months, all, onImport }: {
+  a: OverviewAccount; full?: Account; months?: CoverageAccount; all: Account[]; onImport: () => void;
 }) {
   const [dialog, setDialog] = useState<"rename" | "merge" | "delete" | null>(null);
   const isCard = a.kind === "credit_card";
@@ -328,7 +329,7 @@ function AccountTile({ a, full, months, targets, onImport }: {
         </DropdownMenu>
       </div>
       {full && <RenameAccount account={full} open={dialog === "rename"} onOpenChange={close} />}
-      {full && <MergeAccount account={full} targets={targets} open={dialog === "merge"} onOpenChange={close} />}
+      {full && <MergeAccount account={full} targets={mergeTargets(full, all)} open={dialog === "merge"} onOpenChange={close} />}
       <DeleteImportedAccount id={a.id} name={name} open={dialog === "delete"} onOpenChange={close} />
     </li>
   );
@@ -339,7 +340,7 @@ function AccountTile({ a, full, months, targets, onImport }: {
  * months with a statement), investment platforms (positions) and purchases (lots). Each row starts the next
  * import with its target chosen, and an imported account or platform can be deleted with all it holds.
  */
-function ImportOverview({ accounts, onImport }: { accounts: Account[]; onImport: (k: Kind, target: string) => void }) {
+function ImportOverview({ accounts, all, onImport }: { accounts: Account[]; all: Account[]; onImport: (k: Kind, target: string) => void }) {
   const q = useFinance<ImportOverviewData>("imports.overview");
   const cov = useFinance<{ missing_total: number; items: CoverageAccount[] }>("imports.coverage");
   const d = q.data;
@@ -355,7 +356,7 @@ function ImportOverview({ accounts, onImport }: { accounts: Account[]; onImport:
             {d.accounts.map((a) => (
               <AccountTile key={a.id} a={a} full={accounts.find((x) => x.id === a.id)}
                 months={cov.data?.items.find((x) => x.account_id === a.id)}
-                targets={accounts.filter((o) => o.id !== a.id && o.currency === a.currency)}
+                all={all}
                 onImport={() => onImport("transactions", String(a.id))} />
             ))}
           </ul>

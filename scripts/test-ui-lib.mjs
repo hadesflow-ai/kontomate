@@ -16,7 +16,7 @@ const tests = fs.readdirSync(src).filter((f) => f.endsWith(".test.ts") && (!only
 
 await build({
   entryPoints: tests.map((f) => path.join(src, f)), outdir, outExtension: { ".js": ".mjs" },
-  bundle: true, platform: "node", format: "esm", target: "node20", logLevel: "error",
+  bundle: true, platform: "node", format: "esm", target: "node20", jsx: "automatic", logLevel: "error",
   alias: { "@": path.join(root, "src") },
   define: { __DEMO__: "false", __APP_VERSION__: '"test"', __BUILD_ID__: '"test"', "import.meta.env": "{}" },
   banner: { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" },
