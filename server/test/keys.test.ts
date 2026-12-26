@@ -62,7 +62,8 @@ check("without a key the status tells how one would be kept", (await createAiSet
 const keysFile = file("connections.json");
 const plain = createKeyStore(keysFile);
 await plain.setPlatform("kraken", KRAKEN);
-await plain.setBank({ ENABLE_BANKING_APP_ID: "0a1b2c3d-0000-0000-0000-00000000beef", ENABLE_BANKING_PRIVATE_KEY: "-----BEGIN PRIVATE KEY-----\nabc\n-----END PRIVATE KEY-----" });
+const APP_ID = "0a1b2c3d-0000-0000-0000-00000000beef", PEM = "-----BEGIN PRIVATE KEY-----\nabc\n-----END PRIVATE KEY-----";
+await plain.setBank({ ENABLE_BANKING_APP_ID: APP_ID, ENABLE_BANKING_PRIVATE_KEY: PEM });
 let keys = createKeyStore(keysFile, windows);
 check("platform keys saved as plain text work when there is a key store", (await keys.env()).KRAKEN_API_SECRET === KRAKEN.api_secret && keys.status().secure_storage === false, keys.status());
 await keys.protect();
@@ -86,6 +87,32 @@ await keys.protect();
 check("a file from 0.1.2 opens", (await keys.env()).KRAKEN_API_SECRET === KRAKEN.api_secret && keys.status().secure_storage === true, keys.status());
 await keys.setPlatform("bybit", BYBIT);
 check("…and goes on being used", (await keys.env()).KRAKEN_API_KEY === KRAKEN.api_key && (await keys.env()).BYBIT_API_SECRET === BYBIT.api_secret, raw(old));
+
+// It set that mark anew with every key: after one with and one without a key store it was wrong for the older ones.
+for (const [last, secure] of [["the desktop app", true], ["npm run serve", false]] as const) {
+  const updated_at = "2026-12-20T10:00:00.000Z", bankPlain = secure; // so the mark is wrong for the bank's key both times
+  const bank = { app_id: APP_ID, private_key: bankPlain ? PEM : await windows.encrypt(PEM), hint: "beef", updated_at };
+  fs.writeFileSync(old, JSON.stringify({ platforms: { ...written.platforms, bybit: { fields: BYBIT, hint: "0002", updated_at } }, enable_banking: bank, secure }));
+  const now = () => JSON.parse(raw(old)), kraken = JSON.stringify(now().platforms.kraken.fields);
+  env = await createKeyStore(old).env();
+  check(`both kinds in a file, the last by ${last}: without a key store only the plain keys are keys`, env.BYBIT_API_KEY === BYBIT.api_key && !("KRAKEN_API_KEY" in env)
+    && env.ENABLE_BANKING_PRIVATE_KEY === (bankPlain ? PEM : undefined), env);
+  keys = createKeyStore(old, windows);
+  env = await keys.env();
+  check("…with one all work, and the status knows the plain ones", env.KRAKEN_API_KEY === KRAKEN.api_key && env.BYBIT_API_KEY === BYBIT.api_key && env.ENABLE_BANKING_PRIVATE_KEY === PEM
+    && keys.status().platforms.map((p) => p.secure).join() === "true,false" && keys.status().enable_banking?.secure === !bankPlain, keys.status());
+  await keys.protect();
+  env = await createKeyStore(old, windows).env();
+  check("…and the start encrypts those, not the others a second time", !raw(old).includes(BYBIT.api_key) && !raw(old).includes("PRIVATE KEY")
+    && JSON.stringify(now().platforms.kraken.fields) === kraken && (bankPlain || now().enable_banking.private_key === bank.private_key)
+    && env.KRAKEN_API_KEY === KRAKEN.api_key && env.BYBIT_API_SECRET === BYBIT.api_secret && env.ENABLE_BANKING_PRIVATE_KEY === PEM, raw(old));
+}
+const oldAi = file("ai-0.1.2.json");
+fs.writeFileSync(oldAi, JSON.stringify({ provider: "openrouter", base_url: "https://openrouter.ai/api/v1", model: "a/b", key: await windows.encrypt("sk-or-old-4444"), secure: false }));
+check("an encrypted AI key that 0.1.2 called plain is never sent as it is", (await createAiSettings(oldAi).get()) === null, raw(oldAi));
+ai = createAiSettings(oldAi, windows);
+await ai.protect();
+check("…and works again with the key store", (await ai.get())?.key === "sk-or-old-4444" && (await ai.status()).secure_storage === true, await ai.status());
 
 // --- When it doesn't go smoothly ---
 const broken: KeyCodec = { secure: true, encrypt: async () => "????", decrypt: async () => ({ plain: "something else" }) };

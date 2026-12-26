@@ -25,6 +25,12 @@ export interface KeyCodec {
 
 export const PLAIN_CODEC: KeyCodec = { secure: false, encrypt: async (s) => s, decrypt: async (s) => ({ plain: s }) };
 
+/**
+ * Did a key store make this text? Such a one starts with "v10", "v11" or "v12", written in base64. The marks 0.1.2 left
+ * in the files can't be trusted: it set them anew with every change, also for keys saved the other way before.
+ */
+export const isEncrypted = (stored: string): boolean => /^djE[wxy]/.test(stored);
+
 /** A stored key; null when it was encrypted with a key store that isn't there (now, or on this computer). */
 export async function openKey(codec: KeyCodec, stored: string, secure: boolean): Promise<string | null> {
   if (!secure) return stored;
@@ -103,7 +109,7 @@ export function createAiSettings(file: string, codec: KeyCodec = PLAIN_CODEC): A
   let stored: Stored | null = null;
   try {
     const v = JSON.parse(fs.readFileSync(file, "utf8")) as Stored;
-    if (v && (v.provider === "openrouter" || v.provider === "custom")) stored = v;
+    if (v && (v.provider === "openrouter" || v.provider === "custom")) stored = { ...v, secure: v.secure || isEncrypted(v.key ?? "") };
   } catch { /* not set up */ }
 
   const key = async (): Promise<string> => (stored?.key ? await openKey(codec, stored.key, stored.secure) : null) ?? "";

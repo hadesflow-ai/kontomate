@@ -8,7 +8,7 @@
  * the last 4 characters.
  */
 import fs from "node:fs";
-import { betterKept, openKey, PLAIN_CODEC, type KeyCodec } from "../ai/config";
+import { betterKept, isEncrypted, openKey, PLAIN_CODEC, type KeyCodec } from "../ai/config";
 import { writeFileSafe } from "../files";
 import type { PlatformProvider } from "./sync";
 import type { Env } from "./types";
@@ -48,15 +48,13 @@ export interface KeyStatus {
 export type KeyStore = ReturnType<typeof createKeyStore>;
 
 export function createKeyStore(file: string, codec: KeyCodec = PLAIN_CODEC, redirectUrl = "") {
+  const platforms = (s: Stored) => Object.entries(s.platforms) as [PlatformProvider, PlatformKey][];
   const read = (): Stored => {
     const s: Stored = { platforms: {}, enable_banking: null };
-    let all = codec.secure; // 0.1.2 had one mark for the whole file
-    try {
-      const { secure, ...v } = JSON.parse(fs.readFileSync(file, "utf8")) as Partial<Stored> & { secure?: boolean };
-      Object.assign(s, v);
-      all = secure ?? all;
-    } catch { /* none saved yet */ }
-    for (const k of [...Object.values(s.platforms), s.enable_banking]) if (k) k.secure ??= all;
+    try { Object.assign(s, JSON.parse(fs.readFileSync(file, "utf8"))); } catch { /* none saved yet */ }
+    // 0.1.2 had one mark for the whole file, which could be wrong for the older keys.
+    for (const [, k] of platforms(s)) k.secure ??= isEncrypted(Object.values(k.fields)[0] ?? "");
+    if (s.enable_banking) s.enable_banking.secure ??= isEncrypted(s.enable_banking.private_key);
     return s;
   };
   /** Reads, changes and writes in one go: a key saved in between isn't lost. */
@@ -65,7 +63,6 @@ export function createKeyStore(file: string, codec: KeyCodec = PLAIN_CODEC, redi
     change(s);
     writeFileSafe(file, JSON.stringify({ ...s, secure: codec.secure }, null, 2));
   };
-  const platforms = (s: Stored) => Object.entries(s.platforms) as [PlatformProvider, PlatformKey][];
 
   const clean = (v: unknown, name: string): string => {
     const t = typeof v === "string" ? v.trim() : "";
