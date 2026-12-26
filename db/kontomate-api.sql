@@ -372,13 +372,14 @@ LANGUAGE sql IMMUTABLE AS $$ SELECT coalesce(p_kind, CASE WHEN p_amount < 0 THEN
 CREATE VIEW api.v_transactions WITH (security_invoker = true) AS
 SELECT t.*, cat.name AS category_name, cat.kind AS category_kind,
   acc.name AS account_name, c.provider, c.name AS platform,
-  e.amount_eur, api.flow(cat.kind, t.amount) AS flow,
-  CASE WHEN api.flow(cat.kind, t.amount) = 'expense' THEN -e.amount_eur ELSE e.amount_eur END AS flow_eur
+  e.amount_eur, f.flow, CASE f.flow WHEN 'expense' THEN -e.amount_eur WHEN 'income' THEN e.amount_eur WHEN 'transfer' THEN e.amount_eur END AS flow_eur
 FROM transactions t
 JOIN accounts acc ON acc.id = t.account_id
 JOIN connections c ON c.id = acc.connection_id
 LEFT JOIN categories cat ON cat.id = t.category_id
-CROSS JOIN LATERAL (SELECT round(api.to_eur(t.amount, t.currency), 2) AS amount_eur) e;
+CROSS JOIN LATERAL (SELECT round(api.to_eur(t.amount, t.currency), 2) AS amount_eur) e
+-- a payment without a direction is neither in nor out until the user or the bank says which
+CROSS JOIN LATERAL (SELECT CASE WHEN NOT t.direction_unknown THEN api.flow(cat.kind, t.amount) END AS flow) f;
 
 -- ===========================================================================
 -- Net worth
@@ -708,13 +709,13 @@ BEGIN
 
   -- This month's limits and payments without a rate, and payments without a category since last month
   WITH t AS MATERIALIZED (
-    SELECT booked_at, category_id, currency, flow_eur FROM api.v_transactions
+    SELECT booked_at, category_id, currency, flow, flow_eur FROM api.v_transactions
     WHERE booked_at >= (m_start - interval '1 month')::date AND booked_at < (m_start + interval '1 month')::date
-      AND NOT is_pending AND flow <> 'transfer'
+      AND NOT is_pending AND flow IS DISTINCT FROM 'transfer'
   )
   SELECT jsonb_build_object(
     'unvalued', coalesce((SELECT jsonb_agg(jsonb_build_object('kind', 'transactions', 'name', NULL, 'currency', cur, 'reason', 'no_rate') ORDER BY cur)
-      FROM (SELECT DISTINCT upper(currency) AS cur FROM t WHERE booked_at >= m_start AND flow_eur IS NULL) x), '[]'),
+      FROM (SELECT DISTINCT upper(currency) AS cur FROM t WHERE booked_at >= m_start AND flow IS NOT NULL AND flow_eur IS NULL) x), '[]'),
     'over', (SELECT jsonb_agg(jsonb_build_object('name', name, 'spent_eur', spent, 'budget_eur', lim, 'over_eur', spent - lim) ORDER BY spent - lim DESC)
       FROM (SELECT c.name, c.monthly_budget AS lim, round(sum(t.flow_eur), 2) AS spent FROM t JOIN categories c ON c.id = t.category_id
             WHERE t.booked_at >= m_start AND c.kind = 'expense' AND NOT c.is_archived AND c.monthly_budget > 0
@@ -1024,7 +1025,7 @@ BEGIN
     SELECT * FROM api.v_transactions t
     WHERE t.booked_at BETWEEN d_from AND d_to
       AND (acc IS NULL OR t.account_id = acc)
-      AND (cat IS NULL OR (cat = 'none' AND t.category_id IS NULL) OR (cat <> 'none' AND t.category_id = cat::bigint))
+      AND (cat IS NULL OR (cat = 'none' AND t.category_id IS NULL AND NOT t.is_pending) OR (cat <> 'none' AND t.category_id = cat::bigint))
       AND (q IS NULL OR t.description ILIKE '%' || q || '%' OR t.counterparty ILIKE '%' || q || '%' OR t.note ILIKE '%' || q || '%')
       AND api.in_direction(dir, t.flow, t.amount, t.direction_unknown)
   )

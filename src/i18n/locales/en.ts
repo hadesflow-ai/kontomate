@@ -273,7 +273,7 @@ const en = {
   "accounts.noTxAll": "Change the filters, or import a statement.",
   "accounts.showAllTime": "Show all time",
   "accounts.unknownTitle": "{count, plural, one {Money in or out? The bank didn’t say for # payment.} other {Money in or out? The bank didn’t say for # payments.}}",
-  "accounts.unknownText": "Until you answer, they count as money in.",
+  "accounts.unknownText": "Until you answer, they are neither in your income nor in your spending.",
   "accounts.unknownShow": "Show them",
   "accounts.unknownOption": "In or out not known",
   "accounts.unknownDone": "Every payment has its direction",

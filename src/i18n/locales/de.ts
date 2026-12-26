@@ -274,7 +274,7 @@ const de: Messages = {
   "accounts.noTxAll": "Ändere die Filter oder importiere einen Auszug.",
   "accounts.showAllTime": "Gesamten Zeitraum zeigen",
   "accounts.unknownTitle": "{count, plural, one {Eingang oder Ausgang? Bei # Zahlung hat die Bank es nicht angegeben.} other {Eingang oder Ausgang? Bei # Zahlungen hat die Bank es nicht angegeben.}}",
-  "accounts.unknownText": "Bis du antwortest, zählen sie als Eingang.",
+  "accounts.unknownText": "Bis du antwortest, zählen sie weder zu den Einnahmen noch zu den Ausgaben.",
   "accounts.unknownShow": "Anzeigen",
   "accounts.unknownOption": "Eingang oder Ausgang unklar",
   "accounts.unknownDone": "Bei allen Zahlungen ist die Richtung klar",

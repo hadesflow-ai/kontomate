@@ -274,7 +274,7 @@ const pl: Messages = {
   "accounts.noTxAll": "Zmień filtry albo zaimportuj wyciąg.",
   "accounts.showAllTime": "Pokaż cały okres",
   "accounts.unknownTitle": "{count, plural, one {Wpływ czy wydatek? Bank nie podał tego dla # płatności.} few {Wpływ czy wydatek? Bank nie podał tego dla # płatności.} many {Wpływ czy wydatek? Bank nie podał tego dla # płatności.} other {Wpływ czy wydatek? Bank nie podał tego dla # płatności.}}",
-  "accounts.unknownText": "Dopóki nie odpowiesz, liczą się jako wpływy.",
+  "accounts.unknownText": "Dopóki nie odpowiesz, nie liczą się ani do przychodów, ani do wydatków.",
   "accounts.unknownShow": "Pokaż je",
   "accounts.unknownOption": "Nie wiadomo: wpływ czy wydatek",
   "accounts.unknownDone": "Wszystkie płatności mają kierunek",

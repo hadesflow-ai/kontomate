@@ -274,7 +274,7 @@ const ro: Messages = {
   "accounts.noTxAll": "Schimbă filtrele sau importă un extras.",
   "accounts.showAllTime": "Arată toată perioada",
   "accounts.unknownTitle": "{count, plural, one {Intrare sau ieșire? Banca nu a precizat pentru # plată.} few {Intrare sau ieșire? Banca nu a precizat pentru # plăți.} other {Intrare sau ieșire? Banca nu a precizat pentru # de plăți.}}",
-  "accounts.unknownText": "Până răspunzi, se socotesc ca intrări.",
+  "accounts.unknownText": "Până răspunzi, nu intră nici la venituri, nici la cheltuieli.",
   "accounts.unknownShow": "Arată-le",
   "accounts.unknownOption": "Intrare sau ieșire necunoscută",
   "accounts.unknownDone": "Toate plățile au direcția lor",

@@ -274,7 +274,7 @@ const es: Messages = {
   "accounts.noTxAll": "Cambia los filtros o importa un extracto.",
   "accounts.showAllTime": "Ver todo el periodo",
   "accounts.unknownTitle": "{count, plural, one {¿Entrada o salida? El banco no lo indicó en # pago.} other {¿Entrada o salida? El banco no lo indicó en # pagos.}}",
-  "accounts.unknownText": "Hasta que respondas, cuentan como entradas.",
+  "accounts.unknownText": "Hasta que respondas, no cuentan ni como ingresos ni como gastos.",
   "accounts.unknownShow": "Verlos",
   "accounts.unknownOption": "Sin saber si entra o sale",
   "accounts.unknownDone": "Todos los pagos tienen su sentido",

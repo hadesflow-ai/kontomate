@@ -274,7 +274,7 @@ const bg: Messages = {
   "accounts.noTxAll": "Променете филтрите или импортирайте извлечение.",
   "accounts.showAllTime": "Покажи целия период",
   "accounts.unknownTitle": "{count, plural, one {Приход или разход? За # плащане банката не го е посочила.} other {Приход или разход? За # плащания банката не го е посочила.}}",
-  "accounts.unknownText": "Докато не отговорите, те се броят за приход.",
+  "accounts.unknownText": "Докато не отговорите, те не влизат нито в приходите, нито в разходите.",
   "accounts.unknownShow": "Покажи ги",
   "accounts.unknownOption": "Неясно: приход или разход",
   "accounts.unknownDone": "Всички плащания имат посока",

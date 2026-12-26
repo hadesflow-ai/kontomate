@@ -710,7 +710,7 @@ UPDATE transactions SET category_source = NULL WHERE category_id IS NULL AND cat
 
 -- Bank rows and the user's own changes (25.12.2026). edited: the fields the user changed, which a sync leaves alone;
 -- bank_values: what the bank says for those fields, so the row is still recognised as its payment.
--- direction_unknown: the bank didn't say whether it is money in or out (stored as in, until the user or the bank says).
+-- direction_unknown: the bank didn't say whether it is money in or out (stored as in, and in no total until the user or the bank says).
 ALTER TABLE transactions ADD COLUMN IF NOT EXISTS edited TEXT[] NOT NULL DEFAULT '{}';
 ALTER TABLE transactions ADD COLUMN IF NOT EXISTS bank_values JSONB NULL;
 ALTER TABLE transactions ADD COLUMN IF NOT EXISTS direction_unknown BOOLEAN NOT NULL DEFAULT false;

@@ -274,7 +274,7 @@ const fr: Messages = {
   "accounts.noTxAll": "Changez les filtres ou importez un relevé.",
   "accounts.showAllTime": "Afficher toute la période",
   "accounts.unknownTitle": "{count, plural, one {Entrée ou sortie ? La banque ne l’a pas indiqué pour # paiement.} other {Entrée ou sortie ? La banque ne l’a pas indiqué pour # paiements.}}",
-  "accounts.unknownText": "Tant que vous n’avez pas répondu, ils comptent comme des entrées.",
+  "accounts.unknownText": "Tant que vous n’avez pas répondu, ils ne comptent ni dans vos revenus ni dans vos dépenses.",
   "accounts.unknownShow": "Les afficher",
   "accounts.unknownOption": "Entrée ou sortie inconnue",
   "accounts.unknownDone": "Tous les paiements ont leur sens",

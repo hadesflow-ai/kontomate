@@ -19,10 +19,10 @@ const account = async (name, kind) =>
 const [bank, card] = [await account("Main", "bank"), await account("Card", "credit_card")];
 
 let n = 0;
-const add = async (account_id, booked_at, amount, who, category_id = null, { currency = "EUR", pending = false, peer = null } = {}) =>
-  (await db.one(`INSERT INTO transactions (account_id, external_id, booked_at, amount, currency, counterparty, description, category_id, category_source, is_pending, transfer_peer_id)
-    VALUES ($1, $2, $3, $4, $5, $6::text, $6::text, $7::bigint, CASE WHEN $7::bigint IS NULL THEN NULL ELSE 'user' END, $8, $9) RETURNING id::int`,
-  [account_id, `t-${++n}`, booked_at, amount, currency, who, category_id, pending, peer])).id;
+const add = async (account_id, booked_at, amount, who, category_id = null, { currency = "EUR", pending = false, peer = null, unknown = false } = {}) =>
+  (await db.one(`INSERT INTO transactions (account_id, external_id, booked_at, amount, currency, counterparty, description, category_id, category_source, is_pending, transfer_peer_id, direction_unknown)
+    VALUES ($1, $2, $3, $4, $5, $6::text, $6::text, $7::bigint, CASE WHEN $7::bigint IS NULL THEN NULL ELSE 'user' END, $8, $9, $10) RETURNING id::int`,
+  [account_id, `t-${++n}`, booked_at, amount, currency, who, category_id, pending, peer, unknown])).id;
 
 // Three ordinary months: 2000 in, 1800 out.
 for (const m of ["2026-09", "2026-10", "2026-11"]) {
@@ -47,6 +47,9 @@ await add(bank, "2026-12-18", 30, "Neighbour");
 await add(bank, "2026-12-13", -10, "Bank fee", fees);
 await add(bank, "2026-12-14", 10, "Bank fee", fees);
 await add(bank, "2026-12-19", -99, "Market", groceries, { pending: true });
+// The bank didn't say whether these came in or went out: in no total until the user does.
+const asked = await add(bank, "2026-12-09", 999, "Payment 77", null, { unknown: true });
+await add(bank, "2026-12-09", 500, "Market", groceries, { unknown: true });
 
 const income = 2030; // 2000 + 30
 const spending = 770; // 600 + 0 (jacket) + 50 + 100 (110 USD) + 0 (fee) + 20
@@ -108,5 +111,9 @@ check("insight: 62% of December's income was kept, and the refunded fee cost not
 const refunded = await db.finance("dashboard.cashflow", { days: 30 }); // 7 December to 5 January: the jacket and shopping's refund came back
 check("cash-flow chart: refunds beyond a category's spending keep the bars and the total together",
   [refunded.refunds_eur, Math.round((sum(refunded.expenses, "eur") - refunded.refunds_eur) * 100) / 100], [450, refunded.expenses_eur]);
+
+await db.finance("transactions.update", { id: asked, amount: -999 });
+const answered = await db.finance("transactions.list", { from: "2026-12-01", to: "2026-12-31" });
+check("a payment counts as soon as its direction is known", [answered.in_eur, answered.out_eur], [income, spending + 999]);
 
 finish("totals");
