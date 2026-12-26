@@ -42,6 +42,8 @@ const bg: Messages = {
   "costs.rememberPayeeGeneric": "Отсега нататък плащанията към този получател отиват тук",
   "common.loadErrorTitle": "Данните не се заредиха",
   "common.loadErrorText": "Данните не можаха да се заредят.",
+  "common.staleData": "Обновяването не успя. Последно обновено: {when}.",
+  "common.notSaved": "Промяната не е запазена",
   "common.language": "Език",
 
   // theme

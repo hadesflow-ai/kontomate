@@ -65,12 +65,8 @@ function DashboardSkeleton() {
 
 function DashboardBody({ data, onboarding: ob }: { data: Overview; onboarding?: OnboardingStatus }) {
   const nw = data.net_worth;
-  const history = [...data.history];
-  // Show today's live figure as the last point of the chart.
-  const todayIso = new Date().toISOString().slice(0, 10);
-  if (!history.length || history[history.length - 1].date !== todayIso) {
-    history.push({ date: todayIso, total: nw.total_eur, cash: nw.cash_eur, investments: nw.investments_eur });
-  }
+  // The last point is today's live figure (dashboard.overview adds it).
+  const history = data.history;
   const isEmpty = nw.total_eur === 0 && !data.history.length;
   const m = data.month;
   const due = data.upcoming_investments.filter((i) => !i.done);

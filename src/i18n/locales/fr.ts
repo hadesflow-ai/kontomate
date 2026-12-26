@@ -42,6 +42,8 @@ const fr: Messages = {
   "costs.rememberPayeeGeneric": "Désormais, les paiements à ce bénéficiaire vont ici",
   "common.loadErrorTitle": "Les données ne se sont pas chargées",
   "common.loadErrorText": "Impossible de charger les données.",
+  "common.staleData": "Actualisation impossible. Dernière actualisation : {when}.",
+  "common.notSaved": "La modification n’a pas été enregistrée",
   "common.language": "Langue",
 
   // theme

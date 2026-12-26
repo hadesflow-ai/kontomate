@@ -143,7 +143,8 @@ export function QueryState<T>({ query, children, loading, empty, isEmpty }: {
   isEmpty?: (data: T) => boolean;
 }) {
   if (query.isLoading) return <>{loading ?? <LoadingRows />}</>;
-  if (query.error || query.data === undefined) return <ErrorState error={query.error} onRetry={() => query.refetch()} />;
+  // Only without data: a refresh that fails keeps what is on screen, and any form open in it.
+  if (query.data === undefined) return <ErrorState error={query.error} onRetry={() => query.refetch()} />;
   if (empty && isEmpty?.(query.data)) return <>{empty}</>;
   return <>{children(query.data)}</>;
 }

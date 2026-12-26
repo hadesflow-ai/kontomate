@@ -42,6 +42,8 @@ const ro: Messages = {
   "costs.rememberPayeeGeneric": "De acum, plățile către acest beneficiar merg aici",
   "common.loadErrorTitle": "Datele nu s-au încărcat",
   "common.loadErrorText": "Datele nu au putut fi încărcate.",
+  "common.staleData": "Reîmprospătarea nu a reușit. Ultima actualizare: {when}.",
+  "common.notSaved": "Modificarea nu a fost salvată",
   "common.language": "Limbă",
 
   // theme

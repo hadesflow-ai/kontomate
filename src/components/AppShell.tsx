@@ -13,6 +13,7 @@ import { LanguageSelect } from "@/components/LanguageSelect";
 import { Logo } from "@/components/Logo";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { HideValuesToggle } from "@/components/HideValuesToggle";
+import { StaleNotice } from "@/components/StaleNotice";
 import { BUILD_ID } from "@/content/releases";
 import { releasesUnseen } from "@/lib/releases-seen";
 
@@ -185,6 +186,8 @@ export function AppShell({ children }: AppShellProps) {
 
       {/* Page content — shifted right of the desktop sidebar */}
       <div className="md:pl-64 min-h-screen">{children}</div>
+      {/* Above the message field on the assistant's page */}
+      <StaleNotice className={location.pathname === "/assistant" ? "bottom-28" : undefined} />
     </>
   );
 }

@@ -42,6 +42,8 @@ const pl: Messages = {
   "costs.rememberPayeeGeneric": "Od teraz płatności dla tego odbiorcy trafiają tutaj",
   "common.loadErrorTitle": "Dane się nie wczytały",
   "common.loadErrorText": "Nie udało się wczytać danych.",
+  "common.staleData": "Nie udało się odświeżyć. Ostatnie odświeżenie: {when}.",
+  "common.notSaved": "Zmiana nie została zapisana",
   "common.language": "Język",
 
   // theme
