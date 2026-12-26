@@ -12,6 +12,7 @@ import { Field, Money } from "@/components/finance/ui";
 import { asksOwed, canBeOwed, canSwitchToEuro, isPaidAhead, knownBalance, mergeTargets } from "@/lib/accounts";
 import { useFinanceMutation } from "@/lib/api";
 import type { Account } from "@/lib/finance-types";
+import { shownInForm } from "@/lib/query-client";
 import { formatDate, formatEur, formatMoney, MASK, todayIso, valuesHidden } from "@/lib/format";
 import { amountError, dateError, invalidProps, numText, parseNum } from "@/lib/validate";
 import { accountLabel, displayName } from "@/lib/seed-names";
@@ -121,7 +122,7 @@ function BalanceForm({ account: a, dated, close }: { account: Account; dated: bo
       e.preventDefault();
       if (amountErr || dayErr || !amount.trim() || save.isPending) return;
       const n = parseNum(amount);
-      save.mutate({ id: a.id, amount: isCard ? -n : n, ...(dated ? { as_of: day } : {}) }, { onSuccess: () => { toast({ title: t("accounts.balanceSaved") }); close(); } });
+      save.mutate({ id: a.id, amount: isCard ? -n : n, ...(dated ? { as_of: day } : {}) }, { onSuccess: () => { toast({ title: t("accounts.balanceSaved") }); close(); }, onError: shownInForm });
     }}>
       <Field id={`bal-${a.id}`} label={isCard ? t("accounts.owedFor", { name }) : t("accounts.newBalance", { name })} error={amountErr}>
         <NumberInput id={`bal-${a.id}`} signed value={amount} placeholder={valuesHidden() ? MASK : undefined} {...invalidProps(`bal-${a.id}`, amountErr)} onChange={(e) => setAmount(e.target.value)} autoFocus />
@@ -140,34 +141,39 @@ function BalanceForm({ account: a, dated, close }: { account: Account; dated: bo
   );
 }
 
-/** A question before something about the account changes; it stays open and says why when it couldn't. */
-function Ask({ open, onOpenChange, title, text, children, confirm, method, params, done, ready = () => true }: {
-  open: boolean; onOpenChange: (open: boolean) => void; title: string; text: string; children?: ReactNode; confirm: string;
-  method: string; params: Record<string, unknown>; done: string;
+interface Question {
+  title: string; text: string; children?: ReactNode; confirm: string; method: string; params: Record<string, unknown>; done: string;
   /** Called on confirming; false while an answer is missing. */
   ready?: () => boolean;
-}) {
-  const change = useFinanceMutation(method);
-  const { toast } = useToast();
-  const { reset } = change;
-  useEffect(() => { if (open) reset(); }, [open, reset]);
+}
+
+/** A question before something about the account changes; it stays open and says why when it couldn't. */
+function Ask({ open, onOpenChange, ...question }: Question & { open: boolean; onOpenChange: (open: boolean) => void }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>{text}</DialogDescription>
-        </DialogHeader>
-        {children}
-        {change.error && <Notice tone="error" title={t("accounts.notChanged")}>{change.error.message}</Notice>}
-        <DialogFooter>
-          <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>{t("common.cancel")}</Button>
-          <Button type="button" disabled={change.isPending} onClick={() => {
-            if (ready() && !change.isPending) change.mutate(params, { onSuccess: () => { toast({ title: done }); onOpenChange(false); } });
-          }}>{change.isPending && <Loader2 className="animate-spin" />}{confirm}</Button>
-        </DialogFooter>
-      </DialogContent>
+      <DialogContent><Answer {...question} close={() => onOpenChange(false)} /></DialogContent>
     </Dialog>
+  );
+}
+
+function Answer({ title, text, children, confirm, method, params, done, ready = () => true, close }: Question & { close: () => void }) {
+  const change = useFinanceMutation(method);
+  const { toast } = useToast();
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle>{title}</DialogTitle>
+        <DialogDescription>{text}</DialogDescription>
+      </DialogHeader>
+      {children}
+      {change.error && <Notice tone="error" title={t("accounts.notChanged")}>{change.error.message}</Notice>}
+      <DialogFooter>
+        <Button type="button" variant="outline" onClick={close}>{t("common.cancel")}</Button>
+        <Button type="button" disabled={change.isPending} onClick={() => {
+          if (ready() && !change.isPending) change.mutate(params, { onSuccess: () => { toast({ title: done }); close(); }, onError: shownInForm });
+        }}>{change.isPending && <Loader2 className="animate-spin" />}{confirm}</Button>
+      </DialogFooter>
+    </>
   );
 }
 

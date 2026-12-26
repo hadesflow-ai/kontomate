@@ -12,6 +12,7 @@ import { finance, useFinanceMutation } from "@/lib/api";
 import type { Account, Category, Transaction } from "@/lib/finance-types";
 import { formatDate, formatMoney, MASK, todayIso, valuesHidden } from "@/lib/format";
 import { accountName, bankAmount, type BankValues, changed, formErrors, formOf, kindOf, newForm, newTransaction, turn, type TxForm, withBankAmount } from "@/lib/transactions";
+import { shownInForm } from "@/lib/query-client";
 import { invalidProps } from "@/lib/validate";
 import { displayName } from "@/lib/seed-names";
 import { cn } from "@/lib/utils";
@@ -76,7 +77,7 @@ function TransactionForm({ tx, accounts, categories, account, close }: Omit<Prop
     if (busy) return;
     if (changes && !Object.keys(changes).length) { close(); return; }
     save.mutate(tx ? { id: tx.id, ...changes } : newTransaction(form), {
-      onSuccess: () => { toast({ title: t(tx ? "accounts.txSaved" : "accounts.txAdded") }); close(); },
+      onSuccess: () => { toast({ title: t(tx ? "accounts.txSaved" : "accounts.txAdded") }); close(); }, onError: shownInForm,
     });
   };
 
@@ -157,7 +158,7 @@ function TransactionForm({ tx, accounts, categories, account, close }: Omit<Prop
               t("accounts.txDeleteText", { name: tx.counterparty || tx.description || t("accounts.noDescription"), date: formatDate(tx.booked_at), amount: formatMoney(tx.amount, tx.currency) }),
               tx.provider !== "manual" && tx.provider !== "import" ? t("accounts.txDeleteSynced") : "",
             ].join(" ").trim()}
-            onConfirm={() => del.mutate({ id: tx.id }, { onSuccess: () => { toast({ title: t("accounts.txDeleted") }); close(); } })} />
+            onConfirm={() => del.mutate({ id: tx.id }, { onSuccess: () => { toast({ title: t("accounts.txDeleted") }); close(); }, onError: shownInForm })} />
         )}
         <Button type="button" variant="outline" onClick={close}>{t("common.cancel")}</Button>
         <Button type="submit" form="tx-form" disabled={busy}>{save.isPending && <Loader2 className="animate-spin" />}{t(tx ? "common.save" : "accounts.addTx")}</Button>

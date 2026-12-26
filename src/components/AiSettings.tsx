@@ -8,6 +8,7 @@ import { Field, NativeSelect, Panel } from "@/components/finance/ui";
 import { useToast } from "@/hooks/use-toast";
 import { useFinance, useFinanceMutation } from "@/lib/api";
 import { AI_KEY, aiCall, useAiStatus } from "@/lib/ai-status";
+import { shownInForm } from "@/lib/query-client";
 import { t, tMaybe } from "@/i18n";
 
 /**
@@ -160,22 +161,16 @@ function AiLimits() {
   const status = useFinance<{ kinds: UsageKind[] }>("usage.status");
   const setLimits = useFinanceMutation<{ kinds: UsageKind[] }>("usage.set_limits");
   const [values, setValues] = useState<Record<string, string>>({});
-  const [error, setError] = useState("");
   const kinds = status.data?.kinds ?? [];
 
   useEffect(() => {
     if (status.data) setValues(Object.fromEntries(status.data.kinds.map((k) => [k.kind, String(k.limit)])));
   }, [status.data]);
 
-  const save = async (e: FormEvent) => {
+  const save = (e: FormEvent) => {
     e.preventDefault();
-    setError("");
-    try {
-      await setLimits.mutateAsync({ limits: Object.fromEntries(kinds.map((k) => [k.kind, values[k.kind] === "" ? null : Number(values[k.kind])])) });
-      toast({ title: t("ai.limitsSaved") });
-    } catch (err) {
-      setError(err instanceof Error ? err.message : t("api.unavailable"));
-    }
+    setLimits.mutate({ limits: Object.fromEntries(kinds.map((k) => [k.kind, values[k.kind] === "" ? null : Number(values[k.kind])])) },
+      { onSuccess: () => toast({ title: t("ai.limitsSaved") }), onError: shownInForm });
   };
 
   if (!kinds.length) return null;
@@ -194,7 +189,7 @@ function AiLimits() {
           </Field>
         ))}
       </div>
-      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+      {setLimits.error && <p role="alert" className="text-sm text-destructive">{setLimits.error.message}</p>}
       <Button type="submit" variant="outline" disabled={setLimits.isPending}>{setLimits.isPending && <Loader2 className="animate-spin" />} {t("ai.limitsSave")}</Button>
     </form>
   );
