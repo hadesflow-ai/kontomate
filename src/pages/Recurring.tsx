@@ -9,7 +9,8 @@ import { useToast } from "@/hooks/use-toast";
 import { useFinance, useFinanceMutation } from "@/lib/api";
 import type { PlanSummary, RecurringInvestment } from "@/lib/finance-types";
 import { formatDate, formatMoney, formatPeriod, formatQuantity } from "@/lib/format";
-import { currencyOptions, sumsByCurrency } from "@/lib/currencies";
+import { sumsByCurrency } from "@/lib/currencies";
+import { CurrencySelect } from "@/components/finance/CurrencySelect";
 import { assetTitle } from "@/lib/asset-name";
 import { displayName } from "@/lib/seed-names";
 import { NumberInput } from "@/components/finance/NumberInput";
@@ -250,7 +251,7 @@ function RecurringDialog({ item, onClose }: { item: Partial<RecurringInvestment>
             <div className="grid grid-cols-3 gap-3">
               <Field id="ri-amount" label={t("plan.amount")} required className="col-span-2" error={amountErr}><NumberInput id="ri-amount" value={f.amount} {...invalidProps("ri-amount", amountErr)} onChange={(e) => setF({ ...f, amount: e.target.value })} /></Field>
               <Field id="ri-cur" label={t("plan.currency")}>
-                <NativeSelect id="ri-cur" value={f.currency} onChange={(e) => setF({ ...f, currency: e.target.value })}>{currencyOptions(item.currency).map((c) => <option key={c}>{c}</option>)}</NativeSelect>
+                <CurrencySelect id="ri-cur" value={f.currency} onChange={(e) => setF({ ...f, currency: e.target.value })} />
               </Field>
             </div>
           ) : (

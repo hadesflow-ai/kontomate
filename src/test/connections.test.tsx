@@ -1,7 +1,6 @@
 // Connections: the statement import first, the bank setup folded away, platforms as short rows, one yellow button.
 import type { QueryClient } from "@tanstack/react-query";
-import { check, done } from "../../server/test/harness";
-import { activate } from "@/lib/test/languages";
+import { activate, check, done } from "@/lib/test/setup";
 import type { Connection } from "@/lib/finance-types";
 import Connections from "@/pages/Connections";
 import { pageHtml, textOf } from "./pages";

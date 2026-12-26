@@ -8,7 +8,7 @@ import { ToastAction } from "@/components/ui/toast";
 import { useToast } from "@/hooks/use-toast";
 import { useFinance, useFinanceMutation } from "@/lib/api";
 import type { Account, Category, TransactionList, TransferCandidate } from "@/lib/finance-types";
-import { formatDate, formatEur, formatRelative, PROVIDER_LABEL, todayIso } from "@/lib/format";
+import { daysAgo, formatDate, formatEur, formatRelative, PROVIDER_LABEL, todayIso } from "@/lib/format";
 import { ConfirmAction, EmptyState, ErrorState, Field, LoadingRows, Money, NativeSelect, Page, Panel } from "@/components/finance/ui";
 import { cn } from "@/lib/utils";
 import { t, type MessageKey } from "@/i18n";
@@ -23,7 +23,6 @@ const RANGES: { value: string; label: MessageKey }[] = [
   { value: "365", label: "accounts.year" },
 ];
 
-const daysAgo = (n: number) => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
 
 const Accounts = () => {
   const accounts = useFinance<{ items: Account[] }>("accounts.list");

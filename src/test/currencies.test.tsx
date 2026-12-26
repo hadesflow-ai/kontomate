@@ -1,6 +1,5 @@
 // Income & expenses and Recurring investments: amounts in other currencies stay in their currency and aren't added up as euros.
-import { check, done } from "../../server/test/harness";
-import { activate } from "@/lib/test/languages";
+import { activate, check, done } from "@/lib/test/setup";
 import type { PlanItem, PlanSummary, RecurringInvestment } from "@/lib/finance-types";
 import Plan from "@/pages/Plan";
 import Recurring from "@/pages/Recurring";

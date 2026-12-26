@@ -1,9 +1,5 @@
 import { formatMoney } from "@/lib/format";
 
-/** The currencies a form offers (all have a daily exchange rate); one that is already stored stays selectable. */
-export const currencyOptions = (current?: string | null): string[] =>
-  [...new Set(["EUR", "BGN", "USD", "GBP", "CHF", "PLN", "RON", ...(current ? [current] : [])])];
-
 /** What amounts add up to in each currency, the euros first: "€200.00 + $150.00". Amounts not known yet are left out. */
 export function sumsByCurrency(items: { amount: number | null; currency: string }[]): string {
   const sums = new Map<string, number>();

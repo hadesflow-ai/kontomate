@@ -8,7 +8,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useFinance, useFinanceMutation } from "@/lib/api";
 import type { Category, PlanItem, PlanSummary } from "@/lib/finance-types";
 import { FREQUENCY_LABEL, formatMoney } from "@/lib/format";
-import { currencyOptions } from "@/lib/currencies";
+import { CurrencySelect } from "@/components/finance/CurrencySelect";
 import { NumberInput } from "@/components/finance/NumberInput";
 import { ConfirmAction, EmptyState, ErrorState, Field, LoadingRows, Money, NativeSelect, Page, Panel } from "@/components/finance/ui";
 import { cn } from "@/lib/utils";
@@ -129,9 +129,7 @@ function ItemDialog({ kind, item, categories, onClose }: { kind: Kind; item: Par
           <div className="grid grid-cols-3 gap-3">
             <Field id="pl-amount" label={t("plan.amount")} required className="col-span-2" error={amountErr}><NumberInput id="pl-amount" value={f.amount} {...invalidProps("pl-amount", amountErr)} onChange={(e) => setF({ ...f, amount: e.target.value })} /></Field>
             <Field id="pl-cur" label={t("plan.currency")}>
-              <NativeSelect id="pl-cur" value={f.currency} onChange={(e) => setF({ ...f, currency: e.target.value })}>
-                {currencyOptions(item.currency).map((c) => <option key={c}>{c}</option>)}
-              </NativeSelect>
+              <CurrencySelect id="pl-cur" value={f.currency} onChange={(e) => setF({ ...f, currency: e.target.value })} />
             </Field>
           </div>
           <div className="grid grid-cols-2 gap-3">

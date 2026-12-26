@@ -148,7 +148,14 @@ export function shiftPeriod(period: string, delta: number): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 }
 
-export const todayIso = () => new Date().toISOString().slice(0, 10);
+/** A day as "2026-10-22", in the user's time zone (toISOString() gives the day in London). */
+export const isoDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+export const todayIso = () => isoDay(new Date());
+export function daysAgo(days: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() - days);
+  return isoDay(d);
+}
 
 /** A label map that reads translations ("assetClass.gold") on access, so it follows the UI language. */
 function labelMap(prefix: string, keys: string[]): Record<string, string> {

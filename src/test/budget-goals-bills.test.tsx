@@ -1,6 +1,5 @@
 // Budget, monthly plan, goals, and bills and subscriptions: what the pages say about the numbers.
-import { check, done } from "../../server/test/harness";
-import { activate } from "@/lib/test/languages";
+import { activate, check, done } from "@/lib/test/setup";
 import type { BillList, BudgetMonth, DetectedSubscription, Goal } from "@/lib/finance-types";
 import Budget from "@/pages/Budget";
 import Goals from "@/pages/Goals";

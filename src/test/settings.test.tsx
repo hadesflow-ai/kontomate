@@ -1,9 +1,8 @@
 // Settings: the order of its sections, the backup notes, what delete-all does to the backups, and the file dialogs.
 import type { QueryClient } from "@tanstack/react-query";
-import { check, done } from "../../server/test/harness";
 import { LockForm } from "@/components/AppLock";
 import { AlertDialog } from "@/components/ui/alert-dialog";
-import { activate } from "@/lib/test/languages";
+import { activate, check, done } from "@/lib/test/setup";
 import { askInDialog, type BackupStatus } from "@/lib/backup";
 import { namesFrom } from "@/lib/own-names";
 import Settings from "@/pages/Settings";
