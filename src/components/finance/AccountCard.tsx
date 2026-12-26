@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Combine, CreditCard, Euro, HandCoins, Landmark, Loader2, MoreHorizontal, Pencil, Receipt, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -28,12 +28,20 @@ type Asks = "rename" | "merge" | "delete" | "kind" | "owed" | "euro";
 export function AccountCard({ account: a, all, onShow }: { account: Account; all: Account[]; onShow: () => void }) {
   const [asks, setAsks] = useState<Asks | null>(null);
   const [editing, setEditing] = useState(false);
+  /** What was chosen in the menu happens once it has closed: a dialog then opens from the menu's button and gives the focus back to it.
+   *  "Show transactions" goes on in the list instead; back on the button, the keyboard would pull the page up again. */
+  const chosen = useRef<Asks | "show" | null>(null);
+  const onMenuClosed = (e: Event) => {
+    const choice = chosen.current;
+    chosen.current = null;
+    if (choice === "show") { e.preventDefault(); onShow(); } else if (choice) setAsks(choice);
+  };
   const isCard = a.kind === "credit_card", imported = !!a.balance_editable && a.kind !== "manual";
   const name = displayName(a.name), currency = a.balance_currency ?? a.currency;
   const ahead = isPaidAhead(a);
   const dialog = (which: Asks) => ({ open: asks === which, onOpenChange: (open: boolean) => { if (!open) setAsks(null); } });
   const item = (which: Asks, Icon: typeof Pencil, label: string) => (
-    <DropdownMenuItem className="min-h-11 gap-2.5 sm:min-h-9" onSelect={() => setAsks(which)}><Icon className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden /> {label}</DropdownMenuItem>
+    <DropdownMenuItem className="min-h-11 gap-2.5 sm:min-h-9" onSelect={() => { chosen.current = which; }}><Icon className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden /> {label}</DropdownMenuItem>
   );
   return (
     <li className="flex flex-col rounded-lg border border-border bg-background/40 p-4">
@@ -52,8 +60,8 @@ export function AccountCard({ account: a, all, onShow }: { account: Account; all
           <DropdownMenuTrigger asChild>
             <Button size="icon" variant="ghost" className="-mr-2 -mt-2 h-11 w-11 shrink-0 sm:h-9 sm:w-9" aria-label={t("importHub.moreFor", { name })}><MoreHorizontal /></Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="min-w-52">
-            <DropdownMenuItem className="min-h-11 gap-2.5 sm:min-h-9" onSelect={onShow}><Receipt className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden /> {t("accounts.showTx")}</DropdownMenuItem>
+          <DropdownMenuContent align="end" className="min-w-52" onCloseAutoFocus={onMenuClosed}>
+            <DropdownMenuItem className="min-h-11 gap-2.5 sm:min-h-9" onSelect={() => { chosen.current = "show"; }}><Receipt className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden /> {t("accounts.showTx")}</DropdownMenuItem>
             {imported && item("rename", Pencil, t("accounts.rename"))}
             {imported && item("merge", Combine, t("accounts.merge"))}
             {canSwitchToEuro(a) && item("euro", Euro, t("accounts.toEuro"))}
@@ -62,7 +70,7 @@ export function AccountCard({ account: a, all, onShow }: { account: Account; all
             {imported && (
               <>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem className="min-h-11 gap-2.5 text-destructive focus:text-destructive sm:min-h-9" onSelect={() => setAsks("delete")}><Trash2 className="h-4 w-4 shrink-0" aria-hidden /> {t("importHub.delete")}</DropdownMenuItem>
+                <DropdownMenuItem className="min-h-11 gap-2.5 text-destructive focus:text-destructive sm:min-h-9" onSelect={() => { chosen.current = "delete"; }}><Trash2 className="h-4 w-4 shrink-0" aria-hidden /> {t("importHub.delete")}</DropdownMenuItem>
               </>
             )}
           </DropdownMenuContent>

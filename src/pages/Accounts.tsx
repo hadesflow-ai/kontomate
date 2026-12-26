@@ -62,15 +62,22 @@ const Accounts = () => {
   const adding = asksToAdd(query);
   const setAdding = (open: boolean) => setQuery(filterQuery(filters, open), { replace: true });
 
-  // A link to a chosen list opens at the list, not at the accounts above it.
+  // A link to a chosen list, or "Show transactions" on an account, goes on at the list, not at the accounts above it.
   const list = useRef<HTMLDivElement>(null);
-  const arrived = useRef(filterQuery(filters).size > 0);
-  const loading = accounts.isLoading || txs.isLoading; // the page has its full height after both
+  const shown = filterQuery(filters).toString();
+  const [goTo, setGoTo] = useState(shown);
+  const loading = accounts.isLoading || txs.isLoading || txs.isPlaceholderData; // the page has its full height after these
   useEffect(() => {
-    if (!arrived.current || loading) return;
-    arrived.current = false;
+    if (!goTo || goTo !== shown || loading || adding) return;
+    setGoTo("");
     list.current?.scrollIntoView({ block: "start" });
-  }, [loading]);
+    list.current?.focus({ preventScroll: true }); // the keyboard goes on there too
+  }, [goTo, shown, loading, adding]);
+  const showAccount = (id: number) => {
+    const next: TxFilters = { ...NO_FILTERS, period: "all", account: String(id) };
+    show(next);
+    setGoTo(filterQuery(next).toString());
+  };
 
   return (
     <Page title={t("accounts.title")} subtitle={t("accounts.subtitle")}>
@@ -97,8 +104,7 @@ const Accounts = () => {
               )}
               <ul className="grid grid-cols-1 gap-3 min-[900px]:grid-cols-2 xl:grid-cols-3">
                 {visible.map((a) => (
-                  <AccountCard key={a.id} account={a} all={all}
-                    onShow={() => { show({ ...NO_FILTERS, period: "all", account: String(a.id) }); list.current?.scrollIntoView({ block: "start" }); }} />
+                  <AccountCard key={a.id} account={a} all={all} onShow={() => showAccount(a.id)} />
                 ))}
               </ul>
             </div>
@@ -107,7 +113,7 @@ const Accounts = () => {
 
         <TransferSuggestions />
 
-        <div ref={list} className="scroll-mt-20">
+        <div ref={list} tabIndex={-1} className="scroll-mt-20 outline-none">
           <Panel title={t("accounts.transactions")} bodyClassName="mt-4 border-t border-border p-0 sm:p-0"
             action={<Button size="sm" variant="outline" className="h-11 sm:h-9" onClick={() => setDialog({ open: true })}><Plus /> {t("accounts.addTx")}</Button>}>
             {open > 0 && filters.direction !== "unknown" && (
