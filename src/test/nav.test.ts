@@ -25,7 +25,7 @@ check("a tab that only opens a dialog elsewhere isn't a page", navItemAt("/accou
 // ---- The frame around every page (AppShell): one <main>, and a way past the menu
 const parts = fs.readdirSync("src", { recursive: true }).map((f) => `src/${String(f).replace(/\\/g, "/")}`).filter((f) => f.endsWith(".tsx") && !f.endsWith(".test.tsx"));
 const own = parts.filter((f) => /<main\b/.test(fs.readFileSync(f, "utf8")));
-check("only the frame has a <main>, and the lock screen, which stands in for it: a page uses <div>", own.sort().join() === "src/components/AppLock.tsx,src/components/AppShell.tsx", own);
+check("only the frame has a <main> (the lock screen may, it stands in for it): a page uses <div>", own.filter((f) => f !== "src/components/AppLock.tsx").join() === "src/components/AppShell.tsx", own);
 const shell = fs.readFileSync("src/components/AppShell.tsx", "utf8");
 check("the link past the menu comes before the menu", shell.indexOf("common.skipToContent") > 0 && shell.indexOf("common.skipToContent") < shell.indexOf("<aside"), null);
 

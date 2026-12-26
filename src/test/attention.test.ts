@@ -41,7 +41,10 @@ for (const { code: lang } of LANGUAGES) {
 await activate("en");
 const by = (code: string, count: number) => attentionLine(ITEMS.find((i) => i.code === code && i.params.count === count)!)!;
 check("a broken connection leads to Connections", by("connection_broken", 1).to === "/connections" && by("connection_broken", 1).tone === "error", by("connection_broken", 1));
-check("“without a category” opens the month it is about", by("uncategorized", 1).to === "/budget?month=2026-11", by("uncategorized", 1).to);
+const [page, query] = by("uncategorized", 1).to.split("?"), list = new URLSearchParams(query), today = new Date();
+const lastMonth = new Date(Date.UTC(today.getFullYear(), today.getMonth() - 1, 1)).toISOString().slice(0, 10);
+check("“without a category” opens the list of these payments, since the first of last month", page === "/accounts" && list.get("category") === "none" && list.get("from") === lastMonth, by("uncategorized", 1).to);
+check("“in or out?” opens the payments without a direction", by("direction_unknown", 3).to === "/accounts?direction=unknown", by("direction_unknown", 3).to);
 check("every link leads to a page", ITEMS.every((i) => navPageAt(attentionLine(i)!.to.split("?")[0])), null);
 check("not valued: told beside the amounts, not here", attentionLine(item("unvalued", "/accounts", { kind: "account", name: "X", currency: "ARS", count: 1, reason: "no_rate" })) === null, null);
 check("a code this version doesn't know is left out", attentionLine(item("something_new", "/", {})) === null, null);

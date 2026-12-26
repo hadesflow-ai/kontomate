@@ -1,5 +1,5 @@
 import type { AttentionItem } from "@/lib/finance-types";
-import { formatDate, formatEur } from "@/lib/format";
+import { currentPeriod, formatDate, formatEur, shiftPeriod } from "@/lib/format";
 import { displayName } from "@/lib/seed-names";
 import { t } from "@/i18n";
 
@@ -27,7 +27,7 @@ export function attentionLine(item: AttentionItem): AttentionLine | null {
       return { text: t(p.count > 1 ? "attention.consentEndingMany" : "attention.consentEnding", p), action: t("attention.renew"), to: item.link, tone: "warn" };
     }
     case "direction_unknown":
-      return { text: t("attention.direction", { count: item.params.count }), action: t("attention.check"), to: item.link, tone: "warn" };
+      return { text: t("attention.direction", { count: item.params.count }), action: t("attention.check"), to: `${item.link}?direction=unknown`, tone: "warn" };
     case "same_account":
       return { text: t("attention.sameAccount", { name: named(item.params) }), action: t("accounts.mergeConfirm"), to: item.link, tone: "warn" };
     case "transfers_suggested":
@@ -37,8 +37,8 @@ export function attentionLine(item: AttentionItem): AttentionLine | null {
       return { text: t(p.count > 1 ? "attention.budgetOverMany" : "attention.budgetOver", p), action: t("attention.openBudget"), to: item.link, tone: "warn" };
     }
     case "uncategorized":
-      // The newest one may be from last month: open the budget there.
-      return { text: t("attention.uncategorized", { count: item.params.count }), action: t("attention.categorise"), to: `${item.link}?month=${item.params.month}`, tone: "info" };
+      // Counted since the first of last month: the list of exactly these payments, with their categories to choose.
+      return { text: t("attention.uncategorized", { count: item.params.count }), action: t("attention.categorise"), to: `/accounts?category=none&from=${shiftPeriod(currentPeriod(), -1)}-01`, tone: "info" };
     default:
       // "unvalued" is told beside the net worth and the month's amounts (Dashboard.tsx).
       return null;
