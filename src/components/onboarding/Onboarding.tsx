@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
 import {
-  Bitcoin, BookOpen, Building2, Car, Check, CheckCircle2, ChevronLeft, ChevronRight, Circle, Coins, FlaskConical, KeyRound, Landmark, Link2, Loader2, Lock, PieChart, PiggyBank, Plug,
-  ShieldCheck, Sparkles, Trash2, Upload, X, type LucideIcon,
+  Bitcoin, BookOpen, Building2, Car, Check, CheckCircle2, ChevronLeft, ChevronRight, Circle, Coins, FlaskConical, KeyRound, Landmark, Loader2, Lock, PieChart, PiggyBank, Plus,
+  ShieldCheck, Sparkles, Trash2, X, type LucideIcon,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ConfirmAction, Field, Panel } from "@/components/finance/ui";
+import { sourcesFor } from "@/components/onboarding/sources";
 import { LanguageSelect } from "@/components/LanguageSelect";
 import { HowItWorks } from "@/components/HowItWorks";
 import { ActionRow } from "@/components/ActionRow";
@@ -83,9 +84,9 @@ export function WelcomeGuide({ status }: { status: OnboardingStatus }) {
     setState(next);
     void saveOnboarding(next);
   };
-  const go = (s: number) => {
+  const go = (s: number, picked = tracks) => {
     setVisited((v) => (v.includes(s) ? v : [...v, s]));
-    update({ ...state, step: s });
+    update({ ...state, tracks: picked, step: s });
   };
   const finish = async (toastDone = true) => {
     const next = { ...state, step, done: true, reopened: false };
@@ -122,7 +123,7 @@ export function WelcomeGuide({ status }: { status: OnboardingStatus }) {
                       "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card",
                       current ? "text-foreground" : "text-muted-foreground hover:text-foreground")}>
                     <span aria-hidden="true" className={cn("stat-number flex h-7 w-7 shrink-0 items-center justify-center rounded-full border text-xs transition-colors",
-                      current ? "border-primary bg-primary text-primary-foreground"
+                      current ? "border-foreground bg-foreground text-background"
                         : seen ? "border-success bg-success/10 text-success" : "border-border bg-card group-hover:border-foreground/30")}>
                       {seen ? <Check className="h-4 w-4" /> : i + 1}
                     </span>
@@ -131,7 +132,7 @@ export function WelcomeGuide({ status }: { status: OnboardingStatus }) {
                     {seen && <span className="sr-only"> ({t("onboarding.stepSeen")})</span>}
                   </button>
                   {i < TOTAL - 1 && (
-                    <span aria-hidden="true" className={cn("h-px min-w-3 flex-1 transition-colors", i < step ? "bg-primary" : "bg-border")} />
+                    <span aria-hidden="true" className={cn("h-px min-w-3 flex-1 transition-colors", i < step ? "bg-foreground/50" : "bg-border")} />
                   )}
                 </li>
               );
@@ -175,9 +176,6 @@ export function WelcomeGuide({ status }: { status: OnboardingStatus }) {
               </div>
             </div>
             <HowItWorks bare />
-            <StepFooter>
-              <NextButton onClick={() => go(1)} />
-            </StepFooter>
           </div>
         )}
 
@@ -196,15 +194,15 @@ export function WelcomeGuide({ status }: { status: OnboardingStatus }) {
                     onClick={() => setState({ ...state, tracks: on ? tracks.filter((x) => x !== k) : [...tracks, k] })}
                     className={cn("relative flex flex-col items-center gap-2 rounded-lg border px-2 py-4 text-sm font-medium transition-colors",
                       "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                      on ? "border-primary bg-primary/10" : "border-border hover:bg-accent")}>
-                    {on && <Check className="absolute right-2 top-2 h-4 w-4 text-primary" aria-hidden="true" />}
+                      on ? "border-foreground bg-secondary" : "border-border hover:bg-accent")}>
+                    {on && <Check className="absolute right-2 top-2 h-4 w-4" aria-hidden="true" />}
                     <Icon className="h-6 w-6" aria-hidden="true" />
                     {t(`onboarding.track.${k}` as MessageKey)}
                   </button>
                 );
               })}
             </div>
-            <StepFooter onBack={() => go(0)} onSkip={() => go(2)}>
+            <StepFooter onBack={() => go(0)} onSkip={() => go(2, [])}>
               <NextButton onClick={() => go(2)} />
             </StepFooter>
           </div>
@@ -217,20 +215,22 @@ export function WelcomeGuide({ status }: { status: OnboardingStatus }) {
               <p className="text-sm text-muted-foreground">{t("onboarding.sourceText")}</p>
             </div>
             <ul className="grid grid-cols-1 gap-2 md:grid-cols-2">
-              {sourcesFor(tracks, aiMissing).map((s) => (
-                <li key={s.key} className="flex items-center gap-3 rounded-lg border border-border p-3">
+              {sourcesFor(tracks, aiMissing).map((s, i) => (
+                <li key={s.key} className={cn("flex flex-wrap items-center gap-3 rounded-lg border border-border p-3 sm:flex-nowrap", i === 0 && "bg-secondary/60 md:col-span-2")}>
                   <span className="icon-tile bg-secondary"><s.icon className="h-5 w-5" aria-hidden="true" /></span>
                   <div className="min-w-0 flex-1">
                     <p className="font-medium">{t(s.title)}</p>
                     <p className="text-sm text-muted-foreground">{t(s.text)}</p>
                   </div>
-                  <Button size="sm" variant="outline" onClick={() => leaveTo(s.to)}>{t("onboarding.open")}</Button>
+                  {i === 0
+                    ? <Button className="w-full sm:w-auto" onClick={() => leaveTo(s.to)}><Plus /> {t("onboarding.source.accountCta")}</Button>
+                    : <Button size="sm" variant="outline" aria-label={`${t("onboarding.open")}: ${t(s.title)}`} onClick={() => leaveTo(s.to)}>{t("onboarding.open")}</Button>}
                 </li>
               ))}
             </ul>
             {/* "Do it later" is this step's Next: opening a source leaves the page, so there is no separate Skip. */}
             <StepFooter onBack={() => go(1)}>
-              <NextButton onClick={() => go(3)} label={t("onboarding.later")} />
+              <NextButton variant="outline" onClick={() => go(3)} label={t("onboarding.later")} />
             </StepFooter>
           </div>
         )}
@@ -258,30 +258,12 @@ function StepFooter({ onBack, onSkip, children }: { onBack?: () => void; onSkip?
   );
 }
 
-function NextButton({ onClick, label }: { onClick: () => void; label?: string }) {
+function NextButton({ onClick, label, variant }: { onClick: () => void; label?: string; variant?: "outline" }) {
   return (
-    <Button type="button" onClick={onClick}>
+    <Button type="button" variant={variant} onClick={onClick}>
       {label ?? t("onboarding.next")} <ChevronRight aria-hidden="true" />
     </Button>
   );
-}
-
-interface Source { key: string; icon: LucideIcon; title: MessageKey; text: MessageKey; to: string }
-
-/** The likeliest first account first: what the user ticked, a bank before platforms; everything when nothing is ticked. */
-function sourcesFor(tracks: Track[], aiMissing: boolean): Source[] {
-  const bank: Source = { key: "bank", icon: Upload, title: "onboarding.source.import", text: aiMissing ? "onboarding.source.importTextNoAi" : "onboarding.source.importText", to: "/import?kind=transactions" };
-  const all: [Track[], Source][] = [
-    [["bank", "budget"], bank],
-    [["bank"], { key: "connect-bank", icon: Landmark, title: "onboarding.source.connectBank", text: "onboarding.source.connectBankText", to: "/connections" }],
-    [["investments", "crypto"], { key: "connect-platform", icon: Link2, title: "onboarding.source.connectPlatform", text: "onboarding.source.connectPlatformText", to: "/connections" }],
-    [["investments", "crypto"], { key: "platform", icon: Plug, title: "onboarding.source.platform", text: "onboarding.source.platformText", to: "/import?kind=holdings" }],
-    [["gold_cash"], { key: "manual", icon: Coins, title: "onboarding.source.manual", text: "onboarding.source.manualText", to: "/portfolio" }],
-    [["property"], { key: "property", icon: Building2, title: "onboarding.source.property", text: "onboarding.source.propertyText", to: "/property" }],
-    [["car"], { key: "car", icon: Car, title: "onboarding.source.car", text: "onboarding.source.carText", to: "/car" }],
-  ];
-  const picked = all.filter(([ts]) => ts.some((x) => tracks.includes(x))).map(([, s]) => s);
-  return picked.length ? picked : all.map(([, s]) => s);
 }
 
 function GoalStep({ onBack, onFinish, onBudget }: { onBack: () => void; onFinish: () => void; onBudget: () => void }) {
@@ -429,12 +411,12 @@ export function GettingStarted({ status }: { status: OnboardingStatus }) {
   );
 }
 
-function RemoveDemoButton({ variant = "outline" }: { variant?: "outline" | "default" }) {
+function RemoveDemoButton() {
   const { toast } = useToast();
   const clear = useFinanceMutation("demo.clear");
   return (
     <ConfirmAction
-      trigger={<Button size="sm" variant={variant} disabled={clear.isPending}>{clear.isPending ? <Loader2 className="animate-spin" /> : <Trash2 />} {t("onboarding.demoRemove")}</Button>}
+      trigger={<Button size="sm" variant="outline" disabled={clear.isPending}>{clear.isPending ? <Loader2 className="animate-spin" /> : <Trash2 />} {t("onboarding.demoRemove")}</Button>}
       title={t("onboarding.demoRemoveConfirm")} description={t("onboarding.demoRemoveConfirmText")} confirmLabel={t("onboarding.demoRemove")}
       pending={clear.isPending}
       onConfirm={() => clear.mutate({}, {
@@ -447,11 +429,11 @@ function RemoveDemoButton({ variant = "outline" }: { variant?: "outline" | "defa
 /** Shown on the dashboard while the demo is loaded, so nobody mistakes it for their own money. */
 export function DemoBanner() {
   return (
-    <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-primary/60 bg-primary/10 px-4 py-3">
+    <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-secondary px-4 py-3">
       <p className="flex items-center gap-2 text-sm font-medium">
         <FlaskConical className="h-5 w-5 shrink-0" aria-hidden="true" /> {t("onboarding.demoBanner")}
       </p>
-      <RemoveDemoButton variant="default" />
+      <RemoveDemoButton />
     </div>
   );
 }

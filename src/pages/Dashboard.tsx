@@ -35,7 +35,9 @@ const Dashboard = () => {
   // The guide while the account is empty, and nothing else: a page of zeros helps nobody. Finished or skipped, "Start
   // here" comes first. Neither while the demo is loaded. A guide opened again by hand (`reopened`, from Start here or
   // the checklist) shows whatever the account holds, and the checklist waits until it is closed.
-  const empty = !!status && status.empty && !status.demo.loaded;
+  // A balance typed into the Cash account that is there from the start already counts as something to show.
+  const hasMoney = !!q.data && (q.data.net_worth.total_eur !== 0 || q.data.net_worth.unvalued.length > 0);
+  const empty = !!status && status.empty && !status.demo.loaded && !hasMoney;
   const guide = !!status && !status.state.done && (!!status.state.reopened || empty);
   const checklist = !!status && !guide && !status.empty && !status.demo.loaded && !status.state.checklist_hidden;
   const loading = q.isLoading || ob.isLoading;
