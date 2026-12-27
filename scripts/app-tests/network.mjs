@@ -12,3 +12,5 @@ globalThis.fetch = async (to, init) => {
   if (LISTS[url.hostname]) return Response.json(LISTS[url.hostname](url));
   throw new TypeError(`fetch failed: ${url.hostname} doesn't exist in the tests`);
 };
+
+process.on("message", () => process.emit("SIGTERM")); // harness.mjs: close the server as Ctrl+C does

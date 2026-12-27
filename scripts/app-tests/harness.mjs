@@ -45,16 +45,18 @@ const network = pathToFileURL(path.join(import.meta.dirname, "network.mjs")).hre
 /** `npm run serve` for a folder; port 0 is a free one. */
 async function startServer(dir, port = 0) {
   const child = spawn(process.execPath, ["--import", network, path.join(root, "dist-electron", "serve.mjs")],
-    { cwd: root, env: { ...process.env, KONTOMATE_DIR: dir, KONTOMATE_PORT: String(port) }, stdio: ["ignore", "pipe", "pipe"] });
+    { cwd: root, env: { ...process.env, KONTOMATE_DIR: dir, KONTOMATE_PORT: String(port) }, stdio: ["ignore", "pipe", "pipe", "ipc"] });
   servers.add(child);
   const ended = new Promise((r) => child.on("close", r)).then(() => servers.delete(child));
   let out = "";
   for (const s of [child.stdout, child.stderr]) s.on("data", (d) => { out += d; });
-  const stop = () => { child.kill(); return ended; };
+  const kill = () => { child.kill("SIGKILL"); return ended; };
+  /** Closes it as Ctrl+C does; Windows has no signal for that, so network.mjs passes it on. */
+  const stop = async () => { child.send("close"); await until("the server to close", () => !servers.has(child)); };
   try {
     await until("the server to start", () => { if (!servers.has(child)) throw new Error("the server ended"); return out.includes("Open KontoMate:"); }, 90_000);
   } catch (e) {
-    await stop();
+    await kill();
     throw new Error(`${e.message}\n${out}`);
   }
   const url = new URL(out.match(/Open KontoMate: (\S+)/)[1]);
@@ -66,7 +68,7 @@ async function startServer(dir, port = 0) {
     if (!r.ok) throw new Error(`${route} ${JSON.stringify(body)}: ${answer.error}`);
     return answer;
   };
-  return { url, stop, api, finance: (method, params = {}) => api("finance", { method, params }), log: () => out };
+  return { url, stop, kill, api, finance: (method, params = {}) => api("finance", { method, params }), log: () => out };
 }
 
 /**
@@ -173,7 +175,7 @@ export async function openApp(name, { data = "empty", width = 1280, height = 900
     async close() {
       await context.close();
       await ai.close();
-      await server.stop();
+      await server.kill();
       removeFolder(dir);
     },
   };
