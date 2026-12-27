@@ -1698,7 +1698,7 @@ const bg: Messages = {
   "error.invalid_action": "Невалидно действие",
   "error.invalid_country": "Изберете държава.",
   "error.invalid_state": "Това одобрение от банката е старо или вече е използвано. Започнете отново от KontoMate.",
-  "error.internal": "Вътрешна грешка",
+  "error.internal_error": "Нещо се обърка в KontoMate. Опитайте отново. Ако се повтаря, рестартирайте приложението.",
   "error.invalid_import_kind": "Невалиден вид импорт",
   "error.import_too_long": "Извлечението е твърде дълго за един импорт (най-много 10 страници PDF или 300 реда CSV). Изтеглете го месец по месец.",
   "error.import_file_types": "Само PDF, CSV, Excel, XML или снимка",

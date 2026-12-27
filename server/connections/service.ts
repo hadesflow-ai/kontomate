@@ -12,7 +12,7 @@
 import crypto from "node:crypto";
 import type { Db } from "../db";
 import type { KeyStore } from "./keys";
-import { ApiError } from "./errors";
+import { ApiError, loggedError, shownError } from "./errors";
 import { accountName, closeSessions, createSession, deleteSession, listAspsps, startAuth } from "./enablebanking";
 import { shortIban } from "./iban";
 import { PLATFORM_PROVIDERS, PLATFORM_READERS, runSync, syncBankSession, type BankSession, type PlatformProvider, type Provider } from "./sync";
@@ -24,11 +24,7 @@ const MAX_CONSENT_DAYS = 180;
 /** A read the user started (Sync button, connecting): the bank's few-reads-a-day limit doesn't apply. */
 const PRESENT = { ip: "127.0.0.1", userAgent: "KontoMate desktop" };
 
-export class ConnectionError extends Error {
-  constructor(message: string, public status = 400) {
-    super(message);
-  }
-}
+export class ConnectionError extends ApiError {}
 
 type BankResult = { at: string; ok: boolean; bank?: string; accounts?: number; error?: string };
 
@@ -71,7 +67,7 @@ export function createConnections({ db, keys, log = () => {} }: { db: Db; keys: 
     const result = await syncBankSession(db, env, {
       id: 0, session_id: session.session_id, name: institution, institution, country,
       consent_expires_at: session.access?.valid_until ?? null, accounts: known ?? accounts,
-    }, 90, PRESENT);
+    }, 90, PRESENT, log);
     return { at: new Date().toISOString(), ok: result.ok, bank: institution, accounts: accounts.length, error: result.error };
   }
 
@@ -94,8 +90,8 @@ export function createConnections({ db, keys, log = () => {} }: { db: Db; keys: 
       try {
         result = await finishBank(params.get("code") ?? "");
       } catch (e) {
-        log(`bank connect: ${e instanceof Error ? e.message : e}`);
-        result = { at: new Date().toISOString(), ok: false, error: e instanceof Error ? e.message : "bank_connect_failed" };
+        log(`bank connect: ${loggedError(e)}`);
+        result = { at: new Date().toISOString(), ok: false, error: shownError(e) ?? "bank_connect_failed" };
       }
     }
     lastBank = result;
@@ -204,7 +200,7 @@ export function createConnections({ db, keys, log = () => {} }: { db: Db; keys: 
       const provider = only == null || only === "" ? null : (only as Provider);
       if (provider && provider !== "enable_banking" && !isPlatform(provider)) throw new ConnectionError("invalid_provider");
       const id = Number(connectionId) > 0 ? Number(connectionId) : null;
-      return once(async () => ({ ok: true, results: await runSync(db, await keys.env(), provider, present ? PRESENT : undefined, id) }));
+      return once(async () => ({ ok: true, results: await runSync(db, await keys.env(), provider, present ? PRESENT : undefined, id, log) }));
     },
 
     /** Delete-all: close the bank consents, forget every key. */
@@ -223,7 +219,5 @@ export type Connections = ReturnType<typeof createConnections>;
 
 /** A connector's or this module's failure as [status, code] for the route. */
 export function connectionFailure(e: unknown): [number, string] | null {
-  if (e instanceof ConnectionError) return [e.status, e.message];
-  if (e instanceof ApiError) return [e.status >= 500 ? 502 : e.status, e.message];
-  return null;
+  return e instanceof ApiError ? [e.status >= 500 ? 502 : e.status, e.message] : null;
 }

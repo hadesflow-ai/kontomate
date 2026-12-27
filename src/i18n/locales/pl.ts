@@ -1698,7 +1698,7 @@ const pl: Messages = {
   "error.invalid_action": "Nieprawidłowe działanie",
   "error.invalid_country": "Wybierz kraj.",
   "error.invalid_state": "To zatwierdzenie banku jest za stare lub już użyte. Zacznij od nowa w KontoMate.",
-  "error.internal": "Błąd wewnętrzny",
+  "error.internal_error": "Coś poszło nie tak w KontoMate. Spróbuj ponownie. Jeśli to się powtarza, uruchom aplikację ponownie.",
   "error.invalid_import_kind": "Nieprawidłowy rodzaj importu",
   "error.import_too_long": "Ten wyciąg jest za długi na jeden import (najwyżej 10 stron PDF lub 300 wierszy CSV). Pobieraj go miesiąc po miesiącu.",
   "error.import_file_types": "Tylko PDF, CSV, Excel, XML lub zdjęcie",
