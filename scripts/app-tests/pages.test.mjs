@@ -11,15 +11,16 @@ const NAMELESS = /- (button|link|combobox|textbox|searchbox|checkbox|radio|switc
 
 /** What is wrong with the page as it stands. */
 const faults = (page) => page.evaluate(() => {
-  const found = [], width = document.documentElement.clientWidth;
+  const found = [], width = document.documentElement.clientWidth, main = document.querySelector("main");
   for (const tag of ["main", "h1"]) {
     const n = document.querySelectorAll(tag).length;
     if (n !== 1) found.push(`${n} <${tag}>, expected one`);
   }
-  if (document.documentElement.scrollWidth > width) {
-    const wide = [...document.querySelectorAll("main *")].filter((e) => e.getBoundingClientRect().right > width + 1).at(-1);
-    found.push(`${document.documentElement.scrollWidth - width} px too wide${wide ? `: <${wide.tagName.toLowerCase()}> "${wide.textContent.slice(0, 60)}"` : ""}`);
-  }
+  // The page itself never scrolls sideways (index.css), it cuts off what is too wide: so look for what sticks out,
+  // but for what is in a box that scrolls or cuts it off on purpose.
+  const boxed = (e) => { for (let box = e.parentElement; box !== main; box = box.parentElement) if (getComputedStyle(box).overflowX !== "visible") return true; return false; };
+  const wide = [...main.querySelectorAll("*")].filter((e) => { const r = e.getBoundingClientRect(); return r.width && (r.right > width + 1 || r.left < -1) && !boxed(e); });
+  if (wide.length) found.push(`too wide: <${wide[0].tagName.toLowerCase()}> "${wide[0].textContent.slice(0, 60)}"`);
   for (const alert of document.querySelectorAll("main [role=alert]")) found.push(`it says "${alert.textContent}"`);
   return found;
 });
