@@ -32,6 +32,14 @@ const leva = (over: Partial<Review>) => { review(over); return [...pageHtml(<Imp
 check("a statement in leva can be corrected", leva({}).join() === "statement", leva({}));
 check("and the correction taken back", leva({ amountsIn: "EUR" }).join() === "statement", leva({ amountsIn: "EUR" }));
 check("no other statement can be in leva", !leva({ currency: "USD" }).length && !leva({ currency: null, amountsIn: "USD" }).length, [leva({ currency: "USD" }), leva({ currency: null, amountsIn: "USD" })]);
+// A Bulgarian statement of 2025 that was read as euros may be wrong about it.
+const OLD = "from before 2026, when most accounts in Bulgaria were in leva", BG = "BG…5501";
+has("a Bulgarian statement of 2025 in euros asks", review({ currency: "EUR", iban: BG }), OLD, IN, "€3,911.66");
+check("it can be set to leva", leva({ currency: "EUR", iban: BG }).join() === "statement", leva({ currency: "EUR", iban: BG }));
+has("then its amounts are converted", review({ currency: "EUR", iban: BG, amountsIn: "BGN" }), LEVA, IN, "BGN 3,911.66");
+check("also where no currency was read", leva({ currency: null, iban: BG }).join() === "statement", leva({ currency: null, iban: BG }));
+hasNot("one of 2026 has nothing to ask", review({ currency: "EUR", iban: BG, period: { from: "2026-01-01", to: "2026-01-31" } }), IN);
+hasNot("nor has one from another country", review({ currency: "EUR", iban: "DE…5501" }), IN);
 has("a currency that couldn't be read is asked for", review({ currency: null }, "1"), "The statement doesn't say which currency it is in.", IN, "€3,911.66");
 await inEveryLanguage((lang) => check(`in ${lang}, leva and the fixed rate are said in words`, /1[.,]95583/.test(review({}))));
 

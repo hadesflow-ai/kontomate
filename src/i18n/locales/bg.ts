@@ -1787,6 +1787,7 @@ const bg: Messages = {
   "import.checkAccount": "Проверете дали сте избрали правилната сметка.",
   "import.currencyCorrected": "В извлечението пише {statement}, а вие избрахте {account}. Сумите се записват както са, без преизчисляване.",
   "import.currencyUnknown": "В извлечението не пише в каква валута е. Проверете я тук.",
+  "import.currencyOld": "Извлечението е отпреди 2026 г., когато повечето сметки в България бяха в левове. Проверете в каква валута са сумите.",
   "import.amountsIn": "Сумите са в",
   "import.goesInto": "Редовете отиват в „{account}“.",
   "import.pickedByIban": "Избрана е по IBAN в извлечението.",

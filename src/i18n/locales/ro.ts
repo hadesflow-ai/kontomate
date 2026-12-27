@@ -1787,6 +1787,7 @@ const ro: Messages = {
   "import.checkAccount": "Verifică dacă ai ales contul potrivit.",
   "import.currencyCorrected": "Extrasul spune {statement}, tu ai ales {account}. Sumele se salvează așa cum sunt, fără conversie.",
   "import.currencyUnknown": "Extrasul nu spune în ce monedă este. Verific-o aici.",
+  "import.currencyOld": "Extrasul este dinainte de 2026, când majoritatea conturilor din Bulgaria erau în leva. Verifică în ce monedă sunt sumele.",
   "import.amountsIn": "Sumele sunt în",
   "import.goesInto": "Rândurile merg în „{account}”.",
   "import.pickedByIban": "A fost ales după IBAN-ul din extras.",

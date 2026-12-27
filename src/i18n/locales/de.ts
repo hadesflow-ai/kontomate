@@ -1787,6 +1787,7 @@ const de: Messages = {
   "import.checkAccount": "Prüfe, ob du das richtige Konto gewählt hast.",
   "import.currencyCorrected": "Im Auszug steht {statement}, du hast {account} gewählt. Die Beträge werden ohne Umrechnung gespeichert.",
   "import.currencyUnknown": "Im Auszug steht keine Währung. Prüfe sie hier.",
+  "import.currencyOld": "Der Auszug ist von vor 2026, als die meisten Konten in Bulgarien in Lew geführt wurden. Prüfe, in welcher Währung die Beträge sind.",
   "import.amountsIn": "Die Beträge sind in",
   "import.goesInto": "Die Zeilen kommen in „{account}“.",
   "import.pickedByIban": "Es wurde anhand der IBAN im Auszug gewählt.",

@@ -1786,6 +1786,7 @@ const en = {
   "import.checkAccount": "Check that you picked the right account.",
   "import.currencyCorrected": "The statement says {statement}, you chose {account}. The amounts are saved as they are, without converting.",
   "import.currencyUnknown": "The statement doesn't say which currency it is in. Check it here.",
+  "import.currencyOld": "The statement is from before 2026, when most accounts in Bulgaria were in leva. Check what its amounts are in.",
   "import.amountsIn": "The amounts are in",
   "import.goesInto": "The rows go into “{account}”.",
   "import.pickedByIban": "It was picked by the IBAN in the statement.",

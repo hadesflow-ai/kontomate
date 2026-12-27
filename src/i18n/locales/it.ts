@@ -1787,6 +1787,7 @@ const it: Messages = {
   "import.checkAccount": "Controlla di aver scelto il conto giusto.",
   "import.currencyCorrected": "L’estratto indica {statement}, tu hai scelto {account}. Gli importi vengono salvati così come sono, senza conversione.",
   "import.currencyUnknown": "L’estratto non dice in che valuta è. Controllala qui.",
+  "import.currencyOld": "L’estratto è precedente al 2026, quando la maggior parte dei conti in Bulgaria era in lev. Controlla in quale valuta sono gli importi.",
   "import.amountsIn": "Gli importi sono in",
   "import.goesInto": "Le righe vanno in «{account}».",
   "import.pickedByIban": "È stato scelto in base all’IBAN dell’estratto.",

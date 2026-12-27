@@ -76,6 +76,15 @@ const targetIsCard = (accounts: Account[]) => (draft.account === "new" ? draft.n
 /** Whether it is known where the file goes. */
 export const targetReady = (accounts: Account[]) => (draft.kind !== "transactions" ? !!draft.platform.trim()
   : draft.account === "new" ? !!draft.newAccount.bank.trim() && !!draft.newAccount.name.trim() : !!targetAccount(accounts));
+/**
+ * Up to 2025 most accounts in Bulgaria were in leva. A statement from then that was read as euros, or without a currency,
+ * may be wrong about it, so the review asks. Without an IBAN in it, the user's other accounts or language say where it is from.
+ */
+export function mayBeLeva({ iban, currency, period, rows }: Review, accounts: Account[]): boolean {
+  const from = period?.from ?? (rows as TxRow[]).reduce((first, r) => (r.date && r.date < first ? r.date : first), "9999");
+  const bulgarian = iban ? iban.startsWith("BG") : getLanguage() === "bg" || accounts.some((a) => a.iban?.startsWith("BG"));
+  return (!currency || currency === "EUR") && bulgarian && from < "2026-01-01";
+}
 /** What the account of a statement in this currency is in: leva are euros now. */
 const heldIn = (currency: string | null | undefined) => (currency === "BGN" ? "EUR" : currency);
 /** The currency of the account a statement goes into; a new one has the statement's until the user picks one. */

@@ -1787,6 +1787,7 @@ const fr: Messages = {
   "import.checkAccount": "Vérifiez que vous avez choisi le bon compte.",
   "import.currencyCorrected": "Le relevé indique {statement}, vous avez choisi {account}. Les montants sont enregistrés tels quels, sans conversion.",
   "import.currencyUnknown": "Le relevé n’indique pas sa devise. Vérifiez-la ici.",
+  "import.currencyOld": "Le relevé date d’avant 2026, quand la plupart des comptes en Bulgarie étaient en levs. Vérifiez dans quelle devise sont les montants.",
   "import.amountsIn": "Les montants sont en",
   "import.goesInto": "Les lignes vont dans « {account} ».",
   "import.pickedByIban": "Il a été choisi d’après l’IBAN du relevé.",

@@ -1787,6 +1787,7 @@ const pl: Messages = {
   "import.checkAccount": "Sprawdź, czy wybrano właściwe konto.",
   "import.currencyCorrected": "Na wyciągu jest {statement}, a wybrano {account}. Kwoty zapiszą się bez przeliczania.",
   "import.currencyUnknown": "Wyciąg nie podaje waluty. Sprawdź ją tutaj.",
+  "import.currencyOld": "Wyciąg pochodzi sprzed 2026 roku, gdy większość kont w Bułgarii była w lewach. Sprawdź, w jakiej walucie są kwoty.",
   "import.amountsIn": "Kwoty są w",
   "import.goesInto": "Wiersze trafią do „{account}”.",
   "import.pickedByIban": "Wybrano je na podstawie IBAN-u z wyciągu.",
