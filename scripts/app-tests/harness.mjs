@@ -169,3 +169,29 @@ export async function openApp(name, { data = "empty", width = 1280, height = 900
   await app.settled();
   return app;
 }
+
+/** Clicks through the menu as a user does, every page and every tab of it, and calls `look` with the name of each. */
+export async function everyPage({ page, menu, settled }, look) {
+  const openMenu = async () => {
+    if (page.viewportSize().width < 768) await page.getByRole("button", { name: "Menu" }).click();
+    await menu.waitFor();
+  };
+  const see = async (name) => {
+    await settled();
+    await look(name, new URL(page.url()).pathname);
+    if (await page.getByRole("dialog").count()) await page.keyboard.press("Escape"); // "By hand" opens the form for an account
+  };
+  await openMenu();
+  for (let i = 0; i < await menu.getByRole("link").count(); i++) {
+    const link = menu.getByRole("link").nth(i), name = (await link.innerText()).split("\n")[0];
+    await link.click();
+    await see(name);
+    const tabs = page.getByRole("main").getByRole("navigation", { name }).getByRole("link");
+    for (let j = 1; j < await tabs.count(); j++) {
+      const tab = await tabs.nth(j).innerText();
+      await tabs.nth(j).click();
+      await see(`${name}, ${tab}`);
+    }
+    await openMenu();
+  }
+}
