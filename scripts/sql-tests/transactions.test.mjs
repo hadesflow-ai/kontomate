@@ -167,4 +167,12 @@ const imported = async (name, rows, more = {}) => (await db.finance("transaction
     (await db.finance("transactions.recategorize", { from: "2026-08-01", to: "2026-08-31", account_id: id, category_id: String(cat("expense", 2)), direction: "out" })).reset, 2);
 }
 
+// Without dates it is the last 30 days: today and the 29 before it, the same ones as in the cash flow.
+{
+  const id = await imported("month", [row("2026-11-20", -7, "30 DAYS AGO"), row("2026-11-21", -5, "29 DAYS AGO"), row("2026-12-20", -3, "TODAY")]);
+  check("without dates the list has 30 days", (await db.finance("transactions.list", { account_id: id })).items.map((r) => r.description), ["TODAY", "29 DAYS AGO"]);
+  const all = await db.finance("transactions.list", { limit: 1 }), flow = await db.finance("dashboard.cashflow", { days: 30 });
+  check("and the totals of the cash flow", [all.in_eur, all.out_eur], [flow.income_eur, flow.expenses_eur]);
+}
+
 finish("transactions");

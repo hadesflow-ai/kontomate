@@ -1042,7 +1042,7 @@ $$;
 CREATE OR REPLACE FUNCTION api.f_transactions__list(p jsonb) RETURNS jsonb
 LANGUAGE plpgsql STABLE AS $$
 DECLARE
-  d_from date := coalesce(nullif(p->>'from', '')::date, current_date - 30);
+  d_from date := coalesce(nullif(p->>'from', '')::date, current_date - 29); -- 30 days with today, as in dashboard.cashflow
   d_to date := coalesce(nullif(p->>'to', '')::date, current_date);
   lim int := least(greatest(coalesce((p->>'limit')::int, 100), 1), 500);
   off int := greatest(coalesce((p->>'offset')::int, 0), 0);
@@ -1662,7 +1662,7 @@ END $$;
 CREATE OR REPLACE FUNCTION api.f_transactions__recategorize(p jsonb) RETURNS jsonb
 LANGUAGE plpgsql AS $$
 DECLARE
-  d_from date := coalesce(nullif(p->>'from', '')::date, current_date - 30);
+  d_from date := coalesce(nullif(p->>'from', '')::date, current_date - 29); -- 30 days with today, as in dashboard.cashflow
   d_to date := coalesce(nullif(p->>'to', '')::date, current_date);
   q text := api.like_text(p->>'q');
   cat text := nullif(p->>'category_id', '');
