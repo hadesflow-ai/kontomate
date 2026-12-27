@@ -14,3 +14,4 @@ globalThis.fetch = async (to, init) => {
 };
 
 process.on("message", () => process.emit("SIGTERM")); // harness.mjs: close the server as Ctrl+C does
+process.on("disconnect", () => process.exit()); // the tests were killed
