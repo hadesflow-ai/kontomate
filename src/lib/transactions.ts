@@ -41,7 +41,8 @@ export function filterQuery(f: TxFilters, add = false): URLSearchParams {
   return p;
 }
 
-const firstDay = (period: Period) => (period === "all" ? MIN_DATE : daysAgo(Number(period)));
+/** "30 days" are today and the 29 before it, as in the dashboard's cash flow. */
+const firstDay = (period: Period) => (period === "all" ? MIN_DATE : daysAgo(Number(period) - 1));
 
 export function changeFilters(f: TxFilters, change: Partial<TxFilters>): TxFilters {
   const next = { ...f, ...change };
