@@ -1,6 +1,6 @@
 /**
  * Typed numbers: what each language's user means by a text, and that every number the app shows or puts into a field
- * is read back as the same number. Run: npm run test:ui-lib
+ * is read back as the same number. Run: npm run test:ui
  */
 import { formatMoney, formatNumber } from "@/lib/format";
 import { amountError, numText, parseNum, quantityError, tidyNumber, type NumberKind } from "@/lib/validate";
@@ -11,7 +11,7 @@ const reads = (cases: [string, number][], kind?: NumberKind) =>
 
 // --- What the app shows ------------------------------------------------------------------------------------------
 const AMOUNTS = [0, 0.05, 1, 12.5, 100, 999.99, 1000, 1234, 1234.5, 10000, 98765.43, 1234567.89, 1e12, -0.99, -45.5, -1234.56, -1000000];
-const CURRENCIES = ["EUR", "BGN", "USD", "GBP", "CHF", "PLN", "RON", "CZK", "HUF", "SEK", "DKK", "TRY", "RSD", "MKD", "UAH", "JPY", "USDT", "USDC"];
+const CURRENCIES = ["EUR", "USD", "GBP", "CHF", "PLN", "RON", "CZK", "HUF", "SEK", "DKK", "TRY", "RSD", "MKD", "UAH", "JPY", "USDT", "USDC"];
 const NUMBERS = [0.00000012, 0.001, 0.125, 0.5, 1.234, 10.001, 12.5, 100, 999.999, 1000, 1234, 1234.567, 12345.678, 1234567.891, 5000000];
 await inEveryLanguage((lang) => {
   const money = AMOUNTS.flatMap((n) => CURRENCIES.flatMap((c) => [[formatMoney(n, c), n], [formatMoney(n, c, { sign: true }), n]] as [string, number][]));
@@ -32,10 +32,11 @@ const CLEAR: [string, number][] = [
   ["1 234", 1234], ["12 345 678", 12345678], ["1,234,567", 1234567], ["1.234.567", 1234567], ["1.234.567,89", 1234567.89], ["1,234,567.89", 1234567.89], ["-1,234,567.8", -1234567.8],
   // Three digits behind the only mark, but it can't group: too many digits before it, a leading zero, or spaces group.
   ["1234.567", 1234.567], ["1234,567", 1234.567], ["0.125", 0.125], ["0,125", 0.125], ["12 345,678", 12345.678],
-  ["€1,234.56", 1234.56], ["1.234,56 €", 1234.56], ["-€5", -5], ["€ -5", -5], ["50 €", 50], ["50 EUR", 50], ["EUR 50", 50], ["50 euro", 50], ["50 лв.", 50], ["50лв", 50], ["50 лева", 50], ["1 500,00 zł", 1500],
+  ["€1,234.56", 1234.56], ["1.234,56 €", 1234.56], ["-€5", -5], ["€ -5", -5], ["50 €", 50], ["50 EUR", 50], ["EUR 50", 50], ["50 euro", 50], ["50 евро", 50], ["1 500,00 zł", 1500],
   ["1e-7", 1e-7], ["1.5e3", 1500],
 ];
-const REFUSED = ["", " ", ".", "-", "€", "abc", "1,23,456", "1.2.3", "12 34", "1 23,5", "1,234.56.78", "1.234,567,890", "1,234 567", "--5", "-€-5", "10O", "1o0", "5k", "1,5 млн", "3 mil", "12-34", "5 €€", "1/2"];
+const REFUSED = ["", " ", ".", "-", "€", "abc", "1,23,456", "1.2.3", "12 34", "1 23,5", "1,234.56.78", "1.234,567,890", "1,234 567", "--5", "-€-5", "10O", "1o0", "5k", "1,5 млн", "3 mil", "12-34", "5 €€", "1/2",
+  "100 лв.", "100лв", "100 лева", "100 BGN", "BGN 100", "100 LEV", "100 LEVA"]; // no leva any more: 100 of them aren't 100 euros
 await inEveryLanguage((lang) => {
   for (const kind of ["money", "quantity"] as const) {
     check(`${lang}: typed ${kind}`, reads(CLEAR, kind).length === 0, reads(CLEAR, kind));

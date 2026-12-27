@@ -20,12 +20,18 @@ await activate("en");
 const LEVA = "The statement is in leva and the account is in euros. KontoMate converts the amounts to euros", RIGHT = "Check that you picked the right account.", IN = "The amounts are in";
 has("a new account in euros says that leva are converted", review({}), LEVA, IN, "BGN 3,911.66");
 has("so does an account that is there", review({}, "1"), LEVA, IN, "BGN 3,911.66");
-hasNot("a new account that takes the statement's currency has nothing to say", review({}, "new", { ...euros, currency: null }), LEVA, IN);
+has("a new one is in euros, whatever the statement is in", review({}, "new", { ...euros, currency: null }), LEVA, IN, "BGN 3,911.66");
+hasNot("a new account that takes the statement's currency has nothing to say", review({ currency: "USD" }, "new", { ...euros, currency: null }), IN);
 hasNot("nor does a statement in the account's currency", review({ currency: "EUR" }), IN);
 has("another currency is named by its code", review({ currency: "USD" }), "The statement is in USD and the account is in EUR. KontoMate converts the amounts to EUR.");
 hasNot("a new account wasn't picked from the list", review({ currency: "USD" }), RIGHT);
 has("one that was is worth a look", review({ currency: "USD" }, "1"), RIGHT);
 has("a corrected currency is said, and can be changed back", review({ amountsIn: "EUR" }), "The statement says BGN, you chose EUR.", IN, "€3,911.66");
+// Leva are offered where the file was read so, also to change back to; no account can be in them.
+const leva = (over: Partial<Review>) => { review(over); return [...pageHtml(<Import />, [["accounts.list", { items: accounts }]], "/import").matchAll(/<select\b(?:(?!<\/select>).)*value="BGN"/gs)].map((m) => /id="im-new-cur"/.test(m[0]) ? "account" : "statement"); };
+check("a statement in leva can be corrected", leva({}).join() === "statement", leva({}));
+check("and the correction taken back", leva({ amountsIn: "EUR" }).join() === "statement", leva({ amountsIn: "EUR" }));
+check("no other statement can be in leva", !leva({ currency: "USD" }).length && !leva({ currency: null, amountsIn: "USD" }).length, [leva({ currency: "USD" }), leva({ currency: null, amountsIn: "USD" })]);
 has("a currency that couldn't be read is asked for", review({ currency: null }, "1"), "The statement doesn't say which currency it is in.", IN, "€3,911.66");
 await inEveryLanguage((lang) => check(`in ${lang}, leva and the fixed rate are said in words`, /1[.,]95583/.test(review({}))));
 

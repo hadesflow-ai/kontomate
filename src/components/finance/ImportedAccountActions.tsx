@@ -74,7 +74,7 @@ export function MergeAccount({ account: a, targets, open, onOpenChange: setOpen 
               {targets.map((o) => <option key={o.id} value={o.id}>{label(o)} ({o.currency})</option>)}
             </NativeSelect>
           </Field>
-        ) : <p className="text-sm text-muted-foreground">{t(a.currency === "BGN" ? "accounts.mergeNoneLev" : "accounts.mergeNone", { currency: a.currency })}</p>}
+        ) : <p className="text-sm text-muted-foreground">{t("accounts.mergeNone", { currency: a.currency })}</p>}
         <DialogFooter>
           <Button variant="outline" onClick={() => setOpen(false)}>{t("common.cancel")}</Button>
           <Button disabled={!into || merge.isPending} onClick={() => merge.mutate({ from_id: a.id, into_id: Number(into) }, {

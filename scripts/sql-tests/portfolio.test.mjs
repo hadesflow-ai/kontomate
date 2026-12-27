@@ -156,16 +156,16 @@ check("undoing the last one empties the platform", [emptied.positions, emptied.a
 // A recurring investment moves to another currency: what was paid so far has none of its own and is converted.
 {
   const plan = { name: "Fund", platform: "Broker", day_of_month: 5 };
-  const { item: { id } } = await db.finance("recurring.upsert", { ...plan, amount: 100, currency: "BGN" });
+  const { item: { id } } = await db.finance("recurring.upsert", { ...plan, amount: 100, currency: "USD" });
   for (const period of ["2025-11", "2025-12"]) await db.finance("recurring.mark_done", { id, period });
   const paid = async () => { const i = (await db.finance("recurring.list")).items.find((x) => x.id === id); return [i.currency, i.amount, i.total_invested, i.history.map((h) => h.amount)]; };
-  check("200 leva paid", await paid(), ["BGN", 100, 200, [100, 100]]);
-  await db.finance("recurring.upsert", { ...plan, id, amount: 100, currency: "BGN", note: "monthly" });
-  check("the same currency changes nothing", await paid(), ["BGN", 100, 200, [100, 100]]);
+  check("200 dollars paid", await paid(), ["USD", 100, 200, [100, 100]]);
+  await db.finance("recurring.upsert", { ...plan, id, amount: 100, currency: "USD", note: "monthly" });
+  check("the same currency changes nothing", await paid(), ["USD", 100, 200, [100, 100]]);
   await db.finance("recurring.upsert", { ...plan, id, amount: 60, currency: "EUR" });
-  check("in euros they are 102.26, not 200", await paid(), ["EUR", 60, 102.26, [51.13, 51.13]]);
+  check("in euros they are 181.82, not 200", await paid(), ["EUR", 60, 181.82, [90.91, 90.91]]);
   check("without a rate nothing is changed", await db.failsWith("recurring.upsert", { ...plan, id, amount: 5000, currency: "RSD" }), "invalid_currency:RSD");
-  check("and nothing is lost", await paid(), ["EUR", 60, 102.26, [51.13, 51.13]]);
+  check("and nothing is lost", await paid(), ["EUR", 60, 181.82, [90.91, 90.91]]);
 }
 
 finish("portfolio");

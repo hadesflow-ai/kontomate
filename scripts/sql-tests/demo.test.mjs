@@ -1,7 +1,6 @@
-// Removing the demo data, "delete everything", the export and the fixed BGN rate.
+// Removing the demo data, "delete everything" and the export.
 import { check, finish, openTestDb } from "./lib.mjs";
 import { at } from "./clock.mjs";
-import { restart } from "./restart.mjs";
 
 const GROCERIES = "Храна и супермаркет", FOOD = "Ресторанти и кафе", TRANSPORT = "Транспорт и гориво";
 const count = async (db, table) => (await db.one(`SELECT count(*)::int AS n FROM ${table}`)).n;
@@ -106,18 +105,7 @@ for (const old of [false, true]) {
   check("clearing the chat takes the proposals from it", await count(db, "assistant_actions"), 0);
 }
 
-// 5. BGN is fixed to the euro, whatever a rate feed says
-{
-  const db = await openTestDb();
-  const rate = async () => Number((await db.one("SELECT per_eur FROM fx_rates WHERE currency = 'BGN'")).per_eur);
-  await db.one("SELECT api.job_store_prices($1::jsonb)", [JSON.stringify({ fx: { BGN: 1.9, EUR: 2, USD: 1.2 }, prices: [] })]);
-  check("a feed doesn't change it", [await rate(), (await db.one("SELECT api.to_eur(12, 'USD')::float AS v")).v, (await db.one("SELECT api.to_eur(5, 'EUR')::float AS v")).v], [1.95583, 10, 5]);
-  await db.one("UPDATE fx_rates SET per_eur = 1.9 WHERE currency = 'BGN' RETURNING per_eur"); // as 0.1.2 stored it
-  await restart(db);
-  check("one that 0.1.2 stored is put right at the next start", await rate(), 1.95583);
-}
-
-// 6. The app's own database role only works with data
+// 5. The app's own database role only works with data
 {
   const db = await openTestDb();
   const denied = await db.pg.query("CREATE TABLE public.mine (id int)").then(() => "created", (e) => e.message);

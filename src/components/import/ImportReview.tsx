@@ -126,7 +126,7 @@ function CurrencyNotice({ review, accounts }: { review: Review; accounts: Accoun
       </p>
       <label className="flex flex-wrap items-center gap-2 pt-1">
         {t("import.amountsIn")}
-        <CurrencySelect className="h-10 w-24" value={amounts} onChange={(e) => patchReview({ amountsIn: e.target.value, problem: null })} />
+        <CurrencySelect className="h-10 w-24" value={amounts} read={read} onChange={(e) => patchReview({ amountsIn: e.target.value, problem: null })} />
       </label>
     </Notice>
   );

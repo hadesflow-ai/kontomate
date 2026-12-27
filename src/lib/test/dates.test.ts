@@ -1,4 +1,4 @@
-/** Days are the user's own, wherever they live: shortly after midnight it is already the new day. Run: npm run test:ui-lib */
+/** Days are the user's own, wherever they live: shortly after midnight it is already the new day. Run: npm run test:ui */
 import { daysAgo, isoDay, todayIso } from "@/lib/format";
 import { activate, check, done } from "./setup";
 

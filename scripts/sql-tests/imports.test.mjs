@@ -81,7 +81,7 @@ const review = async (name, account_id, rows) => {
 {
   const { account_id: id } = await imp("mixed", [row("2026-07-01", -10, "A", { currency: "€" }), row("2026-07-01", -10, "A", { currency: "лв." }), row("2026-07-01", -10, "A", { currency: "euro" }), row("2026-07-02", -10, "B", { currency: "??" })],
     { iban: "BG80 UBBS **** 5501" });
-  check("currencies become codes", (await list(id)).items.map((r) => r.currency), ["EUR", "EUR", "BGN", "EUR"]);
+  check("currencies become codes, and leva euros", (await list(id)).items.map((r) => [r.amount, r.currency]), [[-10, "EUR"], [-10, "EUR"], [-5.11, "EUR"], [-10, "EUR"]]);
   check("another currency is another payment", (await look(id, [row("2026-07-01", -10, "A", { currency: "USD" }), row("2026-07-01", -10, "A", { currency: "BGN" })])).existing, [1]);
   check("a masked IBAN stops nothing", (await account(db, id)).iban, null);
   const next = await imp("mixed 2", [{ date: "??", amount: "", description: "Page 2", skip: true }, row("2026-07-05", -4, "C")], { account_id: id, iban: "BG80UBBS88881000005501" });

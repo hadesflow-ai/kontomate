@@ -183,6 +183,17 @@ try {
     check("a repeated reference is never given as an old id: it says nothing about which payment is meant", old.every((r) => !r.old_ids?.some((x) => /^(STANDING|FT24123)/.test(x))), old.map((r) => r.old_ids));
   }
 
+  // --- Leva: since 2026 banks list their old payments in euros ----------------------------------------------------
+  {
+    const paid = (leva: string, euros: string, o: Tx) => (currency: "BGN" | "EUR") => tx("", { ...o, transaction_amount: { amount: currency === "BGN" ? leva : euros, currency } });
+    const payments = [paid("195.58", "100.00", { entry_reference: "REF-0000077", ...text("rent") }), paid("1.00", "0.51", text("ticket")), paid("0.99", "0.51", text("ticket")),
+      paid("-39.12", "-20.00", { credit_debit_indicator: undefined, ...text("gym") }), paid("1955.83", "1000.00", { status: "PDNG", ...text("deposit") })];
+    const leva = await read(payments.map((p) => p("BGN"))), euros = await read(payments.map((p) => p("EUR")));
+    const ids = (rows: SyncTransaction[]) => rows.map((x) => x.external_id).join();
+    check("a payment in leva keeps its id when the bank lists it in euros", new Set(leva.map((x) => x.external_id)).size === 5 && ids(leva) === ids(euros), { leva: ids(leva), euros: ids(euros) });
+    check("…and is passed on as the bank gave it", leva[0].amount === -195.58 && leva[0].currency === "BGN", leva[0]);
+  }
+
   // --- The same entry twice, pending payments ---------------------------------------------------------------------
   {
     const p = tx("30.00", { entry_reference: "REF-0000030", ...text("shoes") });

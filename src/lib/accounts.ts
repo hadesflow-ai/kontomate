@@ -40,8 +40,6 @@ export const knownBalance = (a: Account) => ({ amount: formatMoney(a.anchor_amou
 /** A card whose balance today is above zero. */
 export const isPaidAhead = (a: Account) => a.kind === "credit_card" && Number(a.balance ?? 0) > 0;
 
-export const canSwitchToEuro = (a: Account) => a.currency === "BGN" && (a.provider === "import" || a.provider === "manual");
-
 export type NewAccountKind = "bank" | "credit_card" | "cash";
 export interface NewAccount { kind: NewAccountKind; name: string; bank: string; currency: string; balance: string }
 export const emptyAccount = (kind: NewAccountKind): NewAccount => ({ kind, name: "", bank: "", currency: "EUR", balance: "" });

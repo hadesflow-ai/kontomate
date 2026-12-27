@@ -1,13 +1,19 @@
 // Income & expenses and Recurring investments: amounts in other currencies stay in their currency and aren't added up as euros.
 import { activate, check, done } from "@/lib/test/setup";
 import type { PlanItem, PlanSummary, RecurringInvestment } from "@/lib/finance-types";
+import { CurrencySelect } from "@/components/finance/CurrencySelect";
 import Plan from "@/pages/Plan";
 import Recurring from "@/pages/Recurring";
-import { pageText } from "./pages";
+import { pageHtml, pageText } from "./pages";
 
 await activate("en");
 const has = (text: string, ...parts: string[]) => parts.filter((p) => !text.includes(p));
 const hasNot = (text: string, ...parts: string[]) => parts.filter((p) => text.includes(p));
+
+// ---- What can be chosen
+const offered = (value: string) => [...pageHtml(<CurrencySelect value={value} />, []).matchAll(/<option value="(\w+)"/g)].map((m) => m[1]);
+check("the euro comes first, and leva aren't offered any more", offered("EUR")[0] === "EUR" && offered("EUR").includes("RON") && !offered("EUR").includes("BGN"), offered("EUR"));
+check("a currency that isn't in the list still shows", offered("RSD")[0] === "RSD" && offered("RSD").length === offered("EUR").length + 1, offered("RSD"));
 
 // ---- Income & expenses
 const item = (id: number, name: string, amount: number, currency: string, monthly_eur: number | null): PlanItem =>
