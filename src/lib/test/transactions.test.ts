@@ -13,7 +13,7 @@ const read = (query: string) => readFilters(new URLSearchParams(query));
 // --- which transactions are listed ---------------------------------------------------------------------------------
 {
   const month = listParams(read(""), "");
-  check("the list opens on the last 30 days", month.from === daysAgo(30), month);
+  check("the list opens on today and the 29 days before it", month.from === daysAgo(29), month);
   check("a payment the bank dates tomorrow is in it", month.to > daysAgo(-1), month);
   const all = listParams(read("period=all"), "");
   check("All reaches rows of any year", all.from <= "1900-01-01" && all.to > "2100-01-01", all);
@@ -26,7 +26,7 @@ const read = (query: string) => readFilters(new URLSearchParams(query));
   for (const query of ["", "period=all", "period=365&account=3", "account=3&category=none&direction=out&from=2024-01-01&to=2024-01-31", "direction=unknown", "direction=unknown&period=90"])
     check(`"${query}" survives the address`, same(readFilters(filterQuery(read(query))), read(query)), filterQuery(read(query)).toString());
   const range = changeFilters(read("period=90"), { period: "custom" });
-  check("a range of one's own starts from what is shown", same([range.from, range.to], [daysAgo(90), todayIso()]), range);
+  check("a range of one's own starts from what is shown", same([range.from, range.to], [daysAgo(89), todayIso()]), range);
   check("and ends when another period is chosen", same(changeFilters(range, { period: "30" }), NO_FILTERS));
   check("leaving the open questions returns to the usual period", same(changeFilters(read("direction=unknown"), { direction: "" }), NO_FILTERS));
   check("the button on a phone counts the filters in use", activeFilters(read("")) === 0 && activeFilters(read("account=3&direction=in&period=all")) === 3);

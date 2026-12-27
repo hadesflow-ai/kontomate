@@ -165,7 +165,7 @@ export function LockForm({ folder }: { folder?: string }) {
 
 function IdleSelect({ id, value, onChange }: { id: string; value: number; onChange: (v: number) => void }) {
   return (
-    <select id={id} value={value} onChange={(e) => onChange(Number(e.target.value))}
+    <select id={id} aria-label={t("lock.idle")} value={value} onChange={(e) => onChange(Number(e.target.value))}
       className="h-10 w-full rounded-sm border border-input bg-background px-3 text-sm">
       {IDLE_CHOICES.map((m) => (
         <option key={m} value={m}>{m === 0 ? t("lock.idleNever") : t("lock.idleMinutes", { count: m })}</option>
