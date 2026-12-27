@@ -173,6 +173,9 @@ let current = 0, savings = 0, fund = 0, car = 0, home = 0, wine = 0;
   await next.close();
   const again = await now();
   check("a second time changes nothing", (await dump(again)) === once, "a row differs");
+  // Thirty rides, each rounded to cents, make four cents: the known balance took them, so the next payment counts on from the same balance.
+  await imp(again, "jan.pdf", { account_id: current, rows: [row("2026-01-02", -10, "SHOP", { currency: "EUR" })] });
+  same("the next statement counts on from the same balance", (await euros(again))[current], 362.86);
   // This version reads one payment of the bank before the user goes back: it has another id by then.
   const { accounts: [part], ...rest } = bank(PAYS.slice(0, 1), { now: true });
   await again.internal("sync.store", { ...rest, accounts: [{ ...part, sync_version: undefined, complete_from: undefined }] });
@@ -202,8 +205,8 @@ const longer = [...DECEMBER.map((r) => ({ ...r, description: `${r.description} B
     limits: [100, 200, 20], plan: [600, 2000], fund: [60, "EUR", [50, 50], 50], car: [150, 50, 300], home: [250, 10, 50], goal: [1000, 100], gym: [20, 20, 15], wine: [15, 15, 10],
   });
   same("positions too", await held(db), ["Binance EUR 1050 null 1", "IBKR SGH 10 10 20", "Karoll EUR 200 null 1", "Karoll SFA 100 2.55645941 5"]);
-  same("the longer statement added its one new payment", [(await texts(db, current)).length, (await texts(db, current)).slice(-2)], [36, ["2025-12-30 -0.51 METRO", "2025-12-30 -10 TAXI"]]);
-  same("and its balance", (await euros(db))[current], 362.86);
+  same("the longer statement added its one new payment", [(await texts(db, current)).length, (await texts(db, current)).slice(-2)], [37, ["2025-12-30 -10 TAXI", "2026-01-02 -10 SHOP"]]);
+  same("and its balance", (await euros(db))[current], 352.86);
 
   // Then the bank's list and the statements, in leva and in euros.
   const tokuda = Number((await db.all<{ id: number }>("SELECT id FROM accounts WHERE external_id = 'u1'"))[0].id);
