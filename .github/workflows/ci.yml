@@ -1,5 +1,6 @@
-# Checks every push and pull request: types, lint, SQL, server, translations, the builds, and whether a dependency has a
-# known security hole. Actions are pinned to a commit, because a tag can be moved to other code.
+# Checks every push and pull request: types, lint, SQL, server, translations, the builds, the running app in a browser,
+# and whether a dependency has a known security hole. Actions are pinned to a commit, because a tag can be moved to other
+# code.
 name: CI
 
 on:
@@ -30,6 +31,27 @@ jobs:
       - run: npm run test:i18n
       - run: npm run build:desktop
       - run: npm run build:demo
+
+  app:
+    # Its own job, because it takes a few minutes: clicks through the running app in the runner's Chrome.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run test:app
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: app-test-results
+          path: app-test-results/
+          retention-days: 7
 
   audit:
     # Its own job: a hole somebody found overnight shows up without hiding whether the code works.

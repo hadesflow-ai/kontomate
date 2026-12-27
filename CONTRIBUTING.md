@@ -23,6 +23,7 @@ npm run lint
 npm run test:sql     # db/*.sql in PGlite: schema, API cases
 npm run test:server  # server routes: AI, connections, data folder, MCP
 npm run test:ui      # pages, components and src/lib, without a browser
+npm run test:app     # clicks through the running app in Chrome or Edge (-- --shots: a picture of every page)
 npm run test:i18n    # every locale against en.ts
 ```
 
