@@ -57,8 +57,8 @@ const inputs = (form: Form) => form.all().filter((e) => e.type === NumberInput).
 // --- the forms
 const AMOUNT = 1234.56, year = new Date().getFullYear();
 const goal = { id: 1, name: "House", target_amount: AMOUNT, target_date: null, metric: "manual", manual_current: AMOUNT, current: 1 };
-const rent = { id: 2, name: "Rent", amount: AMOUNT, currency: "BGN", frequency: "monthly", day_of_month: 1, category_id: null, is_active: true, note: null };
-const fund = { id: 3, name: "Fund", platform: "Broker", amount: AMOUNT, currency: "BGN", quantity: null, asset_id: null, day_of_month: 1, remind_days_before: 1, is_active: true, note: null, due_date: "2026-12-01", history: [], done_this_month: false };
+const rent = { id: 2, name: "Rent", amount: AMOUNT, currency: "USD", frequency: "monthly", day_of_month: 1, category_id: null, is_active: true, note: null };
+const fund = { id: 3, name: "Fund", platform: "Broker", amount: AMOUNT, currency: "USD", quantity: null, asset_id: null, day_of_month: 1, remind_days_before: 1, is_active: true, note: null, due_date: "2026-12-01", history: [], done_this_month: false };
 const gold = { ...fund, id: 4, name: "Gold", amount: null, quantity: AMOUNT, asset_id: 9, estimated_amount: AMOUNT, currency: "EUR" };
 const food = { id: 5, name: "Food", kind: "expense", budget_eur: AMOUNT, spent_eur: 1, count: 1 };
 const item = { id: 6, name: "Mine", is_active: true, is_default: true, monthly_budget: AMOUNT, currency: "EUR", usage: "home" };
@@ -115,10 +115,10 @@ for (const [name, form, saved] of forms) {
   form.find((e) => e.type === "form")!.props.onSubmit({ preventDefault: () => {} });
   await new Promise((r) => setTimeout(r, 5));
   const sent = calls[0] ? saved(calls[0].params) : [];
-  check(`${name}: saving changes none of them`, sent.length > 0 && sent.every((v) => v === AMOUNT || v === "BGN"), calls);
+  check(`${name}: saving changes none of them`, sent.length > 0 && sent.every((v) => v === AMOUNT || v === "USD"), calls);
 }
 
-// 1,234.56 in leva must not become 1,234.56 in euros because nobody could see the number.
+// 1,234.56 dollars must not become 1,234.56 euros because nobody could see the number.
 for (const [name, form, id] of [["an expense of the plan", child(plan, "ItemDialog"), "pl"], ["a recurring investment", edit(fundCard), "ri"]] as const) {
   const currency = (value: string) => form.find((e) => e.props.id === `${id}-cur` && "value" in e.props)!.props.onChange({ target: { value } });
   const amount = () => run(form.find((e) => e.type === NumberInput)!).find((e) => e.type === Input)!.props;
@@ -127,8 +127,8 @@ for (const [name, form, id] of [["an expense of the plan", child(plan, "ItemDial
   const submit = async () => { calls.length = 0; form.find((e) => e.type === "form")!.props.onSubmit({ preventDefault: () => {} }); await new Promise((r) => setTimeout(r, 5)); return calls.map((c) => [c.params.amount, c.params.currency]); };
   currency("EUR");
   check(`${name} in another currency: its hidden amount has to be typed again`, amount().placeholder !== "****" && error() === "Enter the amount in the new currency" && same(await submit(), []), [amount().placeholder, error()]);
-  currency("BGN");
-  check(`${name} back in its own: as it was`, amount().placeholder === "****" && !error() && same(await submit(), [[AMOUNT, "BGN"]]), [amount().placeholder, error()]);
+  currency("USD");
+  check(`${name} back in its own: as it was`, amount().placeholder === "****" && !error() && same(await submit(), [[AMOUNT, "USD"]]), [amount().placeholder, error()]);
   currency("EUR");
   type("631.22");
   check(`${name}: the typed amount is saved`, !error() && same(await submit(), [[631.22, "EUR"]]), calls);

@@ -1,4 +1,4 @@
-/** The transactions list's filters and what the form sends. Run: npm run test:ui-lib transactions */
+/** The transactions list's filters and what the form sends. Run: npm run test:ui transactions */
 import type { Category, Transaction } from "@/lib/finance-types";
 import { daysAgo, isoDay, setHideValues, todayIso } from "@/lib/format";
 import { activate, check, done } from "./setup";

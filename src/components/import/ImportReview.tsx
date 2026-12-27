@@ -12,7 +12,7 @@ import { getLanguage, t } from "@/i18n";
 import type { Account } from "@/lib/finance-types";
 import { ASSET_CLASS_LABEL, formatDate, formatMoney, formatQuantity, valuesHidden } from "@/lib/format";
 import {
-  accountCurrency, addPurchase, amountsCurrency, getDraft, patchReview, removeRow, saveBlocker, saveReview, targetAccount, tickAll, updateRow, useImportDraft,
+  accountCurrency, addPurchase, amountsCurrency, getDraft, mayBeLeva, patchReview, removeRow, saveBlocker, saveReview, targetAccount, tickAll, updateRow, useImportDraft,
   type Flow, type Saved,
 } from "@/lib/import-draft";
 import {
@@ -115,18 +115,19 @@ function ReviewNotices({ review, accounts }: { review: Review; accounts: Account
 
 /** A statement in another currency than its account, or in one that couldn't be read: the amounts are converted, and the user can correct what they are in. */
 function CurrencyNotice({ review, accounts }: { review: Review; accounts: Account[] }) {
-  const account = accountCurrency(accounts), amounts = amountsCurrency(accounts), read = review.currency;
-  if (read === account && amounts === account) return null;
+  const account = accountCurrency(accounts), amounts = amountsCurrency(accounts), read = review.currency, old = mayBeLeva(review, accounts);
+  const asRead = read === account && amounts === account;
+  if (asRead && !old) return null;
   return (
-    <Notice>
+    <Notice tone={asRead ? "info" : "warning"}>
       <p>
         {amounts === "BGN" && account === "EUR" ? t("import.currencyLeva")
           : amounts !== account ? `${t("import.currencyMismatch", { statement: amounts, account })}${targetAccount(accounts) ? ` ${t("import.checkAccount")}` : ""}`
-          : read ? t("import.currencyCorrected", { statement: read, account }) : t("import.currencyUnknown")}
+          : asRead ? t("import.currencyOld") : read ? t("import.currencyCorrected", { statement: read, account }) : t("import.currencyUnknown")}
       </p>
       <label className="flex flex-wrap items-center gap-2 pt-1">
         {t("import.amountsIn")}
-        <CurrencySelect className="h-10 w-24" value={amounts} onChange={(e) => patchReview({ amountsIn: e.target.value, problem: null })} />
+        <CurrencySelect className="h-10 w-24" value={amounts} read={old ? "BGN" : read} onChange={(e) => patchReview({ amountsIn: e.target.value, problem: null })} />
       </label>
     </Notice>
   );

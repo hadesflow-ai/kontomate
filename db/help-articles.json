@@ -233,35 +233,35 @@
     "text": {
       "en": {
         "title": "Prices and values",
-        "body": "Everything is shown in EUR (Bulgaria uses the euro since 01.01.2026; BGN is converted at 1.95583). Crypto, gold and silver prices update every 15 minutes from CoinGecko while KontoMate runs. Stocks and ETFs are valued at the price a connected platform reports, at the one in your last positions import, or at the one you enter yourself. A coin CoinGecko doesn't know shows no price. Gold and silver are counted in grams."
+        "body": "Everything is shown in euros. Bulgaria has used the euro since 01.01.2026: amounts in leva, from an old statement or from your bank, are turned into euros at the fixed rate (1 euro = 1.95583 leva). Crypto, gold and silver prices update every 15 minutes from CoinGecko while KontoMate runs. Stocks and ETFs are valued at the price a connected platform reports, at the one in your last positions import, or at the one you enter yourself. A coin CoinGecko doesn't know shows no price. Gold and silver are counted in grams."
       },
       "bg": {
         "title": "Цени и стойности",
-        "body": "Всичко е в евро (България използва еврото от 01.01.2026; левът се превръща по 1,95583). Цените на крипто, злато и сребро се обновяват на всеки 15 минути от CoinGecko, докато KontoMate работи. Акциите и ETF се оценяват по цената, която подава свързана платформа, по цената от последния импорт на позиции или по цената, която въведете сами. Монета, която CoinGecko не познава, е без цена. Златото и среброто се броят в грамове."
+        "body": "Всичко се показва в евро. България използва еврото от 01.01.2026: сумите в левове от старо извлечение или от банката се преизчисляват в евро по фиксирания курс (1 евро = 1,95583 лева). Цените на крипто, злато и сребро се обновяват на всеки 15 минути от CoinGecko, докато KontoMate работи. Акциите и ETF се оценяват по цената, която подава свързана платформа, по цената от последния импорт на позиции или по цената, която въведете сами. Монета, която CoinGecko не познава, е без цена. Златото и среброто се броят в грамове."
       },
       "de": {
         "title": "Preise und Werte",
-        "body": "Alles wird in EUR angezeigt (Bulgarien nutzt seit 01.01.2026 den Euro; BGN wird zu 1,95583 umgerechnet). Krypto-, Gold- und Silberpreise kommen alle 15 Minuten von CoinGecko, solange KontoMate läuft. Aktien und ETFs werden zum Preis bewertet, den eine verbundene Plattform meldet, zum Preis im letzten Positionsimport oder zu dem, den du selbst eingibst. Eine Coin, die CoinGecko nicht kennt, hat keinen Preis. Gold und Silber zählen in Gramm."
+        "body": "Alles wird in Euro angezeigt. Bulgarien hat seit dem 01.01.2026 den Euro: Beträge in Lew aus einem alten Auszug oder von deiner Bank rechnet KontoMate zum festen Kurs in Euro um (1 Euro = 1,95583 Lew). Krypto-, Gold- und Silberpreise kommen alle 15 Minuten von CoinGecko, solange KontoMate läuft. Aktien und ETFs werden zum Preis bewertet, den eine verbundene Plattform meldet, zum Preis im letzten Positionsimport oder zu dem, den du selbst eingibst. Eine Coin, die CoinGecko nicht kennt, hat keinen Preis. Gold und Silber zählen in Gramm."
       },
       "es": {
         "title": "Precios y valores",
-        "body": "Todo se muestra en EUR (Bulgaria usa el euro desde el 01.01.2026; el BGN se convierte a 1,95583). Los precios de cripto, oro y plata se actualizan cada 15 minutos desde CoinGecko mientras KontoMate está abierto. Acciones y ETF se valoran al precio que da una plataforma conectada, al de tu última importación de posiciones o al que introduzcas tú. Una moneda que CoinGecko no conoce no tiene precio. El oro y la plata se cuentan en gramos."
+        "body": "Todo se muestra en euros. Bulgaria usa el euro desde el 01.01.2026: los importes en levas de un extracto antiguo o de tu banco se convierten a euros al tipo fijo (1 euro = 1,95583 levas). Los precios de cripto, oro y plata se actualizan cada 15 minutos desde CoinGecko mientras KontoMate está abierto. Acciones y ETF se valoran al precio que da una plataforma conectada, al de tu última importación de posiciones o al que introduzcas tú. Una moneda que CoinGecko no conoce no tiene precio. El oro y la plata se cuentan en gramos."
       },
       "fr": {
         "title": "Prix et valeurs",
-        "body": "Tout est affiché en EUR (la Bulgarie utilise l’euro depuis le 01.01.2026 ; le BGN est converti à 1,95583). Les prix des cryptos, de l’or et de l’argent se mettent à jour toutes les 15 minutes via CoinGecko tant que KontoMate tourne. Actions et ETF sont valorisés au prix donné par une plateforme connectée, à celui de votre dernier import de positions ou à celui que vous saisissez. Une crypto inconnue de CoinGecko n’a pas de prix. L’or et l’argent se comptent en grammes."
+        "body": "Tout est affiché en euros. La Bulgarie utilise l’euro depuis le 01.01.2026 : les montants en levs d’un ancien relevé ou de votre banque sont convertis en euros au taux fixe (1 euro = 1,95583 lev). Les prix des cryptos, de l’or et de l’argent se mettent à jour toutes les 15 minutes via CoinGecko tant que KontoMate tourne. Actions et ETF sont valorisés au prix donné par une plateforme connectée, à celui de votre dernier import de positions ou à celui que vous saisissez. Une crypto inconnue de CoinGecko n’a pas de prix. L’or et l’argent se comptent en grammes."
       },
       "it": {
         "title": "Prezzi e valori",
-        "body": "Tutto è mostrato in EUR (la Bulgaria usa l’euro dal 01.01.2026; il BGN è convertito a 1,95583). I prezzi di cripto, oro e argento si aggiornano ogni 15 minuti da CoinGecko mentre KontoMate è aperto. Azioni ed ETF sono valutati al prezzo dato da una piattaforma collegata, a quello dell’ultima importazione delle posizioni o a quello che inserisci tu. Una moneta che CoinGecko non conosce non ha prezzo. Oro e argento si contano in grammi."
+        "body": "Tutto è mostrato in euro. La Bulgaria usa l’euro dal 01.01.2026: gli importi in lev di un vecchio estratto conto o della tua banca vengono convertiti in euro al cambio fisso (1 euro = 1,95583 lev). I prezzi di cripto, oro e argento si aggiornano ogni 15 minuti da CoinGecko mentre KontoMate è aperto. Azioni ed ETF sono valutati al prezzo dato da una piattaforma collegata, a quello dell’ultima importazione delle posizioni o a quello che inserisci tu. Una moneta che CoinGecko non conosce non ha prezzo. Oro e argento si contano in grammi."
       },
       "pl": {
         "title": "Ceny i wartości",
-        "body": "Wszystko jest w EUR (Bułgaria używa euro od 01.01.2026; BGN przelicza się po 1,95583). Ceny krypto, złota i srebra aktualizują się co 15 minut z CoinGecko, gdy KontoMate działa. Akcje i ETF są wyceniane po cenie podanej przez połączoną platformę, z ostatniego importu pozycji lub wpisanej przez ciebie. Moneta nieznana CoinGecko nie ma ceny. Złoto i srebro liczone są w gramach."
+        "body": "Wszystko jest pokazane w euro. Bułgaria używa euro od 01.01.2026: kwoty w lewach ze starego wyciągu lub z banku są przeliczane na euro po stałym kursie (1 euro = 1,95583 lewa). Ceny krypto, złota i srebra aktualizują się co 15 minut z CoinGecko, gdy KontoMate działa. Akcje i ETF są wyceniane po cenie podanej przez połączoną platformę, z ostatniego importu pozycji lub wpisanej przez ciebie. Moneta nieznana CoinGecko nie ma ceny. Złoto i srebro liczone są w gramach."
       },
       "ro": {
         "title": "Prețuri și valori",
-        "body": "Totul este în EUR (Bulgaria folosește euro din 01.01.2026; BGN se convertește la 1,95583). Prețurile cripto, aurului și argintului se actualizează la 15 minute de la CoinGecko cât KontoMate rulează. Acțiunile și ETF-urile sunt evaluate la prețul dat de o platformă conectată, la cel din ultimul import de poziții sau la cel pe care îl scrii tu. O monedă pe care CoinGecko n-o cunoaște nu are preț. Aurul și argintul se numără în grame."
+        "body": "Totul este afișat în euro. Bulgaria folosește euro din 01.01.2026: sumele în leva dintr-un extras vechi sau de la banca ta se convertesc în euro la cursul fix (1 euro = 1,95583 leva). Prețurile cripto, aurului și argintului se actualizează la 15 minute de la CoinGecko cât KontoMate rulează. Acțiunile și ETF-urile sunt evaluate la prețul dat de o platformă conectată, la cel din ultimul import de poziții sau la cel pe care îl scrii tu. O monedă pe care CoinGecko n-o cunoaște nu are preț. Aurul și argintul se numără în grame."
       }
     }
   },

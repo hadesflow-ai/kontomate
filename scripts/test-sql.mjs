@@ -139,7 +139,7 @@ show("sync binance", await call("sync.store", {
 // Prices job
 show("price targets", (await job("SELECT api.job_price_targets() AS r")).r);
 show("store prices", (await job("SELECT api.job_store_prices($1::jsonb) AS r", [JSON.stringify({
-  fx: { USD: 1.1, BGN: 1.95583, GBP: 0.84 },
+  fx: { USD: 1.1, GBP: 0.84 },
   prices: [
     { source: "coingecko", price_symbol: "bitcoin", price: 60000, currency: "EUR", change_24h_pct: 6.5 },
     { source: "metals", price_symbol: "XAU", price: 2600, currency: "USD" },

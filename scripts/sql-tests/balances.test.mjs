@@ -62,12 +62,12 @@ setNow("2026-12-20");
     rows: [row("2026-12-10", -5, "COFFEE"), row("2026-12-10", -200, "RENT"), row("2026-12-12", -50, "SHOP")] });
   check("a row on the day of the known balance counts when it came later", await balance(db, same.account_id), 750);
 
-  // Rows and account in different currencies: the lev account of a bank that moved to the euro.
-  const lev = await db.finance("transactions.import", { new_account: bank("Lev", { currency: "BGN" }), files: file("2025.pdf"),
-    closing_balance: { amount: 1955.83, date: "2025-12-31" }, rows: [row("2025-12-31", -10, "FEE")] });
-  await db.finance("transactions.import", { account_id: lev.account_id, files: file("2026-01.pdf"),
+  // Rows and account in different currencies.
+  const usd = await db.finance("transactions.import", { new_account: bank("Dollars", { currency: "USD" }), files: file("2025.pdf"),
+    closing_balance: { amount: 1080, date: "2025-12-31" }, rows: [row("2025-12-31", -10, "FEE")] });
+  await db.finance("transactions.import", { account_id: usd.account_id, files: file("2026-01.pdf"),
     rows: [row("2026-01-05", 2000, "SALARY", { currency: "EUR" }), row("2026-01-06", -500, "RENT", { currency: "EUR" })] });
-  check("rows in another currency are converted", (await account(db, lev.account_id)).balance_eur, 2500);
+  check("rows in another currency are converted", (await account(db, usd.account_id)).balance_eur, 2500);
 }
 
 {

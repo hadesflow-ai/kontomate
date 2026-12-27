@@ -3,8 +3,8 @@
 -- Per-user tables: every per-user table carries user_id (DEFAULT api.uid(), the user
 -- the API call runs for) and row-level security keeps each user to their own rows. Shared tables: assets
 -- (market assets; a private one has owner_user_id), prices_latest, price_history, fx_rates, app_settings.
--- Money is NUMERIC + an ISO currency code everywhere; EUR is the reporting currency
--- (Bulgaria uses the euro since 01.01.2026; older BGN data converts at the fixed 1.95583).
+-- Money is NUMERIC + an ISO currency code everywhere; EUR is the reporting currency. Nothing is stored in leva: Bulgaria
+-- has used the euro since 01.01.2026 (api.no_leva for what still comes in them, api.leva_to_euro for older data).
 --
 -- Idempotent: the app runs base-schema.sql, this file and kontomate-api.sql at every start (server/db.ts), so an
 -- upgrade is simply the next start. Never put a destructive change here without a guard that makes it a no-op
@@ -259,10 +259,9 @@ CREATE TABLE IF NOT EXISTS fx_rates (
   per_eur NUMERIC(24,10) NOT NULL,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
-INSERT INTO fx_rates (currency, per_eur) VALUES ('EUR', 1), ('BGN', 1.95583), ('USD', 1.08), ('USDT', 1.08), ('USDC', 1.08), ('GBP', 0.85)
+INSERT INTO fx_rates (currency, per_eur) VALUES ('EUR', 1), ('USD', 1.08), ('USDT', 1.08), ('USDC', 1.08), ('GBP', 0.85)
 ON CONFLICT (currency) DO NOTHING;
--- The lev's rate is fixed by law; up to 0.1.2 a rate feed could replace it.
-UPDATE fx_rates SET per_eur = 1.95583 WHERE currency = 'BGN' AND per_eur <> 1.95583;
+DELETE FROM fx_rates WHERE currency = 'BGN'; -- fixed for good, so api.to_eur knows it itself; 0.1.2 kept a row that a feed could change
 
 CREATE TABLE IF NOT EXISTS investment_income (
   id BIGSERIAL PRIMARY KEY,
@@ -814,11 +813,41 @@ BEGIN
   ELSIF NEW.anchor_seq IS NOT DISTINCT FROM OLD.anchor_seq THEN
     NEW.anchor_seq := nextval('transactions_id_seq');
     NEW.anchor_day_end := NEW.anchor_date < current_date;
+    -- The closing balance of a statement whose last payments were in leva (api.keep_payment_in_euro).
+    IF NEW.currency = 'EUR' AND NEW.anchor_date::text <= current_setting('app.leva_to', true) THEN NEW.anchor_amount := api.no_leva(NEW.anchor_amount, 'BGN'); END IF;
   END IF;
   RETURN NEW;
 END $$;
 CREATE OR REPLACE TRIGGER note_old_set_balance BEFORE UPDATE ON accounts FOR EACH ROW EXECUTE FUNCTION api.note_old_set_balance();
 CREATE OR REPLACE TRIGGER note_old_set_balance AFTER INSERT OR UPDATE ON balance_snapshots FOR EACH ROW EXECUTE FUNCTION api.note_old_set_balance();
+
+-- 0.1.2 also knows leva, while here all is in euros (api.leva_to_euro). What it adds in them becomes euros at the next
+-- update. But its sync writes the amount of a payment it knows again without the currency: such a payment is turned into
+-- euros first, or 100 leva would be 100 euros.
+CREATE OR REPLACE FUNCTION api.keep_payment_in_euro() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM accounts WHERE id = NEW.account_id AND currency = 'BGN') THEN RETURN NEW; END IF; -- an account it made itself
+  PERFORM set_config('app.leva_to', greatest(NEW.booked_at::text, current_setting('app.leva_to', true)), true);
+  IF EXISTS (SELECT 1 FROM transactions WHERE account_id = NEW.account_id AND external_id = NEW.external_id AND currency = 'EUR') THEN
+    NEW.amount := api.no_leva(NEW.amount, 'BGN'); NEW.currency := 'EUR';
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE OR REPLACE TRIGGER keep_euro BEFORE INSERT ON transactions FOR EACH ROW WHEN (NEW.currency = 'BGN') EXECUTE FUNCTION api.keep_payment_in_euro();
+-- And what other amounts take their currency from stays in euros, with its own amount (the trigger's argument): an account
+-- for its limits, an investment for what was paid so far, a car or a home for its reminders, a price for its alerts.
+CREATE OR REPLACE FUNCTION api.keep_euro() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+  RETURN jsonb_populate_record(NEW, '{"currency": "EUR"}'
+    || CASE WHEN TG_NARGS = 0 THEN '{}' ELSE jsonb_build_object(TG_ARGV[0], api.no_leva((to_jsonb(NEW)->>TG_ARGV[0])::numeric, 'BGN', 8)) END);
+END $$;
+CREATE OR REPLACE TRIGGER keep_euro BEFORE UPDATE ON accounts FOR EACH ROW WHEN (OLD.currency = 'EUR' AND NEW.currency = 'BGN') EXECUTE FUNCTION api.keep_euro();
+CREATE OR REPLACE TRIGGER keep_euro BEFORE UPDATE ON recurring_investments FOR EACH ROW WHEN (OLD.currency = 'EUR' AND NEW.currency = 'BGN') EXECUTE FUNCTION api.keep_euro('amount');
+CREATE OR REPLACE TRIGGER keep_euro BEFORE UPDATE ON vehicles FOR EACH ROW WHEN (OLD.currency = 'EUR' AND NEW.currency = 'BGN') EXECUTE FUNCTION api.keep_euro('monthly_budget');
+CREATE OR REPLACE TRIGGER keep_euro BEFORE UPDATE ON properties FOR EACH ROW WHEN (OLD.currency = 'EUR' AND NEW.currency = 'BGN') EXECUTE FUNCTION api.keep_euro('monthly_budget');
+CREATE OR REPLACE TRIGGER keep_euro BEFORE UPDATE ON prices_latest FOR EACH ROW WHEN (OLD.currency = 'EUR' AND NEW.currency = 'BGN') EXECUTE FUNCTION api.keep_euro('price');
 
 -- Bills: the latest charge of a detected subscription, and the price before it changed (two charges in a
 -- row at a new amount; one odd charge is never a price change).

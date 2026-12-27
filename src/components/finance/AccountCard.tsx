@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Combine, CreditCard, Euro, HandCoins, Landmark, Loader2, MoreHorizontal, Pencil, Receipt, Trash2 } from "lucide-react";
+import { Combine, CreditCard, HandCoins, Landmark, Loader2, MoreHorizontal, Pencil, Receipt, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -9,7 +9,7 @@ import { DeleteImportedAccount, MergeAccount, RenameAccount } from "@/components
 import { Notice } from "@/components/finance/Notice";
 import { NumberInput } from "@/components/finance/NumberInput";
 import { Field, Money } from "@/components/finance/ui";
-import { asksOwed, canBeOwed, canSwitchToEuro, isPaidAhead, knownBalance, mergeTargets } from "@/lib/accounts";
+import { asksOwed, canBeOwed, isPaidAhead, knownBalance, mergeTargets } from "@/lib/accounts";
 import { useFinanceMutation } from "@/lib/api";
 import type { Account } from "@/lib/finance-types";
 import { shownInForm } from "@/lib/query-client";
@@ -19,7 +19,7 @@ import { accountLabel, displayName } from "@/lib/seed-names";
 import { cn } from "@/lib/utils";
 import { t } from "@/i18n";
 
-type Asks = "rename" | "merge" | "delete" | "kind" | "owed" | "euro";
+type Asks = "rename" | "merge" | "delete" | "kind" | "owed";
 
 /**
  * One account. Cash and accounts that were imported or added by hand get their balance typed in; it then follows their
@@ -65,7 +65,6 @@ export function AccountCard({ account: a, all, onShow }: { account: Account; all
             <DropdownMenuItem className="min-h-11 gap-2.5 sm:min-h-9" onSelect={() => { chosen.current = "show"; }}><Receipt className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden /> {t("accounts.showTx")}</DropdownMenuItem>
             {imported && item("rename", Pencil, t("accounts.rename"))}
             {imported && item("merge", Combine, t("accounts.merge"))}
-            {canSwitchToEuro(a) && item("euro", Euro, t("accounts.toEuro"))}
             {canBeOwed(a) && item("owed", HandCoins, t("accounts.oweThis"))}
             {(a.kind === "bank" || isCard) && item("kind", isCard ? Landmark : CreditCard, t(isCard ? "accounts.markBank" : "accounts.markCard"))}
             {imported && (
@@ -102,8 +101,6 @@ export function AccountCard({ account: a, all, onShow }: { account: Account; all
       <KindDialog account={a} {...dialog("kind")} />
       <Ask {...dialog("owed")} title={t("accounts.oweTitle", { name })} text={t("accounts.oweText", knownBalance(a))}
         confirm={t("accounts.oweConfirm")} method="accounts.update" params={{ id: a.id, kind: "credit_card", owed: true }} done={t("accounts.balanceSaved")} />
-      <Ask {...dialog("euro")} title={t("accounts.toEuroTitle", { name })} confirm={t("accounts.toEuro")} method="accounts.to_euro" params={{ id: a.id }} done={t("accounts.toEuroDone", { name })}
-        text={`${a.balance === null ? "" : `${t("accounts.toEuroBalance", { from: formatMoney(a.balance, "BGN"), to: formatEur(a.balance_eur) })} `}${t("accounts.toEuroText")}`} />
     </li>
   );
 }

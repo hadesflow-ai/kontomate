@@ -1,7 +1,7 @@
-/** Accounts: what a new one sends, which ones can be merged, what a total leaves out. Run: npm run test:ui-lib accounts */
+/** Accounts: what a new one sends, which ones can be merged, what a total leaves out. Run: npm run test:ui accounts */
 import type { Account } from "@/lib/finance-types";
 import { activate, check, done } from "./setup";
-import { asksOwed, bankAccounts, canBeOwed, cashTotal, canSwitchToEuro, emptyAccount, isPaidAhead, knownBalance, mergeTargets, newAccountErrors, newAccountCall, suggestedTarget } from "@/lib/accounts";
+import { asksOwed, bankAccounts, canBeOwed, cashTotal, emptyAccount, isPaidAhead, knownBalance, mergeTargets, newAccountErrors, newAccountCall, suggestedTarget } from "@/lib/accounts";
 import { t } from "@/i18n";
 
 await activate("en");
@@ -11,14 +11,14 @@ const account = (id: number, more: Partial<Account> = {}) =>
 
 { // merging
   const connected = account(1, { provider: "enable_banking" });
-  const statement = account(2, { same_as: 1 }), other = account(3), lev = account(4, { currency: "BGN" });
-  const all = [connected, statement, other, lev, account(5, { is_hidden: true }), account(6, { kind: "broker", provider: "ibkr" }), account(7, { kind: "manual", provider: "manual" }), account(8, { provider: "enable_banking", connection_status: "revoked" })];
+  const statement = account(2, { same_as: 1 }), other = account(3), dollars = account(4, { currency: "USD" });
+  const all = [connected, statement, other, dollars, account(5, { is_hidden: true }), account(6, { kind: "broker", provider: "ibkr" }), account(7, { kind: "manual", provider: "manual" }), account(8, { provider: "enable_banking", connection_status: "revoked" })];
   const ids = (a: Account) => mergeTargets(a, all).map((x) => x.id);
   check("into an imported or a connected bank account of the same currency", same(ids(statement), [1, 3]), ids(statement));
   check("the account it also is, is suggested", suggestedTarget(statement, mergeTargets(statement, all)) === "1");
   check("with several to choose from, none is chosen for the user", suggestedTarget(other, mergeTargets(other, all)) === "", suggestedTarget(other, mergeTargets(other, all)));
   check("the only one is", suggestedTarget(other, [statement]) === "2");
-  check("leva have nothing to merge with", same(ids(lev), []));
+  check("dollars have nothing to merge with", same(ids(dollars), []));
 }
 { // is it a debt?
   check("a balance above zero on a statement's account needs the question", asksOwed(account(1, { anchor_amount: 450 })));
@@ -32,8 +32,6 @@ const account = (id: number, more: Partial<Account> = {}) =>
   check("a card read with the wrong sign can be turned into a debt, also after payments", canBeOwed(card(100, 150)) && canBeOwed(card(100, -50)));
   check("one that was owed and then overpaid can't", isPaidAhead(card(-100, 200)) && !canBeOwed(card(-100, 200)) && !canBeOwed(card(null, 20)));
   check("nor a connected one", !canBeOwed({ ...card(100, 100), provider: "enable_banking" }) && !canBeOwed(spent));
-  check("only leva typed in or imported can become euro", canSwitchToEuro(account(1, { currency: "BGN" })) && canSwitchToEuro(account(1, { currency: "BGN", provider: "manual", kind: "manual" }))
-    && !canSwitchToEuro(account(1)) && !canSwitchToEuro(account(1, { currency: "BGN", provider: "enable_banking" })));
 }
 { // the total
   const total = cashTotal([account(1, { balance_eur: 100 }), account(2, { balance_eur: -30 }), account(3, { balance: 500, balance_eur: null }), account(4, { balance: null, balance_eur: null })]);

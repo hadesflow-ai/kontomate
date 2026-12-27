@@ -171,8 +171,10 @@ export async function toTransactions(
   const all = pages.flatMap((page, n) => page.flatMap((t, i): Payment[] => {
     const state = t.transaction_amount && dateOf(t) ? paymentState(t, today) : null;
     if (!state) return [];
-    const amount = num(t.transaction_amount.amount);
-    const facts = [dateOf(t).slice(0, 10), String(Math.abs(amount)), norm(t.transaction_amount.currency), amount < 0 ? "-" : "", flagOf(t)];
+    const amount = num(t.transaction_amount.amount), currency = norm(t.transaction_amount.currency);
+    // Banks turn their old payments in leva into euros: the id has to be the same before and after that.
+    const [size, unit] = currency === "BGN" ? [Math.round((Math.abs(amount) / 1.95583) * 100) / 100, "EUR"] : [Math.abs(amount), currency];
+    const facts = [dateOf(t).slice(0, 10), String(size), unit, amount < 0 ? "-" : "", flagOf(t)];
     const content = [...facts, norm(textOf(t)), norm(t.creditor?.name), norm(t.debtor?.name)];
     return [{ t, page: n, place: i, pending: state === "pending", reference: referenceOf(t), facts, content }];
   }));
