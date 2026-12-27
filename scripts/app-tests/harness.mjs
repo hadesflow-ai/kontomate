@@ -128,6 +128,7 @@ export async function openApp(name, { data = "empty", width = 1280, height = 900
   const app = {
     page, dir, problems, ai,
     menu: page.getByRole("navigation", { name: "Menu" }),
+    api: (...args) => server.api(...args),
     finance: (...args) => server.finance(...args),
     /** Until the page shows what it asked for: no request on its way and no placeholder left. */
     async settled() {
