@@ -45,8 +45,8 @@ async function runTest({ file, name, options, steps }, id) {
   let app, timer;
   try {
     app = await openApp(`${file}-${id}`, options);
-    await Promise.race([steps(app), new Promise((_, no) => { timer = setTimeout(() => no(new Error(`not done after ${LIMIT_MS / 1000} s`)), LIMIT_MS); })]);
-    if (app.problems.length) throw new Error(`the page had problems:\n${app.problems.join("\n")}`);
+    await Promise.race([app.start().then(() => steps(app)), new Promise((_, no) => { timer = setTimeout(() => no(new Error(`not done after ${LIMIT_MS / 1000} s`)), LIMIT_MS); })]);
+    if (app.wrong().length) throw new Error(`the steps worked, but:\n${app.wrong().join("\n")}`);
     console.log(`✓ ${file}: ${name} (${seconds(since)})`);
   } catch (e) {
     failed += 1;

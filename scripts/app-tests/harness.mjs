@@ -107,8 +107,8 @@ process.on("exit", () => {
 for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => process.exit(1));
 
 /**
- * The app for one test: a server with a copy of a template's folder ("new": a folder that doesn't exist yet), its
- * dashboard in a window of its own, and an AI that is only set up with `ai: true`.
+ * The app for one test: a server with a copy of a template's folder ("new": a folder that doesn't exist yet), an empty
+ * window of its own (start() opens the app in it), and an AI that is only set up with `ai: true`.
  */
 export async function openApp(name, { data = "empty", width = 1280, height = 900, theme = "light", ai: withAi = false } = {}) {
   const dir = path.join(temp, name);
@@ -152,6 +152,12 @@ export async function openApp(name, { data = "empty", width = 1280, height = 900
         return quiet === 3;
       });
     },
+    /** Opens the link that the server printed. */
+    async start() {
+      await page.goto(server.url.href);
+      await page.getByRole("heading", { level: 1 }).waitFor();
+      await app.settled();
+    },
     /** Opens an address of the app, as a bookmark does. */
     async go(to = "/") {
       await page.goto(new URL(to, server.url).href);
@@ -165,6 +171,8 @@ export async function openApp(name, { data = "empty", width = 1280, height = 900
       server = await startServer(dir, server.url.port);
       await page.goto(server.url.href);
     },
+    /** What went wrong without the test asking: on the page, and in the server's log. */
+    wrong: () => [...problems, ...(logs + server.log()).split("\n").filter((line) => /\b(fail(ed|ure)?|error|exception)\b/i.test(line))],
     /** What to look at when a test failed. */
     async evidence(to) {
       fs.mkdirSync(to, { recursive: true });
@@ -179,9 +187,6 @@ export async function openApp(name, { data = "empty", width = 1280, height = 900
       removeFolder(dir);
     },
   };
-  await page.goto(server.url.href);
-  await page.getByRole("heading", { level: 1 }).waitFor();
-  await app.settled();
   return app;
 }
 
