@@ -89,6 +89,35 @@ setNow("2026-12-20");
   check("every new count starts again", await balance(db, cash), 150);
 }
 
+// The balance typed first, the statement of that day after it. What was typed is the balance at the end of that day (the
+// page says so), so none of its rows count on top.
+{
+  const rows = [row("2026-11-28", -10, "LIDL"), row("2026-11-30", -45.2, "BILLA"), row("2026-12-01", -5, "COFFEE")];
+  const own = async (name, more) => (await db.finance("accounts.add", { name, bank: name, kind: "bank", currency: "EUR", ...more })).id;
+  const pay = (id, amount, booked_at) => db.finance("transactions.add", { account_id: id, amount, description: "By hand", booked_at });
+  const id = await own("Typed first", { balance: 1000, balance_date: "2026-11-30" });
+  await db.finance("transactions.import", { account_id: id, files: file("typed-first.csv"), rows });
+  check("the statement's rows of the typed day are in the balance already", await balance(db, id), 995);
+  await pay(id, -20, "2026-11-30");
+  check("so is a payment of that day typed in later", await balance(db, id), 995);
+  await undoFile(db, "typed-first.csv");
+  check("without the statement the typed balance is back", await balance(db, id), 1000);
+  await db.finance("accounts.set_balance", { id, amount: 700, as_of: "2026-12-01" });
+  await db.finance("transactions.import", { account_id: id, files: file("typed-first-2.csv"), rows: [...rows, row("2026-12-02", -1, "BUS")] });
+  check("the same for a balance typed anew", await balance(db, id), 699);
+
+  const now = await own("Typed today", { balance: 1000 }), today = await day(db);
+  await db.finance("transactions.import", { account_id: now, files: file("until-today.csv"), rows: [row("2026-12-18", -10, "LIDL"), row(today, -45.2, "BILLA")] });
+  check("and for today's balance and a statement that runs until today", await balance(db, now), 1000);
+  await pay(now, -20, today);
+  check("a payment typed in after today's balance counts", await balance(db, now), 980);
+
+  const from = await own("Typed, then merged", { balance: 300, balance_date: "2026-12-10" }), into = await own("Merged into");
+  await db.finance("accounts.merge", { from_id: from, into_id: into });
+  await db.finance("transactions.import", { account_id: into, files: file("after-merge.csv"), rows: [row("2026-12-10", -50, "RENT"), row("2026-12-11", -1, "BUS")] });
+  check("a merge keeps that", await balance(db, into), 299);
+}
+
 // Two entries of one account become one: the newer known balance counts, whichever side it was on.
 for (const [from, into] of [["typed", "statement"], ["statement", "typed"]]) {
   const typed = (await db.finance("transactions.import", { new_account: bank(`Typed ${from}`), rows: [row("2026-11-10", -10, "A")] })).account_id;
@@ -129,7 +158,7 @@ for (const [from, into] of [["typed", "statement"], ["statement", "typed"]]) {
   check("the first start after the update leaves every balance as it was", [await balance(db, cash), await balance(db, imported.account_id)], [333.33, 970]);
   await db.finance("transactions.add", { amount: -3.33, description: "After the update", booked_at: today });
   check("and from then on cash rows count", await balance(db, cash), 330);
-  await db.finance("transactions.import", { account_id: imported.account_id, files: file("new.pdf"), rows: [row("2026-12-18", -70, "D")] });
+  await db.finance("transactions.import", { account_id: imported.account_id, files: file("new.pdf"), rows: [row("2026-11-30", -15, "Known there"), row("2026-12-18", -70, "D")] });
   check("an imported account goes on from its balance", await balance(db, imported.account_id), 900);
   await startAgain(db);
   check("later starts change nothing", [await balance(db, cash), await balance(db, imported.account_id)], [330, 900]);

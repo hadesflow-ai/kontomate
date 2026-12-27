@@ -3,8 +3,8 @@
  * server, with its data in a folder on this computer.
  *
  * - The schema files are idempotent. A start runs them all when they differ from what this database had last (a new
- *   app version, an older backup put back), in one transaction; a copy is taken first, see app.ts. Otherwise it skips
- *   them: each run leaves old versions of every function behind and takes time.
+ *   app version, an older backup put back) or when an older version ran its own since, in one transaction; a copy is
+ *   taken first, see app.ts. Otherwise it skips them: each run leaves old versions of every function behind and takes time.
  * - One user: id 1, always. Row-level security stays on (the SQL expects it), so every query runs as the restricted
  *   role kontomate_app with app.user_id = 1, exactly as the hosted API did.
  * - "Today" and "this month" are the user's: the database counts in the computer's time zone (online demo: the
@@ -60,6 +60,16 @@ async function idOf(schema: SchemaSql): Promise<string> {
   return Array.from(new Uint8Array(hash), (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+/** What the last run of the SQL files noted: which files, and the functions it left. Nothing in a new database. */
+async function marksOf(pg: PGlite): Promise<{ schema_applied?: string; schema_functions?: string }> {
+  const marks = await pg.query<{ key: string; value: string }>(
+    "SELECT key, value #>> '{}' AS value FROM app_settings WHERE key IN ('schema_applied', 'schema_functions')").catch(() => null);
+  return Object.fromEntries(marks?.rows.map((m) => [m.key, m.value]) ?? []);
+}
+/** Changes whenever other functions are put in place, which 0.1.2 does at every start without a note. */
+const functionsOf = async (pg: Pick<PGlite, "query">) => (await pg.query<{ id: string | null }>(
+  "SELECT md5(string_agg(md5(prosrc), '' ORDER BY oid::regprocedure::text)) AS id FROM pg_proc WHERE pronamespace = to_regnamespace('api')")).rows[0].id;
+
 async function setLocalZone(pg: PGlite): Promise<void> {
   const minutes = -new Date().getTimezoneOffset(), size = Math.abs(minutes);
   const hours = [Math.floor(size / 60), size % 60].map((n) => String(n).padStart(2, "0")).join(":");
@@ -91,10 +101,10 @@ export async function openDb({ dataDir, loadDataDir, files, mustHaveData, schema
     await setLocalZone(pg);
     // Only for data on disk: a database in memory is always new, and the online demo may have no crypto.subtle.
     const id = dataDir && schema.length ? await idOf(schema) : null;
-    const applied = id && (await pg.query<{ id: string }>("SELECT value #>> '{}' AS id FROM app_settings WHERE key = 'schema_applied'")
-      .catch(() => null))?.rows[0]?.id; // a new database has no such table
+    const marks = id ? await marksOf(pg) : {};
+    const wentBack = !!marks.schema_functions && marks.schema_functions !== await functionsOf(pg);
     // All or nothing: after a failed upgrade the data is as it was, and the version before still opens it.
-    if (schema.length && (!id || applied !== id)) await pg.transaction(async (tx) => {
+    if (schema.length && (!id || marks.schema_applied !== id || wentBack)) await pg.transaction(async (tx) => {
       for (const sql of schema) await tx.exec(sql);
       // The one local user. The password columns are unused (no login); the app lock has its own setting.
       await tx.query(
@@ -103,8 +113,13 @@ export async function openDb({ dataDir, loadDataDir, files, mustHaveData, schema
         [USER_ID],
       );
       await tx.query("SELECT setval(pg_get_serial_sequence('users', 'id'), GREATEST((SELECT max(id) FROM users), 1))");
-      if (id) await tx.query(`INSERT INTO app_settings (key, value) VALUES ('schema_applied', to_jsonb($1::text))
-        ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = now()`, [id]);
+      if (wentBack) {
+        log("an older version ran on this data: putting right what it stored differently");
+        await tx.query("SELECT set_config('app.user_id', $1, true)", [String(USER_ID)]);
+        await tx.query("SELECT api.after_older_version()");
+      }
+      if (id) await tx.query(`INSERT INTO app_settings (key, value) VALUES ('schema_applied', to_jsonb($1::text)), ('schema_functions', to_jsonb($2::text))
+        ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = now()`, [id, await functionsOf(tx)]);
     });
   } catch (e) {
     await pg.close().catch(() => {});

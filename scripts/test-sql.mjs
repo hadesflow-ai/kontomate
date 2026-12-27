@@ -438,7 +438,9 @@ await call("drop.table", {}, { expectError: true });
 await call("data.delete_all", { confirm: "ИЗТРИЙ" }, { expectError: true }); // not a browser method
 await call("sync.store", {}, { expectError: true });                        // internal only via finance()
 await call("Bad Method", {}, { expectError: true });
-show("export keys", Object.keys(await call("data.export")));
+const exported = await call("data.export");
+show("export keys", [...Object.keys(exported), ...exported.tables]);
+await call("data.export", { table: "users" }, { expectError: "invalid_input" });
 // Language of server-made text (notifications, report title)
 const expectEq = (label, got, want) => {
   if (got === want) console.log("✓", label, "→", got);
@@ -1162,11 +1164,12 @@ expectEq("fmt_money bg", (await job("SELECT api.fmt_money(1532.2) AS v")).v, "1 
       && peer.transfer_peer_id == null && peer.category_id == null && again.length === 0, { u1, peer, again });
   await call("imports.undo", { id: hist("oct.pdf").id }, { ...W, expectError: "not_found" });
 
-  // A file saved before rows pointed at their file: matched by the save's own time.
+  // A file saved before rows pointed at their file: linked by the save's own time at the next start.
   const legacy = await call("transactions.import", { account_id: sav.account_id, files: file("7", "legacy.pdf"),
     rows: [{ date: "2026-10-20", amount: 7, description: "OLD" }] }, W);
   await db.exec("RESET ROLE");
   await db.query("UPDATE transactions SET import_id = NULL WHERE account_id = $1", [legacy.account_id]);
+  await db.exec(fs.readFileSync(path.join(repo, "db/kontomate-schema.sql"), "utf8"));
   await db.exec("SET ROLE kontomate_app");
   const lf = (await call("imports.overview", {}, W)).history.find((x) => x.file_name === "legacy.pdf");
   const ul = await call("imports.undo", { id: lf.id }, W);

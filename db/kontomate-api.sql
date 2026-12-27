@@ -660,7 +660,7 @@ BEGIN
   IF (SELECT count(DISTINCT currency) FROM transactions WHERE booked_at >= current_date - 400) > 1
     OR EXISTS (SELECT 1 FROM transactions o JOIN transactions i ON i.amount = -o.amount AND i.currency = o.currency
                WHERE o.amount < 0 AND o.booked_at >= current_date - 400 AND i.booked_at >= current_date - 400 AND i.account_id <> o.account_id
-                 AND o.transfer_peer_id IS NULL AND i.transfer_peer_id IS NULL AND abs(i.booked_at - o.booked_at) <= 10) THEN
+                 AND o.transfer_peer_id IS NULL AND i.transfer_peer_id IS NULL AND NOT i.direction_unknown AND abs(i.booked_at - o.booked_at) <= 10) THEN
     SELECT count(*), max(out_id) INTO cnt, newest FROM api.transfer_candidates();
   END IF;
 END $$;
@@ -765,13 +765,15 @@ $$;
 -- The known balance an account counts from: the newest day, and on one day the one that came last, among the
 -- balance the owner typed in and the closing balances of the statements imported after it. So an older statement
 -- never replaces a newer balance, and what the owner typed replaces everything known before.
-CREATE OR REPLACE FUNCTION api.anchor(p_acc bigint, OUT amount numeric, OUT day date, OUT seq bigint)
+-- typed / day_end: typed in, and for a day that was over (accounts.anchor_day_end).
+DROP FUNCTION IF EXISTS api.anchor(bigint);
+CREATE FUNCTION api.anchor(p_acc bigint, OUT amount numeric, OUT day date, OUT seq bigint, OUT typed boolean, OUT day_end boolean)
 LANGUAGE sql STABLE AS $$
-  SELECT x.amount, x.day, x.seq FROM (
-    SELECT a.anchor_amount AS amount, a.anchor_date AS day, coalesce(a.anchor_seq, 0) AS seq FROM accounts a
+  SELECT x.amount, x.day, x.seq, x.typed, x.day_end FROM (
+    SELECT a.anchor_amount AS amount, a.anchor_date AS day, coalesce(a.anchor_seq, 0) AS seq, true AS typed, a.anchor_day_end AS day_end FROM accounts a
     WHERE a.id = p_acc AND a.anchor_date IS NOT NULL AND a.anchor_amount IS NOT NULL
     UNION ALL
-    SELECT f.closing_amount, f.closing_date, f.closing_seq FROM accounts a JOIN imported_files f ON f.account_id = a.id
+    SELECT f.closing_amount, f.closing_date, f.closing_seq, false, false FROM accounts a JOIN imported_files f ON f.account_id = a.id
     WHERE a.id = p_acc AND f.closing_seq > coalesce(a.anchor_seq, 0)
   ) x ORDER BY x.day DESC, x.seq DESC LIMIT 1
 $$;
@@ -810,14 +812,15 @@ $$;
 -- same currency (27.11.2026): { from_id, into_id }. Its transactions move over. A payment both have stays once: one to
 -- one, the same amount within 3 days, the nearest day and the likest text first. Different days only count where the
 -- other account covers one of them (its statements, or the bank's list), so statements that follow each other lose nothing. The row that stays keeps the user's work
--- on either (api.hand_over). Imported files, alerts and the newer known balance move too (a connected account keeps
+-- on either (api.hand_over). Where the bank didn't say whether a payment is money in or out, the statement does.
+-- Imported files, alerts and the newer known balance move too (a connected account keeps
 -- the bank's); then the emptied account goes, and its bank (connection) when no account is left. → { moved, duplicates }.
 CREATE OR REPLACE FUNCTION api.f_accounts__merge(p jsonb) RETURNS jsonb
 LANGUAGE plpgsql AS $$
 DECLARE
   src accounts; dst accounts;
   ks record; kd record; m record;
-  gone bigint[] := '{}'; stays bigint[] := '{}';
+  gone bigint[] := '{}'; stays bigint[] := '{}'; turned bigint[];
   moved int; dups int; connected boolean;
 BEGIN
   SELECT a.* INTO src FROM accounts a JOIN connections c ON c.id = a.connection_id
@@ -832,18 +835,26 @@ BEGIN
   SELECT c.provider = 'enable_banking' INTO connected FROM connections c WHERE c.id = dst.connection_id;
 
   FOR m IN
-    WITH t AS MATERIALIZED (SELECT x.id, x.account_id, x.currency, b.* FROM transactions x CROSS JOIN LATERAL api.bank_side(x) b WHERE x.account_id IN (src.id, dst.id)),
+    WITH t AS MATERIALIZED (SELECT x.id, x.account_id, x.currency, x.direction_unknown AS unsure, v.*, b.descr, b.cp, b.synced FROM transactions x
+      CROSS JOIN LATERAL api.bank_side(x) b CROSS JOIN LATERAL api.faces(x) v WHERE x.account_id IN (src.id, dst.id)),
     cover AS (SELECT account_id AS acc, period_from AS lo, period_to AS hi FROM imported_files WHERE account_id IN (src.id, dst.id) AND period_from IS NOT NULL
-      UNION ALL SELECT dst.id, min(day), max(day) FROM t WHERE connected AND account_id = dst.id AND synced)
+      UNION ALL SELECT dst.id, min(day), max(day) FROM t WHERE connected AND account_id = dst.id AND synced AND guess = 0)
     SELECT s.id, d.id AS twin FROM t s JOIN t d ON d.amount = s.amount AND d.currency = s.currency AND abs(d.day - s.day) <= 3
     WHERE s.account_id = src.id AND d.account_id = dst.id
       AND (d.day = s.day OR EXISTS (SELECT 1 FROM cover c WHERE (c.acc = src.id AND d.day BETWEEN c.lo AND c.hi) OR (c.acc = dst.id AND s.day BETWEEN c.lo AND c.hi)))
-    ORDER BY abs(d.day - s.day), api.similar_text(concat_ws(' ', s.descr, s.cp), concat_ws(' ', d.descr, d.cp)) DESC, s.id, d.id
+    ORDER BY abs(d.day - s.day), s.guess + d.guess, d.unsure, api.norm_text(s.descr) = api.norm_text(d.descr) DESC,
+      api.similar_text(concat_ws(' ', s.descr, s.cp), concat_ws(' ', d.descr, d.cp)) DESC, s.id, d.id
   LOOP
     CONTINUE WHEN m.id = ANY(gone) OR m.twin = ANY(stays);
     gone := gone || m.id; stays := stays || m.twin;
-    PERFORM api.hand_over(m.id, m.twin);
   END LOOP;
+  WITH told AS (
+    UPDATE transactions d SET amount = CASE WHEN s.amount < 0 THEN -abs(d.amount) ELSE abs(d.amount) END, direction_unknown = false
+    FROM unnest(gone, stays) AS u(s_id, d_id) JOIN transactions s ON s.id = u.s_id
+    WHERE d.id = u.d_id AND d.direction_unknown AND NOT s.direction_unknown RETURNING d.id, d.amount)
+  SELECT array_agg(id) INTO turned FROM told WHERE amount < 0;
+  IF turned IS NOT NULL THEN PERFORM api.sign_changed(turned); END IF;
+  FOR k IN 1..cardinality(gone) LOOP PERFORM api.hand_over(gone[k], stays[k]); END LOOP;
   dups := api.drop_transactions(gone);
   UPDATE transactions SET account_id = dst.id, external_id = 'merged-' || id WHERE account_id = src.id;
   GET DIAGNOSTICS moved = ROW_COUNT;
@@ -858,7 +869,7 @@ BEGIN
     UPDATE imported_files SET closing_amount = NULL, closing_date = NULL, closing_seq = NULL WHERE account_id = dst.id;
   ELSIF ks.day IS NOT NULL AND (kd.day IS NULL OR (ks.day, ks.seq) > (kd.day, kd.seq))
      AND (SELECT k.seq FROM api.anchor(dst.id) k) IS DISTINCT FROM ks.seq THEN
-    UPDATE accounts SET anchor_amount = ks.amount, anchor_date = ks.day, anchor_seq = ks.seq WHERE id = dst.id;
+    UPDATE accounts SET anchor_amount = ks.amount, anchor_date = ks.day, anchor_seq = ks.seq, anchor_day_end = ks.day_end WHERE id = dst.id;
   END IF;
   UPDATE alert_rules SET account_id = dst.id WHERE account_id = src.id;
   UPDATE holdings SET account_id = dst.id WHERE account_id = src.id;
@@ -950,7 +961,8 @@ END $$;
 
 -- The balance of a cash, hand-added or imported account follows its transactions from the known balance (the
 -- anchor): anchor + everything booked after that day, or on that day but added later, in the account's currency.
--- Written as today's snapshot after every import, new, changed or deleted transaction and new anchor.
+-- A typed balance has that day's payments in it whenever their statement comes: on that day only what is typed in
+-- after it counts, and nothing when the day was over. Written as today's snapshot after every import, new, changed or deleted transaction and new anchor.
 CREATE OR REPLACE FUNCTION api.roll_balance(p_acc bigint) RETURNS void
 LANGUAGE plpgsql AS $$
 DECLARE a accounts; k record;
@@ -964,9 +976,22 @@ BEGIN
   VALUES (a.id, current_date, k.amount + coalesce((
     SELECT sum(api.to_currency(x.amount, x.currency, a.currency)) FROM (
       SELECT t.currency, sum(t.amount) AS amount FROM transactions t
-      WHERE t.account_id = a.id AND NOT t.is_pending AND (t.booked_at > k.day OR (t.booked_at = k.day AND t.id > k.seq))
+      WHERE t.account_id = a.id AND NOT t.is_pending AND (t.booked_at > k.day
+        OR (t.booked_at = k.day AND t.id > k.seq AND NOT k.day_end AND (NOT k.typed OR t.external_id LIKE 'manual-%')))
       GROUP BY t.currency) x), 0), a.currency)
   ON CONFLICT (account_id, as_of) DO UPDATE SET amount = EXCLUDED.amount, currency = EXCLUDED.currency;
+END $$;
+
+-- An older version ran on this data since the last start (openDb in server/db.ts). Its syncs stored payments again under
+-- ids of its own, so the next sync reads all the bank has and sorts them out (api.store_bank_rows). Its cash balance
+-- didn't follow the payments, and where it deleted everything, the balance they count from goes too.
+CREATE OR REPLACE FUNCTION api.after_older_version() RETURNS void
+LANGUAGE plpgsql AS $$
+BEGIN
+  UPDATE accounts SET sync_version = 0;
+  UPDATE accounts a SET anchor_amount = NULL, anchor_date = NULL, anchor_seq = NULL
+  WHERE a.anchor_date IS NOT NULL AND NOT EXISTS (SELECT 1 FROM balance_snapshots s WHERE s.account_id = a.id);
+  PERFORM api.roll_balance(a.id) FROM accounts a;
 END $$;
 
 -- Set the balance of a manual account ("Пари в брой" or another manual one), or of an imported bank or
@@ -983,7 +1008,7 @@ BEGIN
   END IF;
   IF d > current_date THEN PERFORM api.fail('invalid_date'); END IF;
   UPDATE accounts SET anchor_amount = api.check_amount(api.req_num(p, 'amount'), true), anchor_date = d,
-    anchor_seq = nextval('transactions_id_seq'), updated_at = now() WHERE id = acc.id;
+    anchor_seq = nextval('transactions_id_seq'), anchor_day_end = d < current_date, updated_at = now() WHERE id = acc.id;
   PERFORM api.roll_balance(acc.id);
   RETURN jsonb_build_object('ok', true);
 END $$;
@@ -1305,7 +1330,8 @@ CREATE TYPE api.file_row AS (ord int, day date, amount numeric, currency text, d
 -- currency, up to as many as the account has: the text may differ between two statements (or two AI readings) without
 -- making a duplicate, and two real equal payments on a day stay two. Rows the user left out (skip) come first, then the
 -- likest text. Then likely ones: the same payment booked up to 3 days apart with a similar text, where this file or one
--- imported before covers the other's day; the user decides about those.
+-- imported before covers the other's day; the user decides about those. A row the user corrected (a misread amount or
+-- day) counts as it was read and as it is now (api.faces).
 CREATE FUNCTION api.match_rows(p_acc bigint, p_rows jsonb) RETURNS api.file_row[]
 LANGUAGE plpgsql STABLE AS $$
 DECLARE
@@ -1320,13 +1346,13 @@ BEGIN
     FROM jsonb_array_elements(p_rows) WITH ORDINALITY AS x(v, ord)) s;
   FOR m IN
     WITH h AS MATERIALIZED (
-      SELECT t.id, b.day, b.amount, t.currency, b.descr FROM transactions t CROSS JOIN LATERAL api.bank_side(t) b
+      SELECT t.id, v.*, t.currency, b.descr FROM transactions t CROSS JOIN LATERAL api.bank_side(t) b CROSS JOIN LATERAL api.faces(t) v
       WHERE t.account_id = p_acc AND NOT t.is_pending AND (t.booked_at BETWEEN lo - 3 AND hi + 3 OR t.bank_values IS NOT NULL))
     SELECT i.ord, h.id, k.rank FROM unnest(r) i JOIN h ON h.amount = i.amount AND h.currency = i.currency AND abs(h.day - i.day) <= 3
     CROSS JOIN LATERAL (SELECT CASE WHEN h.day = i.day THEN CASE WHEN api.norm_text(h.descr) = api.norm_text(i.descr) THEN 1 WHEN api.similar_text(h.descr, i.descr) THEN 2 ELSE 3 END
       WHEN api.similar_text(h.descr, i.descr) AND (h.day BETWEEN lo AND hi
         OR EXISTS (SELECT 1 FROM imported_files f WHERE f.account_id = p_acc AND i.day BETWEEN f.period_from AND f.period_to)) THEN 4 END AS rank) k
-    WHERE k.rank IS NOT NULL ORDER BY k.rank = 4, i.skip DESC, k.rank, abs(h.day - i.day), i.ord, h.id
+    WHERE k.rank IS NOT NULL ORDER BY k.rank = 4, h.guess, i.skip DESC, k.rank, abs(h.day - i.day), i.ord, h.id
   LOOP
     CONTINUE WHEN r[m.ord].twin IS NOT NULL OR m.id = ANY(used);
     r[m.ord].twin := m.id; r[m.ord].likely := m.rank = 4;
@@ -1427,7 +1453,7 @@ BEGIN
     IF fid IS NOT NULL THEN
       UPDATE imported_files SET closing_amount = cb_amount, closing_date = cb_day, closing_seq = cb_seq WHERE id = fid;
     ELSE
-      UPDATE accounts SET anchor_amount = cb_amount, anchor_date = cb_day, anchor_seq = cb_seq
+      UPDATE accounts SET anchor_amount = cb_amount, anchor_date = cb_day, anchor_seq = cb_seq, anchor_day_end = false
       WHERE id = acc_id AND cb_day >= coalesce((SELECT k.day FROM api.anchor(acc_id) k), cb_day);
     END IF;
     kept := (SELECT k.seq FROM api.anchor(acc_id) k) IS DISTINCT FROM cb_seq;
@@ -2411,20 +2437,16 @@ LANGUAGE sql STABLE AS $$
 $$;
 
 -- What an import added and still holds (27.11.2026), for imports.undo and the Import page's history:
---   transactions: the rows that point at the file (before the link existed: the rows saved in the same
---     database transaction as the file, which is exact, since a save is one call);
---   purchases: the lots of the file (the same fallback);
+--   transactions and purchases: the rows that point at the file (kontomate-schema.sql links the ones from before the link);
 --   holdings: the platform's positions, only while this is its latest positions file (each one replaces them).
 CREATE OR REPLACE FUNCTION api.import_rows(f imported_files, OUT tx bigint[], OUT lots bigint[], OUT acc bigint, OUT positions int)
 LANGUAGE plpgsql STABLE AS $$
 BEGIN
   tx := '{}'; lots := '{}'; positions := 0; acc := f.account_id;
   IF f.kind = 'transactions' THEN
-    tx := ARRAY(SELECT t.id FROM transactions t WHERE t.import_id = f.id
-      OR (t.import_id IS NULL AND t.created_at = f.imported_at AND (t.external_id LIKE 'import-%' OR t.external_id LIKE 'merged-%')));
+    tx := ARRAY(SELECT t.id FROM transactions t WHERE t.import_id = f.id);
   ELSIF f.kind = 'purchases' THEN
-    lots := ARRAY(SELECT pu.id FROM purchases pu WHERE pu.import_id = f.id
-      OR (pu.import_id IS NULL AND pu.source = 'document' AND pu.created_at = f.imported_at AND lower(pu.platform) = lower(f.platform)));
+    lots := ARRAY(SELECT pu.id FROM purchases pu WHERE pu.import_id = f.id);
   ELSE
     acc := coalesce(f.account_id, api.import_portfolio_account(f.platform));
     positions := cardinality(api.file_holdings(f));
@@ -3761,19 +3783,29 @@ BEGIN
   RETURN jsonb_build_object('ok', true);
 END $$;
 
--- Everything KontoMate stores about the user, as one JSON document (GDPR export): every table of api.user_tables(), the
--- settings by key, and the assets they refer to. Keys aren't in the database.
+-- Everything KontoMate stores about the user (GDPR export): the settings by key, every other table of api.user_tables() and
+-- the assets they refer to. Keys aren't in the database. In parts, because an answer over about 16 MB (30,000 payments)
+-- breaks PGlite, and then it answers nothing any more until a restart; server/export.ts joins them.
+-- {} → { exported_at, settings, assets, tables: [name] }; { table, skip } → that table's next rows in the order of its key,
+-- up to 2000 of them or 4 MB; [] after the last one.
 CREATE OR REPLACE FUNCTION api.f_data__export(p jsonb) RETURNS jsonb
 LANGUAGE plpgsql STABLE AS $$
-DECLARE t text; rows jsonb; res jsonb;
+DECLARE tables text[] := array_remove(api.user_tables(), 'user_settings'); t text := p->>'table'; k text; rows jsonb;
 BEGIN
-  SELECT jsonb_build_object('exported_at', now(), 'settings', coalesce(jsonb_object_agg(key, value), '{}')) INTO res FROM user_settings;
-  FOREACH t IN ARRAY array_remove(api.user_tables(), 'user_settings') LOOP
-    EXECUTE format('SELECT coalesce(jsonb_agg(to_jsonb(x)), ''[]'') FROM %I x', t) INTO rows;
-    res := res || jsonb_build_object(t, rows);
-  END LOOP;
-  RETURN res || jsonb_build_object('assets', (SELECT coalesce(jsonb_agg(to_jsonb(x)), '[]') FROM assets x
-    WHERE x.owner_user_id IS NOT NULL OR x.id IN (SELECT asset_id FROM holdings UNION SELECT asset_id FROM watchlist)));
+  IF t IS NULL THEN
+    RETURN jsonb_build_object('exported_at', now(), 'tables', tables, 'settings', (SELECT coalesce(jsonb_object_agg(key, value), '{}') FROM user_settings),
+      'assets', (SELECT coalesce(jsonb_agg(to_jsonb(x) ORDER BY x.id), '[]') FROM assets x
+        WHERE x.owner_user_id IS NOT NULL OR x.id IN (SELECT asset_id FROM holdings UNION SELECT asset_id FROM watchlist)));
+  END IF;
+  IF t <> ALL(tables) THEN PERFORM api.fail('invalid_input'); END IF;
+  SELECT string_agg(format('x.%I', a.attname), ', ' ORDER BY c.n) INTO k FROM pg_index i CROSS JOIN LATERAL unnest(i.indkey) WITH ORDINALITY c(att, n)
+  JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = c.att WHERE i.indrelid = t::regclass AND i.indisprimary;
+  EXECUTE format('SELECT coalesce(jsonb_agg(z.r ORDER BY z.n), ''[]'') FROM (
+      SELECT y.r, y.n, sum(octet_length(y.r::text)) OVER (ORDER BY y.n) AS size
+      FROM (SELECT to_jsonb(x) AS r, row_number() OVER (ORDER BY %1$s) AS n FROM (SELECT * FROM %2$I x ORDER BY %1$s OFFSET $1 LIMIT 2000) x) y) z
+    WHERE z.n = 1 OR z.size <= 4000000', k, t)
+  INTO rows USING coalesce(api.opt_num(p, 'skip'), 0)::int;
+  RETURN rows;
 END $$;
 
 -- Delete all personal finance data and the stored platform keys: what is left is a new account that keeps its settings and
@@ -3815,6 +3847,18 @@ LANGUAGE sql STABLE ROWS 1 AS $$ -- a set of one row, which the planner inlines
     CASE WHEN t.bank_values ? 'description' THEN t.bank_values->>'description' ELSE t.description END,
     CASE WHEN t.bank_values ? 'counterparty' THEN t.bank_values->>'counterparty' ELSE t.counterparty END,
     t.import_id IS NULL AND t.external_id NOT LIKE 'merged-%' -- not a statement's row merged into this account
+$$;
+
+-- The days and amounts under which a row can be the same payment as another one: as the bank or the statement gave it,
+-- as the user corrected it, and both ways while nobody has said the direction. guess: 0 for the surer one, which goes
+-- first (of "in or out?" that is what the user said).
+CREATE OR REPLACE FUNCTION api.faces(t transactions) RETURNS TABLE (day date, amount numeric, guess int)
+LANGUAGE sql STABLE ROWS 2 AS $$
+  SELECT v.day, v.amount, v.guess FROM api.bank_side(t) b CROSS JOIN LATERAL (VALUES
+    (b.day, b.amount, (b.day = t.booked_at AND b.amount = -t.amount)::int, true),
+    (b.day, -b.amount, 0, t.direction_unknown),
+    (t.booked_at, t.amount, (b.day <> t.booked_at OR b.amount <> -t.amount)::int, (b.day, b.amount) <> (t.booked_at, t.amount))
+  ) v(day, amount, guess, ok) WHERE v.ok
 $$;
 
 -- What a row says, for "the same payment": its text, or without one its other party.
@@ -3939,62 +3983,76 @@ BEGIN
   got := array_fill(NULL::bigint, ARRAY[n]);
 
   -- 1 the same id, 2 an older id, 3 the same text: each with the same day and amount. 4: the same but for the sign,
-  -- which 0.1.2 could store wrong and which isn't known yet where the bank didn't say it.
+  -- which 0.1.2 could store wrong and which isn't known where the bank didn't say it, now or before.
   FOR k IN 1..4 LOOP
     FOR m IN
       WITH i AS (
-        SELECT x.ord, x.day, x.currency, x.known, q.v, q.a, row_number() OVER (PARTITION BY q.v, x.day, x.currency, q.a ORDER BY x.ord) AS n
+        SELECT x.ord, x.day, x.currency, x.known, x.amount, q.v, q.a, row_number() OVER (PARTITION BY q.v, x.day, x.currency, q.a ORDER BY x.known DESC, x.ord) AS n
         FROM unnest(inc) x CROSS JOIN LATERAL (
           SELECT v, CASE WHEN k = 3 THEN x.amount ELSE abs(x.amount) END AS a
           FROM unnest(CASE k WHEN 1 THEN ARRAY[x.ext] WHEN 2 THEN x.ids WHEN 3 THEN ARRAY[api.row_text(x.descr, x.cp)] ELSE ARRAY[api.row_text(x.descr, NULL)] END) v) q
         WHERE got[x.ord] IS NULL
       ), s AS (
-        SELECT t.id, b.day, t.currency, t.direction_unknown, q.v, q.a, row_number() OVER (PARTITION BY q.v, b.day, t.currency, q.a
-          ORDER BY (t.category_source = 'user' OR t.note IS NOT NULL OR t.edited <> '{}') DESC NULLS LAST, t.id) AS n
+        SELECT t.id, b.day, t.currency, b.synced, t.direction_unknown, t.amount, q.v, q.a, row_number() OVER (PARTITION BY q.v, b.day, t.currency, q.a
+          ORDER BY k = 3 AND t.amount <> q.a, t.direction_unknown, (t.category_source = 'user' OR t.note IS NOT NULL OR t.edited <> '{}') DESC NULLS LAST, t.id) AS n
         FROM transactions t CROSS JOIN LATERAL api.bank_side(t) b CROSS JOIN LATERAL (
           SELECT CASE k WHEN 1 THEN t.external_id WHEN 2 THEN t.external_id WHEN 3 THEN api.row_text(b.descr, b.cp) ELSE api.row_text(b.descr, NULL) END AS v,
             CASE WHEN k = 3 THEN b.amount ELSE abs(b.amount) END AS a) q
         WHERE t.account_id = p_acc AND t.id <> ALL(used) AND (t.booked_at BETWEEN lo AND hi OR t.bank_values IS NOT NULL)
       )
       SELECT DISTINCT ON (i.ord) i.ord, s.id FROM i JOIN s USING (v, day, currency, a, n)
-      WHERE k < 4 OR (old_rows AND full_from IS NOT NULL) OR s.direction_unknown OR NOT i.known
+      WHERE k < 4 OR (old_rows AND full_from IS NOT NULL AND s.synced) OR s.direction_unknown OR NOT i.known OR s.amount = i.amount
       ORDER BY i.ord, s.id
     LOOP
       got[m.ord] := m.id; used := used || m.id;
     END LOOP;
   END LOOP;
 
+  -- A payment that has its row, stored once more under an id 0.1.2 gave it: a copy, not one of the payments below.
+  IF old_rows THEN
+    FOR m IN
+      SELECT DISTINCT ON (t.id) t.id, got[i.ord] AS stays FROM unnest(inc) i JOIN transactions t ON t.account_id = p_acc AND t.external_id = ANY(i.ids) AND t.currency = i.currency
+      CROSS JOIN LATERAL api.bank_side(t) b WHERE got[i.ord] IS NOT NULL AND t.id <> ALL(used) AND b.day = i.day AND abs(b.amount) = abs(i.amount) ORDER BY t.id, i.ord
+    LOOP
+      PERFORM api.hand_over(m.id, m.stays);
+      extra := extra || m.id;
+    END LOOP;
+  END IF;
+
   -- The rest by likeness, the likeliest pair first: 5 a pending payment under its id (day and amount may change),
   -- 6 the bank reworded or moved a payment: its complete list no longer has the old version (its first day may be
   -- listed in part, and some banks give fewer days than asked for, but never less than two weeks), 7 a pending payment that booked, 8 and 9 the row of a statement merged into this account.
   FOR m IN
     SELECT i.ord, s.id FROM (SELECT * FROM unnest(inc) x WHERE got[x.ord] IS NULL) i
-    JOIN (SELECT t.id, t.external_id, t.currency, t.is_pending, b.*, f.period_to FROM transactions t CROSS JOIN LATERAL api.bank_side(t) b
-          LEFT JOIN imported_files f ON f.id = t.import_id
-          WHERE t.account_id = p_acc AND t.id <> ALL(used) AND (t.booked_at BETWEEN lo - 30 AND hi + 5 OR t.bank_values IS NOT NULL)) s
-      ON s.currency = i.currency AND (s.amount = i.amount OR (old_rows AND s.amount = -i.amount AND s.synced) OR (s.is_pending AND s.external_id = ANY(i.ids || i.ext)))
+    JOIN (SELECT t.id, t.external_id, t.currency, t.is_pending, v.*, b.descr, b.cp, b.synced, f.period_to FROM transactions t
+          CROSS JOIN LATERAL api.bank_side(t) b CROSS JOIN LATERAL api.faces(t) v LEFT JOIN imported_files f ON f.id = t.import_id
+          WHERE t.account_id = p_acc AND t.id <> ALL(used || extra) AND (t.booked_at BETWEEN lo - 30 AND hi + 5 OR t.bank_values IS NOT NULL)) s
+      ON s.currency = i.currency AND (s.amount = i.amount OR (s.amount = -i.amount AND (NOT i.known OR (old_rows AND s.synced))) OR (s.is_pending AND s.external_id = ANY(i.ids || i.ext)))
     CROSS JOIN LATERAL (SELECT api.similar_text(concat_ws(' ', i.descr, i.cp), concat_ws(' ', s.descr, s.cp)) AS alike,
       api.row_text(i.descr, i.cp) AS i_txt, api.row_text(s.descr, s.cp) AS s_txt) w
     CROSS JOIN LATERAL (SELECT CASE
       WHEN s.is_pending AND s.external_id = ANY(i.ids || i.ext) THEN 5
       WHEN s.synced AND s.day > full_from AND s.day >= least(lo, current_date - 14) AND NOT s.is_pending AND NOT i.pending
-        AND ((s.day = i.day AND (w.alike OR w.i_txt = '' OR w.s_txt = '')) OR (w.i_txt = w.s_txt AND w.i_txt <> '' AND s.amount = i.amount AND abs(s.day - i.day) <= 5)) THEN 6
+        AND ((s.day = i.day AND (w.alike OR w.i_txt = '' OR w.s_txt = '')) OR (w.i_txt = w.s_txt AND w.i_txt <> '' AND (s.amount = i.amount OR NOT i.known) AND abs(s.day - i.day) <= 5)) THEN 6
       WHEN s.is_pending AND w.alike AND i.day - s.day BETWEEN -1 AND 7 THEN 7
       WHEN NOT s.synced AND NOT i.pending AND s.day = i.day THEN 8
       WHEN NOT s.synced AND NOT i.pending AND w.alike AND abs(s.day - i.day) <= 3 AND i.day <= coalesce(s.period_to, s.day) THEN 9 END AS rank) r
-    WHERE r.rank IS NOT NULL ORDER BY r.rank, s.amount = i.amount DESC, api.similar_text(i.descr, s.descr) IS TRUE DESC, abs(s.day - i.day), s.id, i.ord
+    WHERE r.rank IS NOT NULL ORDER BY r.rank, s.guess, (i.known AND s.amount = i.amount) DESC, w.i_txt = w.s_txt DESC, api.similar_text(i.descr, s.descr) IS TRUE DESC, abs(s.day - i.day), s.id, i.ord
   LOOP
     CONTINUE WHEN got[m.ord] IS NOT NULL OR m.id = ANY(used);
     got[m.ord] := m.id; used := used || m.id;
   END LOOP;
 
-  -- What the user deleted stays deleted: one listed payment for each, after every row found its own.
+  -- What the user deleted stays deleted: one listed payment for each, after every row found its own. A row that came
+  -- after that under an id of 0.1.2 is the same payment, stored again when the user went back to it for a while.
   FOR m IN
-    SELECT i.ord, i.ext, i.day, d.id FROM unnest(inc) i JOIN deleted_transactions d ON d.account_id = p_acc AND d.currency = i.currency AND abs(d.amount) = abs(i.amount)
+    SELECT i.ord, i.ext, i.day, d.id, t.id AS again FROM unnest(inc) i LEFT JOIN transactions t ON t.id = got[i.ord] JOIN deleted_transactions d ON d.account_id = p_acc AND d.currency = i.currency AND abs(d.amount) = abs(i.amount)
       AND ((d.external_id = ANY(i.ids || i.ext) AND abs(d.booked_at - i.day) <= 5) OR (d.booked_at = i.day AND d.txt = md5(api.row_text(i.descr, i.cp))))
-    WHERE got[i.ord] IS NULL ORDER BY d.external_id = i.ext DESC, abs(d.booked_at - i.day), d.id, i.ord
+    WHERE got[i.ord] IS NULL OR (old_rows AND t.external_id = ANY(i.ids) AND t.created_at > d.created_at AND t.note IS NULL AND t.category_source IS DISTINCT FROM 'user')
+    ORDER BY t.id IS NOT NULL, d.external_id = i.ext DESC, abs(d.booked_at - i.day), d.id, i.ord
   LOOP
-    CONTINUE WHEN got[m.ord] IS NOT NULL OR m.id = ANY(tomb);
+    CONTINUE WHEN got[m.ord] IS DISTINCT FROM m.again OR m.id = ANY(tomb);
+    IF m.again IS NOT NULL THEN extra := extra || m.again; END IF;
     got[m.ord] := 0; tomb := tomb || m.id;
     UPDATE deleted_transactions SET external_id = m.ext, booked_at = m.day WHERE id = m.id;
   END LOOP;
@@ -4009,7 +4067,7 @@ BEGIN
             AND (api.norm_text(x.descr) <> '' OR i.amount <> b.amount OR api.norm_text(x.cp) = api.norm_text(b.cp))
           ORDER BY i.amount = b.amount DESC, i.ord LIMIT 1) AS stays
       FROM transactions t CROSS JOIN LATERAL api.bank_side(t) b
-      WHERE t.account_id = p_acc AND b.synced AND b.day > full_from AND t.id <> ALL(used)
+      WHERE t.account_id = p_acc AND b.synced AND b.day > full_from AND t.id <> ALL(used || extra)
     LOOP
       CONTINUE WHEN m.stays IS NULL;
       PERFORM api.hand_over(m.id, m.stays);
@@ -4031,7 +4089,7 @@ BEGIN
   flipped := ARRAY(SELECT t.id FROM unnest(inc) x JOIN transactions t ON t.id = got[x.ord] WHERE x.known AND t.amount * x.amount < 0 AND NOT 'amount' = ANY(t.edited));
   -- Freed first, so two rows can swap their ids.
   UPDATE transactions t SET external_id = 'sync-' || t.id FROM unnest(inc) x WHERE t.id = got[x.ord] AND t.external_id <> x.ext;
-  UPDATE transactions t SET external_id = v.ext, is_pending = v.pending, import_id = NULL, booked_at = v.day, amount = v.amount,
+  UPDATE transactions t SET external_id = v.ext, is_pending = v.pending, import_id = NULL, also_in = array_remove(t.also_in || t.import_id, NULL), booked_at = v.day, amount = v.amount,
     description = v.descr, counterparty = v.cp, direction_unknown = v.unknown, bank_values = v.bank
   FROM (
     SELECT o.id, x.ext, x.pending, s.amount AS listed,
@@ -4039,7 +4097,8 @@ BEGIN
       CASE WHEN 'amount' = ANY(o.edited) THEN o.amount ELSE s.amount END AS amount,
       CASE WHEN 'description' = ANY(o.edited) THEN o.description ELSE coalesce(x.descr, o.description) END AS descr,
       CASE WHEN 'counterparty' = ANY(o.edited) THEN o.counterparty ELSE coalesce(x.cp, o.counterparty) END AS cp,
-      NOT x.known AND NOT 'amount' = ANY(o.edited) AND o.amount > 0 AND (o.direction_unknown OR old_rows) AS unknown,
+      -- A row that a statement has too got its direction from there.
+      NOT x.known AND NOT 'amount' = ANY(o.edited) AND o.amount > 0 AND (o.direction_unknown OR (old_rows AND b.synced AND o.also_in = '{}')) AS unknown,
       CASE WHEN o.edited <> '{}' THEN (SELECT jsonb_object_agg(f, CASE f WHEN 'booked_at' THEN to_jsonb(x.day) WHEN 'amount' THEN to_jsonb(s.amount)
         WHEN 'description' THEN to_jsonb(coalesce(x.descr, b.descr)) ELSE to_jsonb(coalesce(x.cp, b.cp)) END) FROM unnest(o.edited) f)
         || CASE WHEN NOT x.known AND o.bank_values ? 'direction_unknown' THEN '{"direction_unknown": true}' ELSE '{}' END::jsonb END AS bank
@@ -4910,7 +4969,7 @@ LANGUAGE sql STABLE AS $$
         lower(coalesce(t.description, '') || ' ' || coalesce(t.counterparty, '')) AS txt,
         lower(coalesce(t.platform, '')) AS bank
       FROM api.v_transactions t JOIN accounts a ON a.id = t.account_id
-      WHERE NOT t.is_pending AND t.transfer_peer_id IS NULL AND t.booked_at >= current_date - 400 AND t.amount <> 0
+      WHERE NOT t.is_pending AND NOT t.direction_unknown AND t.transfer_peer_id IS NULL AND t.booked_at >= current_date - 400 AND t.amount <> 0
         AND NOT (coalesce(t.category_source, '') = 'user' AND coalesce(t.category_kind, '') <> 'transfer')
       ORDER BY t.booked_at DESC, t.id DESC
       LIMIT 3000
@@ -4992,7 +5051,7 @@ BEGIN
   IF o.transfer_peer_id IS NOT NULL OR i.transfer_peer_id IS NOT NULL THEN PERFORM api.fail('transfer_already_linked'); END IF;
   cat := api.transfer_category();
   UPDATE transactions SET transfer_peer_id = i.id, category_id = cat, category_source = 'user' WHERE id = o.id;
-  UPDATE transactions SET transfer_peer_id = o.id, category_id = cat, category_source = 'user' WHERE id = i.id;
+  UPDATE transactions SET transfer_peer_id = o.id, category_id = cat, category_source = 'user', direction_unknown = false WHERE id = i.id;
   DELETE FROM transfer_rejections WHERE out_id = o.id AND in_id = i.id;
   RETURN jsonb_build_object('ok', true);
 END $$;

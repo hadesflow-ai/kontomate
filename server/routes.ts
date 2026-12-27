@@ -16,6 +16,7 @@ import type { DesktopHooks, StartNote } from "./datadir";
 import { removeTree, writeFileSafe } from "./files";
 import type { UpdateHooks } from "./update";
 import { LockError, type AppLock } from "./lock";
+import { exportAll } from "./export";
 import { AiConfigError, type AiSettings } from "./ai/config";
 import { AiError, createAi, type Ai } from "./ai/client";
 import { ImportError, extractRows } from "./ai/import";
@@ -147,7 +148,7 @@ export function createRoutes({ db, files, lock, ai: aiSettings, connections, mcp
       if (typeof b.method !== "string" || !METHOD.test(b.method)) return fail("invalid_method");
       const params = b.params ?? {};
       if (typeof params !== "object" || params === null || Array.isArray(params)) return fail("invalid_params");
-      const result = await db.finance(b.method, params as Body);
+      const result = b.method === "data.export" ? await exportAll(db) : await db.finance(b.method, params as Body);
       await onCall?.(b.method, params as Body);
       return ok(result);
     },

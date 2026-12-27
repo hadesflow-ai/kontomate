@@ -774,6 +774,8 @@ END $$;
 -- is owed) on a date. From then on the balance follows the transactions (api.roll_balance).
 ALTER TABLE accounts ADD COLUMN IF NOT EXISTS anchor_amount NUMERIC(20,4) NULL;
 ALTER TABLE accounts ADD COLUMN IF NOT EXISTS anchor_date DATE NULL;
+-- Typed for an earlier day: the balance at the end of that day, whenever its transactions come in.
+ALTER TABLE accounts ADD COLUMN IF NOT EXISTS anchor_day_end BOOLEAN NOT NULL DEFAULT false;
 -- A statement's closing balance is an anchor too; it sits on the file, so undoing the file brings back the
 -- balance known before it (api.anchor).
 ALTER TABLE imported_files ADD COLUMN IF NOT EXISTS closing_amount NUMERIC(20,4) NULL;
@@ -786,7 +788,7 @@ DO $$ BEGIN
                  WHERE table_schema = 'public' AND table_name = 'accounts' AND column_name = 'anchor_seq') THEN
     ALTER TABLE accounts ADD COLUMN anchor_seq BIGINT NULL;
     ALTER TABLE accounts ALTER COLUMN anchor_amount TYPE NUMERIC(20,4);
-    UPDATE accounts SET anchor_seq = nextval('transactions_id_seq') WHERE anchor_date IS NOT NULL;
+    UPDATE accounts SET anchor_seq = nextval('transactions_id_seq'), anchor_day_end = anchor_date < current_date WHERE anchor_date IS NOT NULL;
     -- Up to 0.1.2 a cash balance was a number that no transaction moved. It stays exactly what it is and counts
     -- new transactions from today on.
     UPDATE accounts a SET anchor_date = current_date, anchor_seq = nextval('transactions_id_seq'),
@@ -797,6 +799,26 @@ DO $$ BEGIN
       AND (c.provider = 'manual' OR (c.provider = 'import' AND a.kind IN ('bank', 'credit_card')));
   END IF;
 END $$;
+-- Someone may go back to 0.1.2 for a while and update again. Its accounts.set_balance keeps a cash count only as the
+-- balance of that day, and any other balance without its moment. The database notes both here as this version counts,
+-- or it would forget the one and count rows of that day twice on top of the other. This version's own set_balance
+-- stores the moment itself and leaves the balance to api.roll_balance.
+CREATE OR REPLACE FUNCTION api.note_old_set_balance() RETURNS trigger
+LANGUAGE plpgsql AS $$
+DECLARE callers text;
+BEGIN
+  GET DIAGNOSTICS callers = PG_CONTEXT;
+  IF callers NOT LIKE '%api.f_accounts\_\_set\_balance(%' OR callers LIKE '%api.roll\_balance(%' THEN RETURN NEW; END IF;
+  IF TG_TABLE_NAME = 'balance_snapshots' THEN
+    UPDATE accounts SET anchor_amount = NEW.amount, anchor_date = NEW.as_of, anchor_seq = nextval('transactions_id_seq'), anchor_day_end = false WHERE id = NEW.account_id;
+  ELSIF NEW.anchor_seq IS NOT DISTINCT FROM OLD.anchor_seq THEN
+    NEW.anchor_seq := nextval('transactions_id_seq');
+    NEW.anchor_day_end := NEW.anchor_date < current_date;
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE OR REPLACE TRIGGER note_old_set_balance BEFORE UPDATE ON accounts FOR EACH ROW EXECUTE FUNCTION api.note_old_set_balance();
+CREATE OR REPLACE TRIGGER note_old_set_balance AFTER INSERT OR UPDATE ON balance_snapshots FOR EACH ROW EXECUTE FUNCTION api.note_old_set_balance();
 
 -- Bills: the latest charge of a detected subscription, and the price before it changed (two charges in a
 -- row at a new amount; one odd charge is never a price change).
