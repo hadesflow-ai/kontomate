@@ -116,6 +116,9 @@ let current = 0, savings = 0, fund = 0, car = 0, home = 0, wine = 0;
   await imp(db, "dec.pdf", { account_id: current, rows: DECEMBER });
   savings = (await imp(db, "savings.pdf", { new_account: { ...DSK, name: "Savings", iban: null }, rows: [row("2025-12-15", 195.58, "Transfer from current")], closing_balance: { amount: 977.92 } })).account_id;
   const euro = (await imp(db, "euro.pdf", { new_account: { ...DSK, name: "Savings", iban: null, currency: "EUR" }, rows: [row("2026-01-05", -20, "SHOES", { currency: "EUR" })], closing_balance: { amount: 300 } })).account_id;
+  // Leva in an account in euros, once as the AI read them from the file. 0.1.2 takes them off the balance as if they were euros.
+  await imp(db, "old.pdf", { account_id: euro, rows: [row("2025-09-10", -58.67, "BOOKS", { currency: "лв." })] });
+  await imp(db, "feb.pdf", { account_id: euro, rows: [row("2026-02-01", -39.12, "GIFT")] });
   await db.internal("sync.store", bank(PAYS, { now: false }));
   await db.internal("sync.store", binance);
   await db.internal("sync.store", broker);
@@ -145,21 +148,24 @@ let current = 0, savings = 0, fund = 0, car = 0, home = 0, wine = 0;
   wine = Number(((await db.finance("portfolio.manual_upsert", { asset: { symbol: "WINE", asset_class: "other", ...BGN }, quantity: 10, avg_cost: 19.5583, cost_currency: "BGN" })) as { item: Row }).item.asset_id);
   await db.finance("assets.set_price", { asset_id: wine, price: 19.5583, ...BGN });
   await db.finance("alerts.upsert", { kind: "price_above", asset_id: wine, threshold: 39.1166 });
-  // What its pages don't make themselves: a goal, a subscription found long ago, a reading of the statement's "лв."
+  // What its pages don't make themselves: a goal and a subscription in leva.
   await db.all("INSERT INTO goals (name, target_amount, manual_current, currency, metric) VALUES ('Trip', 1955.83, 195.58, 'BGN', 'manual')");
   await db.all("INSERT INTO detected_subscriptions (merchant_key, display_name, avg_amount, last_amount, prev_amount, currency, charges, first_seen, last_seen) VALUES ('gym', 'Gym', 39.12, 39.12, 29.34, 'BGN', 5, '2025-08-01', '2025-12-01')");
-  await db.all("UPDATE transactions SET currency = 'ЛВ.' WHERE account_id = $1 AND description = 'RENT' AND booked_at < '2025-12-01'", [savings]);
   const everywhere = Object.keys(await leva(db)), columns = (await db.all<{ c: string }>("SELECT table_name || '.' || column_name AS c FROM information_schema.columns WHERE table_schema = 'public' AND column_name LIKE '%currency%' AND table_name NOT LIKE 'v\\_%'")).map((r) => r.c);
   same("0.1.2 has leva wherever an amount can be", columns.filter((c) => !everywhere.includes(c)), []);
 
   const before = await totals(db), rows = await payments(db);
-  check("its numbers are not empty", before.accounts[current] === 372.86 && before.accounts[euro] === 300 && Number(before.worth[0]) > 5000, before);
+  check("its numbers are the ones it shows", before.accounts[current] === 372.86 && before.accounts[euro] === 260.88 && Number(before.worth[0]) > 5000, before);
   await db.close();
 
   // The update.
   const next = await now();
   same("nothing is in leva any more", await leva(next), {});
   const after = await totals(next);
+  same("leva in an account in euros are taken off as the euros they are", [after.accounts[euro], await texts(next, euro)], [280, ["2025-09-10 -30 BOOKS", "2026-01-05 -20 SHOES", "2026-02-01 -20 GIFT"]]);
+  before.accounts[euro] = 280;
+  before.worth = before.worth.map((v, i) => (i < 2 ? Number(v) + 19.12 : v));
+  for (const day in before.history) before.history[day] += 19.12;
   same("balances, net worth, budget and plan are the same", differ(before, after), {});
   same("payments keep their ids, categories, notes, transfers and files", await payments(next), rows);
   same("each amount in euros, also those in the currency of something else", await amounts(next), {
