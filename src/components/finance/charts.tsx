@@ -16,14 +16,14 @@ const AXIS = { tickLine: false, axisLine: false } as const;
 const axisMoney = (ticks: number[]) => (valuesHidden() ? () => "" : moneyTicks(ticks));
 const isoDay = (at: number) => new Date(at).toISOString().slice(0, 10);
 
-/** Net worth over time: a line without a fill, because its axis doesn't start at zero, on an axis of real dates. */
-export function NetWorthChart({ data, height = 220 }: { data: { date: string; total: number }[]; height?: number }) {
+/** Net worth over time: a line without a fill, because its axis doesn't start at zero, on an axis of real dates. As high as the box around it. */
+export function NetWorthChart({ data }: { data: { date: string; total: number }[] }) {
   const { points, money, time } = useMemo(() => {
     const points = data.map((d) => ({ at: Date.parse(`${String(d.date).slice(0, 10)}T00:00:00Z`), total: Number(d.total) }));
     return { points, money: moneyScale(points.map((p) => p.total)), time: timeTicks(points[0]?.at ?? 0, points[points.length - 1]?.at ?? 0) };
   }, [data]);
   return (
-    <div style={{ height }} role="img" aria-label={t("chart.netWorthLabel")}>
+    <div className="h-full" role="img" aria-label={t("chart.netWorthLabel")}>
       <ResponsiveContainer width="100%" height="100%">
         <LineChart data={points} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
           <CartesianGrid vertical={false} />

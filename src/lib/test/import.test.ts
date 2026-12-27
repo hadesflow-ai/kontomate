@@ -1,6 +1,6 @@
 /**
  * Importing a file: reading it, the review and what is saved, against a pretend server (fetch), without a browser.
- * Run: npm run test:ui-lib -- import
+ * Run: npm run test:ui -- import
  */
 import type { Account } from "@/lib/finance-types";
 import { checkRows, chooseFiles, chooseKind, discardReview, getDraft, patchReview, readFiles, resetDraft, saveReview, setDraft, startImport, updateRow } from "@/lib/import-draft";

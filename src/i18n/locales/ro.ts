@@ -1699,7 +1699,7 @@ const ro: Messages = {
   "error.invalid_action": "Acțiune nevalidă",
   "error.invalid_country": "Alege o țară.",
   "error.invalid_state": "Această aprobare a băncii e prea veche sau a fost deja folosită. Reîncepe din KontoMate.",
-  "error.internal": "Eroare internă",
+  "error.internal_error": "Ceva nu a mers bine în KontoMate. Încearcă din nou. Dacă se repetă, repornește aplicația.",
   "error.invalid_import_kind": "Tip de import nevalid",
   "error.import_too_long": "Acest extras este prea lung pentru un import (cel mult 10 pagini PDF sau 300 de rânduri CSV). Descarcă-l lună de lună.",
   "error.import_file_types": "Doar PDF, CSV, Excel, XML sau o fotografie",

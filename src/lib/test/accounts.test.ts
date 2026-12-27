@@ -1,4 +1,4 @@
-/** Accounts: what a new one sends, which ones can be merged, what a total leaves out. Run: npm run test:ui-lib accounts */
+/** Accounts: what a new one sends, which ones can be merged, what a total leaves out. Run: npm run test:ui accounts */
 import type { Account } from "@/lib/finance-types";
 import { activate, check, done } from "./setup";
 import { asksOwed, bankAccounts, canBeOwed, cashTotal, canSwitchToEuro, emptyAccount, isPaidAhead, knownBalance, mergeTargets, newAccountErrors, newAccountCall, suggestedTarget } from "@/lib/accounts";

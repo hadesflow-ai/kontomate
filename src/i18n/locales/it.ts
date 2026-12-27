@@ -1699,7 +1699,7 @@ const it: Messages = {
   "error.invalid_action": "Azione non valida",
   "error.invalid_country": "Scegli un paese.",
   "error.invalid_state": "Questa approvazione della banca è vecchia o già usata. Ricomincia da KontoMate.",
-  "error.internal": "Errore interno",
+  "error.internal_error": "Qualcosa è andato storto in KontoMate. Riprova. Se continua a succedere, riavvia l’app.",
   "error.invalid_import_kind": "Tipo di importazione non valido",
   "error.import_too_long": "Questo estratto è troppo lungo per un’importazione (al massimo 10 pagine PDF o 300 righe CSV). Scaricalo mese per mese.",
   "error.import_file_types": "Solo PDF, CSV, Excel, XML o una foto",

@@ -1,4 +1,4 @@
-/** Bank files that aren't plain CSV: Excel in its shapes, XML, and texts in old code pages. Run: npm run test:ui-lib spreadsheet */
+/** Bank files that aren't plain CSV: Excel in its shapes, XML, and texts in old code pages. Run: npm run test:ui spreadsheet */
 import { deflateRawSync } from "node:zlib";
 import { asImportable, decode } from "@/lib/spreadsheet";
 import { activate, check, done } from "./setup";

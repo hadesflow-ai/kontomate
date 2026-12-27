@@ -29,5 +29,14 @@ for (const l of langs) {
   }
   for (const k of Object.keys(dict)) if (!(k in en)) report(`${l}: unknown key ${k}`);
 }
+// The app shows a code the server answers with through its text; without one the user reads the code itself.
+const repo = path.resolve(dir, "../../..");
+const sources = fs.readdirSync(path.join(repo, "server"), { recursive: true }).map((f) => `server/${f.replaceAll("\\", "/")}`)
+  .filter((f) => /^server\/((connections|ai)\/.*|routes|lock|restore|datadir)\.ts$/.test(f));
+for (const f of [...sources, "db/kontomate-api.sql"]) {
+  for (const [, code] of fs.readFileSync(path.join(repo, f), "utf8").matchAll(/(?:(?:\bfail|Error|\bnote)\(|\berror:)\s*[`"']([a-z]+(?:_[a-z0-9]+)+)(?=[`"':])/g)) {
+    if (!(`error.${code}` in en) && code !== "invalid_params") report(`${f}: no text error.${code}`); // invalid_params: never from the app
+  }
+}
 console.log(problems ? `\n${problems} problem(s)` : `i18n OK: ${langs.length + 1} languages × ${Object.keys(en).length} keys`);
 process.exit(problems ? 1 : 0);

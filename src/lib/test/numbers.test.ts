@@ -1,6 +1,6 @@
 /**
  * Typed numbers: what each language's user means by a text, and that every number the app shows or puts into a field
- * is read back as the same number. Run: npm run test:ui-lib
+ * is read back as the same number. Run: npm run test:ui
  */
 import { formatMoney, formatNumber } from "@/lib/format";
 import { amountError, numText, parseNum, quantityError, tidyNumber, type NumberKind } from "@/lib/validate";

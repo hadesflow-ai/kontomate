@@ -1,4 +1,4 @@
-/** "Hide amounts" in stored text: replies, reports, notifications, bank texts. Run: npm run test:ui-lib hidden */
+/** "Hide amounts" in stored text: replies, reports, notifications, bank texts. Run: npm run test:ui hidden */
 import { formatMoney, maskAmounts, setHideValues } from "@/lib/format";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createElement } from "react";
