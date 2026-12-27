@@ -1,10 +1,13 @@
 // Every page of the menu and its tabs, with the demo data: it opens, nothing goes wrong, nothing sticks out sideways,
-// and a screen reader finds one main part with one title.
+// and a screen reader finds one main part with one title, and a name for everything there is to use.
 import fs from "node:fs";
 import path from "node:path";
 import { everyPage, root } from "./harness.mjs";
 
 const ROUTES = [...fs.readFileSync(path.join(root, "src", "App.tsx"), "utf8").matchAll(/<Route path="(\/[^"*]*)"/g)].map((m) => m[1]);
+
+/** In the page as a screen reader gets it: something to use that doesn't say what it is. */
+const NAMELESS = /- (button|link|combobox|textbox|searchbox|checkbox|radio|switch|slider|spinbutton)(?! ").*/g;
 
 /** What is wrong with the page as it stands. */
 const faults = (page) => page.evaluate(() => {
@@ -26,7 +29,8 @@ async function healthy(app, theme) {
   if (await page.locator("html.dark").count() !== (theme === "dark" ? 1 : 0)) wrong.push(`the page isn't ${theme}`);
   await everyPage(app, async (name, route) => {
     missing.delete(route);
-    wrong.push(...[...await faults(page), ...problems.splice(0)].map((what) => `${name} (${route}): ${what}`));
+    const nameless = (await page.locator("body").ariaSnapshot()).match(NAMELESS) ?? [];
+    wrong.push(...[...await faults(page), ...nameless.map((line) => `no name for "${line}"`), ...problems.splice(0)].map((what) => `${name} (${route}): ${what}`));
   });
   if (missing.size) wrong.push(`not in the menu: ${[...missing].join(", ")}`);
   if (wrong.length) throw new Error(wrong.join("\n"));

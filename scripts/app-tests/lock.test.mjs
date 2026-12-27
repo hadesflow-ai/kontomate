@@ -14,6 +14,7 @@ async function lock({ page, menu, settled, restart, finance, problems }) {
   await panel.getByLabel("New password").fill(PASSWORD);
   await panel.getByLabel("Repeat the password").fill(PASSWORD);
   await panel.getByRole("button", { name: "Turn on" }).click();
+  await panel.getByRole("combobox", { name: "Lock when idle" }).selectOption("Never");
   await panel.getByRole("button", { name: "Lock now" }).click();
   await screen.waitFor();
 
