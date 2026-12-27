@@ -1,4 +1,4 @@
-// Bank statements: read by the (fake) AI, corrected in the review, saved, imported again and undone.
+// Bank statements: read by the (fake) AI, corrected in the review, saved, imported again and undone; and one in leva.
 import { same } from "./harness.mjs";
 
 /** A CSV as a bank gives it, and what an AI reads in it. The IBAN is the example of the Bulgarian National Bank. */
@@ -129,7 +129,31 @@ async function anotherAccountMeanwhile(app) {
   await same("Savings", async () => (await saved(finance, "Savings")).length, 0);
 }
 
+/** Bulgaria has the euro since 2026: what comes in leva from before is stored in euros, 1 for 1.95583 leva. */
+async function leva(app) {
+  const { page, menu, finance, settled } = app, form = importPage(app), { main } = form;
+  const { csv, answer } = statement([["2025-11-03", "Заплата", 1955.83], ["2025-11-07", "Билла", -19.56], ["2025-11-19", "Топлофикация", -97.79]],
+    { from: "2025-11-01", to: "2025-11-30", closing: 3911.66, currency: "BGN" });
+  await form.open();
+  await form.newAccount("DSK Bank", "Old account");
+  await form.choose("november.csv", csv);
+  await form.read(answer);
+  await form.review(3);
+  await form.save("3 rows");
+  await same("the payments", () => saved(finance, "Old account"), ["Заплата 1000", "Билла -10", "Топлофикация -50"]);
+  await form.balance("at the end of the statement", "DSK Bank · Old account", "€2,000.00");
+  await same("the account's currency", async () => (await finance("accounts.list")).items.find((a) => a.name === "Old account").currency, "EUR");
+  await main.getByRole("link", { name: "See the transactions" }).click();
+  await main.getByRole("row", { name: "Билла" }).getByRole("cell", { name: "−€10.00" }).waitFor();
+  for (const name of ["Accounts & transactions", "Add data"]) {
+    await menu.getByRole("link", { name }).click();
+    await settled();
+    await same(`leva on the page "${name}"`, async () => (await page.locator("body").innerText()).match(/.*(?:BGN|лв).*/g), null);
+  }
+}
+
 export default [
   ["a statement is corrected, saved, not added twice, and undone", {}, aStatement],
   ["a click on another account while a file is read doesn't redirect it", { ai: true }, anotherAccountMeanwhile],
+  ["a statement in leva becomes an account in euros", { ai: true }, leva],
 ];
