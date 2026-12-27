@@ -105,6 +105,7 @@ export async function openDb({ dataDir, loadDataDir, files, mustHaveData, schema
     const wentBack = !!marks.schema_functions && marks.schema_functions !== await functionsOf(pg);
     // All or nothing: after a failed upgrade the data is as it was, and the version before still opens it.
     if (schema.length && (!id || marks.schema_applied !== id || wentBack)) await pg.transaction(async (tx) => {
+      if (wentBack) await tx.query("SELECT set_config('app.went_back', 'on', true)"); // for api.leva_to_euro
       for (const sql of schema) await tx.exec(sql);
       // The one local user. The password columns are unused (no login); the app lock has its own setting.
       await tx.query(

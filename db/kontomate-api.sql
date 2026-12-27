@@ -27,13 +27,16 @@ BEGIN
   RAISE EXCEPTION USING MESSAGE = msg, ERRCODE = 'P0001';
 END $$;
 
--- amount in currency → EUR (NULL when the rate is unknown). Bulgaria has used the euro since 01.01.2026: 1 EUR = 1.95583 BGN for good.
+-- Bulgaria has used the euro since 01.01.2026. This rate is fixed for good.
+CREATE OR REPLACE FUNCTION api.leva_per_euro() RETURNS numeric LANGUAGE sql IMMUTABLE AS $$ SELECT 1.95583 $$;
+
+-- amount in currency → EUR (NULL when the rate is unknown).
 CREATE OR REPLACE FUNCTION api.to_eur(amount numeric, currency text) RETURNS numeric
 LANGUAGE sql STABLE AS $$
   SELECT CASE
     WHEN amount IS NULL THEN NULL
     WHEN upper(coalesce(currency, 'EUR')) = 'EUR' THEN amount
-    WHEN upper(currency) = 'BGN' THEN amount / 1.95583
+    WHEN upper(currency) = 'BGN' THEN amount / api.leva_per_euro()
     ELSE amount / NULLIF((SELECT f.per_eur FROM public.fx_rates f WHERE f.currency = upper(to_eur.currency)), 0::numeric)
   END
 $$;
@@ -48,12 +51,12 @@ $$;
 -- Nothing is stored in leva. What still comes in them (an old statement, a bank's old payments) becomes euros before it is
 -- compared or stored: money rounded to cents, a price for one unit to 8 decimals. Other currencies stay as they are.
 CREATE OR REPLACE FUNCTION api.no_leva(amount numeric, currency text, digits int DEFAULT 2) RETURNS numeric
-LANGUAGE sql STABLE AS $$ SELECT CASE WHEN upper(btrim(currency)) = 'BGN' THEN round(api.to_eur(amount, 'BGN'), digits) ELSE amount END $$;
+LANGUAGE sql IMMUTABLE AS $$ SELECT CASE WHEN upper(btrim(currency)) = 'BGN' THEN round(amount / api.leva_per_euro(), digits) ELSE amount END $$;
 CREATE OR REPLACE FUNCTION api.no_leva(currency text) RETURNS text
 LANGUAGE sql IMMUTABLE AS $$ SELECT CASE WHEN upper(btrim(currency)) = 'BGN' THEN 'EUR' ELSE currency END $$;
 -- The same for the amount at key amt of a JSON object, in the currency at key cur, or in dflt when it names none.
 CREATE OR REPLACE FUNCTION api.no_leva(o jsonb, amt text, cur text DEFAULT 'currency', digits int DEFAULT 2, dflt text DEFAULT NULL) RETURNS jsonb
-LANGUAGE sql STABLE AS $$
+LANGUAGE sql IMMUTABLE AS $$
   SELECT CASE WHEN upper(btrim(coalesce(nullif(o->>cur, ''), dflt))) = 'BGN'
     THEN o || jsonb_build_object(amt, api.no_leva(nullif(o->>amt, '')::numeric, 'BGN', digits), cur, 'EUR') ELSE o END
 $$;
@@ -960,23 +963,28 @@ DROP FUNCTION IF EXISTS api.f_accounts__to_euro(jsonb);
 -- The balance of a cash, hand-added or imported account follows its transactions from the known balance (the
 -- anchor): anchor + everything booked after that day, or on that day but added later, in the account's currency.
 -- A typed balance has that day's payments in it whenever their statement comes: on that day only what is typed in
--- after it counts, and nothing when the day was over. Written as today's snapshot after every import, new, changed or deleted transaction and new anchor.
-CREATE OR REPLACE FUNCTION api.roll_balance(p_acc bigint) RETURNS void
-LANGUAGE plpgsql AS $$
-DECLARE a accounts; k record;
-BEGIN
-  SELECT a2.* INTO a FROM accounts a2 JOIN connections c ON c.id = a2.connection_id WHERE a2.id = p_acc AND c.provider IN ('manual', 'import');
-  SELECT * INTO k FROM api.anchor(a.id);
-  IF k.amount IS NULL THEN RETURN; END IF;
-  -- A balance dated tomorrow comes from when days were counted in UTC; it would hide today's.
-  DELETE FROM balance_snapshots WHERE account_id = a.id AND as_of > current_date;
-  INSERT INTO balance_snapshots (account_id, as_of, amount, currency)
-  VALUES (a.id, current_date, k.amount + coalesce((
+-- after it counts, and nothing when the day was over. NULL when no balance is known.
+CREATE OR REPLACE FUNCTION api.counted_balance(p_acc bigint) RETURNS numeric
+LANGUAGE sql STABLE AS $$
+  SELECT k.amount + coalesce((
     SELECT sum(api.to_currency(x.amount, x.currency, a.currency)) FROM (
       SELECT t.currency, sum(t.amount) AS amount FROM transactions t
       WHERE t.account_id = a.id AND NOT t.is_pending AND (t.booked_at > k.day
         OR (t.booked_at = k.day AND t.id > k.seq AND NOT k.day_end AND (NOT k.typed OR t.external_id LIKE 'manual-%')))
-      GROUP BY t.currency) x), 0), a.currency)
+      GROUP BY t.currency) x), 0)
+  FROM accounts a CROSS JOIN LATERAL api.anchor(a.id) k WHERE a.id = p_acc
+$$;
+
+-- Written as today's snapshot after every import, new, changed or deleted transaction and new anchor.
+CREATE OR REPLACE FUNCTION api.roll_balance(p_acc bigint) RETURNS void
+LANGUAGE plpgsql AS $$
+DECLARE a accounts; b numeric := api.counted_balance(p_acc);
+BEGIN
+  SELECT a2.* INTO a FROM accounts a2 JOIN connections c ON c.id = a2.connection_id WHERE a2.id = p_acc AND c.provider IN ('manual', 'import');
+  IF a.id IS NULL OR b IS NULL THEN RETURN; END IF;
+  -- A balance dated tomorrow comes from when days were counted in UTC; it would hide today's.
+  DELETE FROM balance_snapshots WHERE account_id = a.id AND as_of > current_date;
+  INSERT INTO balance_snapshots (account_id, as_of, amount, currency) VALUES (a.id, current_date, b, a.currency)
   ON CONFLICT (account_id, as_of) DO UPDATE SET amount = EXCLUDED.amount, currency = EXCLUDED.currency;
 END $$;
 
@@ -1315,7 +1323,7 @@ $$;
 -- A currency as a statement writes it ("€", "EURO", "лв.") as its code; the account's when it isn't readable.
 CREATE OR REPLACE FUNCTION api.currency_code(v text, dflt text) RETURNS text
 LANGUAGE sql IMMUTABLE AS $$
-  SELECT CASE WHEN x IN ('€', 'EURO', 'EUROS', 'ЕВРО') THEN 'EUR' WHEN x IN ('ЛВ', 'ЛЕВ', 'ЛЕВА') THEN 'BGN' WHEN x IN ('$', 'US$') THEN 'USD'
+  SELECT CASE WHEN x IN ('€', 'EURO', 'EUROS', 'ЕВРО') THEN 'EUR' WHEN x IN ('ЛВ', 'ЛЕВ', 'ЛЕВА', 'LV', 'LEV', 'LEVA') THEN 'BGN' WHEN x IN ('$', 'US$') THEN 'USD'
     WHEN x = '£' THEN 'GBP' WHEN x = 'ZŁ' THEN 'PLN' WHEN x = 'LEI' THEN 'RON' WHEN x ~ '^[A-Z]{3}$' THEN x ELSE dflt END
   FROM (SELECT upper(btrim(coalesce(v, ''), ' .')) AS x) s
 $$;
@@ -2052,11 +2060,11 @@ END $$;
 -- A position as i_sync__store gets it, without leva. Cash in leva is an asset of its own that is counted in leva: it becomes
 -- the euro, with its price and cost for one euro.
 CREATE OR REPLACE FUNCTION api.no_leva_holding(h jsonb) RETURNS jsonb
-LANGUAGE sql STABLE AS $$
+LANGUAGE sql IMMUTABLE AS $$
   SELECT CASE WHEN h->'asset'->>'asset_class' = 'cash' AND upper(h->'asset'->>'symbol') = 'BGN' THEN x.h || jsonb_build_object(
       'asset', x.h->'asset' || '{"symbol": "EUR", "name": "EUR"}', 'quantity', api.no_leva((h->>'quantity')::numeric, 'BGN'),
-      'avg_cost', round(nullif(x.h->>'avg_cost', '')::numeric / api.to_eur(1, 'BGN'), 8),
-      'provider_price', round(nullif(x.h->>'provider_price', '')::numeric / api.to_eur(1, 'BGN'), 8))
+      'avg_cost', round(nullif(x.h->>'avg_cost', '')::numeric * api.leva_per_euro(), 8),
+      'provider_price', round(nullif(x.h->>'provider_price', '')::numeric * api.leva_per_euro(), 8))
     ELSE x.h END
   FROM (SELECT api.no_leva(api.no_leva(api.no_leva(h, 'avg_cost', 'cost_currency', 8, coalesce(nullif(h->>'provider_value_currency', ''), h->>'provider_price_currency')),
       'provider_price', 'provider_price_currency', 8), 'provider_value', 'provider_value_currency')
@@ -4146,7 +4154,7 @@ END $$;
 
 -- One account of a sync batch without leva: banks still list payments from before 2026 in them, or by now in euros.
 CREATE OR REPLACE FUNCTION api.no_leva_account(acc jsonb) RETURNS jsonb
-LANGUAGE sql STABLE AS $$
+LANGUAGE sql IMMUTABLE AS $$
   SELECT acc || jsonb_build_object('currency', api.no_leva(acc->>'currency'))
     || CASE WHEN jsonb_typeof(acc->'balance') = 'object' THEN jsonb_build_object('balance', api.no_leva(acc->'balance', 'amount', dflt => acc->>'currency')) ELSE '{}' END
     || (SELECT coalesce(jsonb_object_agg(k, (SELECT coalesce(jsonb_agg(CASE k WHEN 'holdings' THEN api.no_leva_holding(e.v) ELSE api.no_leva(e.v, 'amount', dflt => acc->>'currency') END ORDER BY e.o), '[]')
@@ -5950,6 +5958,133 @@ BEGIN
   RETURNING id INTO r;
   RETURN r;
 END $$;
+
+-- ===========================================================================
+-- Leva: Bulgaria has used the euro since 2026
+-- ===========================================================================
+
+-- Turns what is stored in leva into euros: up to 0.1.2 every amount stayed in the currency it came in. Money is rounded to
+-- cents, the price of one unit to 8 decimals. Payments keep their ids, and with them categories, notes, transfers and
+-- files. A balance stays the same to the cent: what rounding each payment adds up to goes into the balance it is
+-- counted from. Runs with these files (server/db.ts) and does nothing where nothing is in leva.
+CREATE OR REPLACE FUNCTION api.leva_to_euro() RETURNS void
+LANGUAGE plpgsql AS $$
+DECLARE a accounts; b assets; h holdings; x record; k record; was numeric; mixed boolean; eur bigint;
+BEGIN
+  UPDATE transactions SET currency = 'BGN' WHERE currency <> 'BGN' AND api.currency_code(currency, '') = 'BGN'; -- "лв." from a file
+
+  -- Back from 0.1.2 (openDb): a statement in leva that was imported there didn't find the payments that are in euros by now.
+  IF current_setting('app.went_back', true) = 'on' THEN
+    FOR x IN
+      SELECT t.account_id, t.import_id, array_agg(t.id ORDER BY t.id) AS ids, jsonb_agg(jsonb_build_object('date', t.booked_at, 'amount', t.amount,
+        'currency', t.currency, 'description', t.description, 'counterparty', t.counterparty) ORDER BY t.id) AS rows
+      FROM transactions t JOIN accounts c ON c.id = t.account_id
+      WHERE t.currency = 'BGN' AND c.currency <> 'BGN' AND t.import_id IS NOT NULL GROUP BY 1, 2
+    LOOP
+      FOR k IN SELECT x.ids[f.ord] AS id, f.twin FROM unnest(api.match_rows(x.account_id, x.rows)) f JOIN transactions t ON t.id = f.twin
+        WHERE NOT f.likely AND t.import_id IS DISTINCT FROM x.import_id
+      LOOP
+        PERFORM api.hand_over(k.id, k.twin);
+        DELETE FROM transactions WHERE id = k.id;
+      END LOOP;
+    END LOOP;
+  END IF;
+
+  -- Amounts in the currency of something else come first: limits, what was paid so far, reminders, proposals nobody answered yet.
+  UPDATE alert_rules r SET threshold = api.no_leva(r.threshold, 'BGN', 8) FROM assets s LEFT JOIN prices_latest p ON p.asset_id = s.id
+  WHERE s.id = r.asset_id AND r.kind IN ('price_above', 'price_below') AND coalesce(p.currency, s.currency) = 'BGN';
+  UPDATE alert_rules r SET threshold = api.no_leva(r.threshold, 'BGN') FROM accounts c WHERE c.id = r.account_id AND r.kind = 'low_balance' AND c.currency = 'BGN';
+  UPDATE recurring_investment_log l SET amount = api.no_leva(l.amount, 'BGN') FROM recurring_investments i WHERE i.id = l.recurring_investment_id AND i.currency = 'BGN';
+  UPDATE vehicle_reminders r SET amount = api.no_leva(r.amount, 'BGN') FROM vehicles v WHERE v.id = r.vehicle_id AND v.currency = 'BGN';
+  UPDATE property_reminders r SET amount = api.no_leva(r.amount, 'BGN') FROM properties v WHERE v.id = r.property_id AND v.currency = 'BGN';
+  UPDATE assistant_actions r SET params = r.params - 'currency' || jsonb_build_object(y.k, api.no_leva((r.params->>y.k)::numeric, 'BGN', y.digits))
+  FROM (SELECT (i->>'id')::bigint AS id, CASE i->>'method' WHEN 'alerts.upsert' THEN 'threshold' ELSE 'amount' END AS k, CASE i->>'method' WHEN 'alerts.upsert' THEN 8 ELSE 2 END AS digits
+    FROM jsonb_array_elements(api.f_assistant__actions('{}')->'items') i WHERE i->>'currency' = 'BGN' AND i->'params'->>'kind' IS DISTINCT FROM 'price_change_pct') y
+  WHERE r.id = y.id AND r.params ? y.k;
+  -- a cost without a currency is in the one of the position's value (api.v_positions)
+  UPDATE holdings i SET cost_currency = 'BGN' FROM api.v_positions p WHERE p.id = i.id AND i.avg_cost IS NOT NULL AND i.cost_currency IS NULL AND p.value_currency = 'BGN';
+
+  FOR a IN SELECT * FROM accounts c WHERE c.currency = 'BGN' OR EXISTS (SELECT 1 FROM transactions t WHERE t.account_id = c.id AND t.currency = 'BGN') LOOP
+    was := round(api.no_leva(api.counted_balance(a.id), a.currency), 2);
+    mixed := EXISTS (SELECT 1 FROM transactions t WHERE t.account_id = a.id AND t.currency <> a.currency);
+    UPDATE transactions SET amount = api.no_leva(amount, 'BGN'), currency = 'EUR',
+      bank_values = CASE WHEN bank_values ? 'amount' THEN bank_values || jsonb_build_object('amount', api.no_leva((bank_values->>'amount')::numeric, 'BGN')) ELSE bank_values END
+    WHERE account_id = a.id AND currency = 'BGN';
+    IF a.currency = 'BGN' THEN
+      UPDATE imported_files SET closing_amount = api.no_leva(closing_amount, 'BGN') WHERE account_id = a.id;
+      a.name := replace(a.name, '(BGN)', '(EUR)');
+      UPDATE accounts c SET currency = 'EUR', anchor_amount = api.no_leva(c.anchor_amount, 'BGN'), low_balance_threshold = api.no_leva(c.low_balance_threshold, 'BGN'),
+        -- next to one of the same name that was in euros already
+        name = a.name || CASE WHEN EXISTS (SELECT 1 FROM accounts o WHERE o.connection_id = a.connection_id AND o.id <> a.id AND o.kind = a.kind
+          AND o.currency = 'EUR' AND lower(o.name) = lower(a.name) AND o.iban IS NOT DISTINCT FROM a.iban) THEN ' 2' ELSE '' END,
+        external_id = CASE WHEN a.external_id IN ('cash-bgn', 'card-bgn') AND NOT EXISTS (SELECT 1 FROM accounts o WHERE o.connection_id = a.connection_id
+          AND o.external_id = replace(a.external_id, 'bgn', 'eur')) THEN replace(a.external_id, 'bgn', 'eur') ELSE a.external_id END,
+        updated_at = now()
+      WHERE c.id = a.id;
+    END IF;
+    SELECT * INTO k FROM api.anchor(a.id);
+    IF k.typed THEN
+      UPDATE accounts SET anchor_amount = anchor_amount + was - api.counted_balance(a.id) WHERE id = a.id;
+    ELSE
+      UPDATE imported_files SET closing_amount = closing_amount + was - api.counted_balance(a.id) WHERE account_id = a.id AND closing_seq = k.seq;
+    END IF;
+    IF mixed THEN -- 0.1.2 added leva and euros up as they were
+      PERFORM api.as_user(a.user_id);
+      PERFORM api.roll_balance(a.id);
+    END IF;
+  END LOOP;
+
+  -- Everything that says its currency itself.
+  FOR x IN SELECT * FROM (VALUES
+      ('balance_snapshots', ARRAY['amount'], 2, 'currency'), ('deleted_transactions', ARRAY['amount'], 2, 'currency'), ('investment_income', ARRAY['amount'], 2, 'currency'),
+      ('income_sources', ARRAY['amount'], 2, 'currency'), ('planned_expenses', ARRAY['amount'], 2, 'currency'), ('recurring_investments', ARRAY['amount'], 2, 'currency'),
+      ('purchases', ARRAY['total'], 2, 'currency'), ('goals', ARRAY['target_amount', 'manual_current'], 2, 'currency'),
+      ('vehicles', ARRAY['monthly_budget'], 2, 'currency'), ('vehicle_costs', ARRAY['amount'], 2, 'currency'),
+      ('properties', ARRAY['monthly_budget'], 2, 'currency'), ('property_costs', ARRAY['amount'], 2, 'currency'),
+      ('detected_subscriptions', ARRAY['avg_amount', 'last_amount', 'prev_amount'], 2, 'currency'), ('assets', '{}', 2, 'currency'),
+      ('prices_latest', ARRAY['price'], 8, 'currency'), ('price_history', ARRAY['close'], 8, 'currency'), ('holdings', ARRAY['avg_cost'], 8, 'cost_currency'),
+      ('holdings', ARRAY['provider_price'], 8, 'provider_price_currency'), ('holdings', ARRAY['provider_value'], 2, 'provider_value_currency')
+    ) AS v(tbl, amounts, digits, cur)
+  LOOP
+    EXECUTE format('UPDATE %1$I SET %2$s %3$I = ''EUR'' WHERE %3$I = ''BGN''', x.tbl,
+      (SELECT string_agg(format('%1$I = api.no_leva(%1$I, ''BGN'', %2$s), ', c, x.digits), '') FROM unnest(x.amounts) c), x.cur);
+  END LOOP;
+
+  -- Cash in leva is an asset counted in leva: as many euros, each with its price and cost.
+  FOR b IN SELECT * FROM assets WHERE asset_class = 'cash' AND symbol = 'BGN' LOOP
+    UPDATE holdings SET quantity = api.no_leva(quantity, 'BGN'), avg_cost = avg_cost * api.leva_per_euro(), provider_price = provider_price * api.leva_per_euro() WHERE asset_id = b.id;
+    UPDATE purchases SET quantity = api.no_leva(quantity, 'BGN', 8) WHERE asset_id = b.id;
+    UPDATE recurring_investment_log l SET quantity = api.no_leva(l.quantity, 'BGN', 8) FROM recurring_investments i WHERE i.id = l.recurring_investment_id AND i.asset_id = b.id;
+    UPDATE recurring_investments SET quantity = api.no_leva(quantity, 'BGN', 8) WHERE asset_id = b.id;
+    UPDATE alert_rules SET threshold = threshold * api.leva_per_euro() WHERE asset_id = b.id AND kind IN ('price_above', 'price_below');
+    UPDATE prices_latest SET price = price * api.leva_per_euro() WHERE asset_id = b.id;
+    UPDATE price_history SET close = close * api.leva_per_euro() WHERE asset_id = b.id;
+    SELECT s.id INTO eur FROM assets s WHERE s.asset_class = 'cash' AND s.symbol = 'EUR' AND s.owner_user_id IS NOT DISTINCT FROM b.owner_user_id;
+    IF eur IS NULL THEN
+      UPDATE assets SET symbol = 'EUR', name = 'EUR' WHERE id = b.id;
+      CONTINUE;
+    END IF;
+    -- Euros were there too: one asset stays, and an account that has both has their sum.
+    FOR h IN SELECT * FROM holdings WHERE asset_id = b.id LOOP
+      UPDATE holdings o SET note = nullif(concat_ws(' · ', o.note, h.note), '') WHERE o.account_id = h.account_id AND o.asset_id = eur;
+      IF FOUND THEN
+        PERFORM api.as_user(h.user_id);
+        PERFORM api.store_holding(h.account_id, eur, h.quantity, h.avg_cost, h.cost_currency, h.provider_price, h.provider_price_currency, h.provider_value, h.provider_value_currency, true);
+      ELSE
+        UPDATE holdings SET asset_id = eur WHERE id = h.id;
+      END IF;
+    END LOOP;
+    UPDATE purchases SET asset_id = eur WHERE asset_id = b.id;
+    UPDATE recurring_investments SET asset_id = eur WHERE asset_id = b.id;
+    UPDATE investment_income SET asset_id = eur WHERE asset_id = b.id;
+    UPDATE alert_rules SET asset_id = eur WHERE asset_id = b.id;
+    UPDATE watchlist w SET asset_id = eur WHERE asset_id = b.id AND NOT EXISTS (SELECT 1 FROM watchlist o WHERE o.user_id = w.user_id AND o.asset_id = eur);
+    UPDATE prices_latest SET asset_id = eur WHERE asset_id = b.id AND NOT EXISTS (SELECT 1 FROM prices_latest o WHERE o.asset_id = eur);
+    UPDATE price_history p SET asset_id = eur WHERE asset_id = b.id AND NOT EXISTS (SELECT 1 FROM price_history o WHERE o.asset_id = eur AND o.day = p.day);
+    DELETE FROM assets WHERE id = b.id;
+  END LOOP;
+END $$;
+SELECT api.leva_to_euro();
 
 -- ===========================================================================
 -- Database role for the app

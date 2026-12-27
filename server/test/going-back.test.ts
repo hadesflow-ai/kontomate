@@ -3,39 +3,9 @@
  * counts, no payment is stored twice, and what only this version knows is still there. Without the tag (a shallow
  * checkout) there is nothing to test. Run: npm run test:server
  */
-import { PGlite } from "@electric-sql/pglite";
-import { execFileSync } from "node:child_process";
-import path from "node:path";
-import { SCHEMA } from "../app";
-import { openDb, type Db } from "../db";
-import { DiskFiles } from "../storage";
 import { check, done } from "./harness";
-import { root } from "./folders";
+import { folder, same, type Row, type Version } from "./old-version";
 
-const from = (file: string) => { try { return execFileSync("git", ["show", `v0.1.2:db/${file}.sql`], { maxBuffer: 1e8, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }); } catch { return ""; } };
-const oldSql = ["base-schema", "kontomate-schema", "kontomate-api"].map(from);
-if (oldSql.some((sql) => !sql)) { console.log("skipped: the tag v0.1.2 isn't here"); process.exit(0); }
-
-// Noon on 20 December: the same day in UTC, in which 0.1.2 counts, and here.
-const real = Date.now.bind(Date), shift = Date.parse("2026-12-20T12:00:00Z") - real();
-Date.now = () => real() + shift;
-
-type Row = Record<string, unknown>;
-type Version = Pick<Db, "finance" | "internal" | "close">;
-const same = (name: string, got: unknown, want: unknown) => check(name, JSON.stringify(got) === JSON.stringify(want), { got, want });
-
-/** 0.1.2 on the same folder: its files at every start, no marks. */
-async function openOld(dataDir: string): Promise<Version & { backup: () => Promise<Blob> }> {
-  const pg = new PGlite({ dataDir });
-  for (const sql of oldSql) await pg.exec(sql);
-  await pg.exec("SET ROLE kontomate_app; SELECT set_config('app.user_id', '1', false);");
-  const call = (f: string) => async (method: string, params: Row = {}) => (await pg.query<{ r: unknown }>(`SELECT api.${f}($1, $2::jsonb, 1) AS r`, [method, JSON.stringify(params)])).rows[0].r;
-  return { finance: call("finance"), internal: call("internal"), close: () => pg.close(), backup: () => pg.dumpDataDir("gzip") };
-}
-const folder = (name: string) => {
-  const dataDir = path.join(root, name);
-  return { now: (backup?: Blob) => openDb({ dataDir, files: (d) => new DiskFiles(d), loadDataDir: backup, schema: SCHEMA }), old: () => openOld(dataDir) };
-};
 const accounts = async (db: Version) => ((await db.finance("accounts.list")) as { items: Row[] }).items;
 const cash = async (db: Version) => (await accounts(db)).find((a) => a.provider === "manual" && a.kind === "manual")!;
 const balance = async (db: Version, id: unknown) => { const b = (await accounts(db)).find((a) => a.id === id)?.balance; return b == null ? null : Number(b); };

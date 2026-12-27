@@ -813,11 +813,41 @@ BEGIN
   ELSIF NEW.anchor_seq IS NOT DISTINCT FROM OLD.anchor_seq THEN
     NEW.anchor_seq := nextval('transactions_id_seq');
     NEW.anchor_day_end := NEW.anchor_date < current_date;
+    -- The closing balance of a statement whose last payments were in leva (api.keep_payment_in_euro).
+    IF NEW.currency = 'EUR' AND NEW.anchor_date::text <= current_setting('app.leva_to', true) THEN NEW.anchor_amount := api.no_leva(NEW.anchor_amount, 'BGN'); END IF;
   END IF;
   RETURN NEW;
 END $$;
 CREATE OR REPLACE TRIGGER note_old_set_balance BEFORE UPDATE ON accounts FOR EACH ROW EXECUTE FUNCTION api.note_old_set_balance();
 CREATE OR REPLACE TRIGGER note_old_set_balance AFTER INSERT OR UPDATE ON balance_snapshots FOR EACH ROW EXECUTE FUNCTION api.note_old_set_balance();
+
+-- 0.1.2 also knows leva, while here all is in euros (api.leva_to_euro). What it adds in them becomes euros at the next
+-- update. But its sync writes the amount of a payment it knows again without the currency: such a payment is turned into
+-- euros first, or 100 leva would be 100 euros.
+CREATE OR REPLACE FUNCTION api.keep_payment_in_euro() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM accounts WHERE id = NEW.account_id AND currency = 'BGN') THEN RETURN NEW; END IF; -- an account it made itself
+  PERFORM set_config('app.leva_to', greatest(NEW.booked_at::text, current_setting('app.leva_to', true)), true);
+  IF EXISTS (SELECT 1 FROM transactions WHERE account_id = NEW.account_id AND external_id = NEW.external_id AND currency = 'EUR') THEN
+    NEW.amount := api.no_leva(NEW.amount, 'BGN'); NEW.currency := 'EUR';
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE OR REPLACE TRIGGER keep_euro BEFORE INSERT ON transactions FOR EACH ROW WHEN (NEW.currency = 'BGN') EXECUTE FUNCTION api.keep_payment_in_euro();
+-- And what other amounts take their currency from stays in euros, with its own amount (the trigger's argument): an account
+-- for its limits, an investment for what was paid so far, a car or a home for its reminders, a price for its alerts.
+CREATE OR REPLACE FUNCTION api.keep_euro() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+  RETURN jsonb_populate_record(NEW, '{"currency": "EUR"}'
+    || CASE WHEN TG_NARGS = 0 THEN '{}' ELSE jsonb_build_object(TG_ARGV[0], api.no_leva((to_jsonb(NEW)->>TG_ARGV[0])::numeric, 'BGN', 8)) END);
+END $$;
+CREATE OR REPLACE TRIGGER keep_euro BEFORE UPDATE ON accounts FOR EACH ROW WHEN (OLD.currency = 'EUR' AND NEW.currency = 'BGN') EXECUTE FUNCTION api.keep_euro();
+CREATE OR REPLACE TRIGGER keep_euro BEFORE UPDATE ON recurring_investments FOR EACH ROW WHEN (OLD.currency = 'EUR' AND NEW.currency = 'BGN') EXECUTE FUNCTION api.keep_euro('amount');
+CREATE OR REPLACE TRIGGER keep_euro BEFORE UPDATE ON vehicles FOR EACH ROW WHEN (OLD.currency = 'EUR' AND NEW.currency = 'BGN') EXECUTE FUNCTION api.keep_euro('monthly_budget');
+CREATE OR REPLACE TRIGGER keep_euro BEFORE UPDATE ON properties FOR EACH ROW WHEN (OLD.currency = 'EUR' AND NEW.currency = 'BGN') EXECUTE FUNCTION api.keep_euro('monthly_budget');
+CREATE OR REPLACE TRIGGER keep_euro BEFORE UPDATE ON prices_latest FOR EACH ROW WHEN (OLD.currency = 'EUR' AND NEW.currency = 'BGN') EXECUTE FUNCTION api.keep_euro('price');
 
 -- Bills: the latest charge of a detected subscription, and the price before it changed (two charges in a
 -- row at a new amount; one odd charge is never a price change).
