@@ -67,7 +67,7 @@ export function createKeyStore(file: string, codec: KeyCodec = PLAIN_CODEC, redi
   const clean = (v: unknown, name: string): string => {
     const t = typeof v === "string" ? v.trim() : "";
     if (!t) throw new KeyError(`missing_field:${name}`);
-    if (t.length > MAX_FIELD) throw new KeyError(`too_long:${name}`);
+    if (t.length > MAX_FIELD) throw new KeyError(`field_too_long:${name}`);
     return t;
   };
 

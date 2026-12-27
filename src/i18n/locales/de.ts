@@ -1698,7 +1698,7 @@ const de: Messages = {
   "error.invalid_action": "Ungültige Aktion",
   "error.invalid_country": "Wähle ein Land.",
   "error.invalid_state": "Diese Bankfreigabe ist zu alt oder wurde schon benutzt. Starte erneut in KontoMate.",
-  "error.internal": "Interner Fehler",
+  "error.internal_error": "In KontoMate ist etwas schiefgelaufen. Versuche es erneut. Wenn es immer wieder passiert, starte die App neu.",
   "error.invalid_import_kind": "Ungültige Importart",
   "error.import_too_long": "Dieser Auszug ist für einen Import zu lang (höchstens 10 PDF-Seiten oder 300 CSV-Zeilen). Lade ihn Monat für Monat herunter.",
   "error.import_file_types": "Nur PDF, CSV, Excel, XML oder ein Foto",

@@ -44,10 +44,11 @@ export function NetWorthHistory({ history }: { history: Overview["history"] }) {
           </div>
         )}
       </div>
-      <div className="mt-2" aria-busy={range === "all" && all.isLoading}>
+      {/* As high as the tiles beside it need: the chart takes the room that is left. */}
+      <div className="relative mt-2 min-h-[220px] flex-1" aria-busy={range === "all" && all.isLoading}>
         {range === "all" && all.error && !all.data
           ? <ErrorState error={all.error} onRetry={() => all.refetch()} />
-          : <NetWorthChart data={shown} />}
+          : <div className="absolute inset-0"><NetWorthChart data={shown} /></div>}
       </div>
     </>
   );

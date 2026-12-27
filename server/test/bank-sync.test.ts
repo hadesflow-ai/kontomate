@@ -58,16 +58,18 @@ type Acc = BankSession["accounts"][number] & { needs_full_read?: boolean };
 async function sync(accounts: Partial<Acc>[], next: Bank) {
   bank = next;
   asked.length = 0;
-  const calls: Call[] = [];
+  const calls: Call[] = [], logged: string[] = [];
   const db = { internal: async (method: string, p: Record<string, unknown> = {}) => { calls.push({ method, p: JSON.parse(JSON.stringify(p)) }); return { ok: true }; } } as unknown as Db;
   const s: BankSession = {
     id: 1, session_id: "s1", name: "TestBank", institution: "TestBank", country: "BG", consent_expires_at: null,
     accounts: accounts.map((a, i) => ({ uid: `a${i + 1}`, name: `Account ${i + 1}`, currency: "EUR", iban: "BG…5501", last_booked: null, synced_before: true, ...a })),
   };
-  const result = await syncBankSession(db, env, s, 90);
+  const result = await syncBankSession(db, env, s, 90, undefined, (m) => logged.push(m));
   const batch = calls.find((c) => c.method === "sync.store")?.p as unknown as SyncBatch | undefined;
-  return { result, calls, batch, accounts: batch?.accounts ?? [], rows: batch?.accounts[0]?.transactions ?? [], error: calls.find((c) => c.method === "sync.error")?.p };
+  return { result, calls, logged: logged.join("\n"), batch, accounts: batch?.accounts ?? [], rows: batch?.accounts[0]?.transactions ?? [], error: calls.find((c) => c.method === "sync.error")?.p };
 }
+/** A bank whose answers have another shape than the app knows. */
+const odd: Bank = { balances: () => json({ balances: [{ amount: "1.00" }] }), transactions: () => json({ transactions: [null], continuation_key: null }) };
 const list = (...rows: Tx[]): Bank => ({ transactions: () => json({ transactions: rows, continuation_key: null }) });
 /** One listing of the first account. */
 const read = async (rows: Tx[], a: Partial<Acc> = {}) => (await sync([a], list(...rows))).rows;
@@ -253,6 +255,24 @@ try {
     check("the consent ends in between: what was read is stored, then it is marked expired", r.accounts.map((a) => a.name).join() === "One,Two" && r.error?.expired === true && r.calls.at(-1)?.method === "sync.error", r.calls);
   }
 
+  // --- What the card and the notification say ---------------------------------------------------------------------------
+  {
+    const three = [{ name: "One" }, { name: "Two" }, { name: "Three" }];
+    const second = (answer: () => Response): Bank => ({ transactions: (uid) => uid === "a2" ? answer() : json({ transactions: [], continuation_key: null }) });
+    let r = await sync([{}], odd);
+    check("an answer the app doesn't understand: a text for the user", r.error?.error === "service_bad_answer:TestBank" && r.result.error === r.error.error, r.error);
+    check("…and the reason in the log", /TypeError.*null[\s\S]*at /.test(r.logged), r.logged);
+    r = await sync(three, second(() => new Response("<html>busy</html>", { status: 200 })));
+    check("one of several accounts can't be read: a text with its name", r.error?.error === "sync_incomplete:Two" && r.accounts.length === 3, r.error);
+    check("…the reason is in the log", r.logged.includes("service_bad_answer:Enable Banking"), r.logged);
+    r = await sync(three, second(() => json({ transactions: [null], continuation_key: null })));
+    check("…also when the app doesn't understand it", r.error?.error === "sync_incomplete:Two" && r.logged.includes("TypeError"), [r.error, r.logged]);
+    r = await sync(three, second(() => ebError(500, "ASPSP_ERROR")));
+    check("…the bank's own words stay", r.error?.error === "Two: Enable Banking: bank says ASPSP_ERROR", r.error);
+    r = await sync([], {});
+    check("codes stay codes", r.error?.error === "eb_no_accounts" && !r.logged, r);
+  }
+
   // --- Balances and names -------------------------------------------------------------------------------------------
   {
     let r = await sync([{}], { balances: () => json({ balances: [bal("900.00", "USD"), bal("100.00", "EUR", "CLBD")] }) });
@@ -284,12 +304,25 @@ try {
     await connections.connectBank("TestBank", "BG", "bg");
     const first = await connections.finishBank(`${REDIRECT_URL}?code=abc&state=${state}`);
     check("connect works", first.ok, first);
+    const good = bank.accounts;
+    bank.accounts = undefined;
+    await connections.connectBank("TestBank", "BG", "bg");
+    const refused = await connections.finishBank(`${REDIRECT_URL}?code=abc&state=${state}`);
+    check("connecting: an answer the app doesn't understand gets a text too", !refused.ok && refused.error === "bank_connect_failed", refused);
+    bank.accounts = good;
     const names = (await db.all<{ name: string }>("SELECT name FROM accounts WHERE kind = 'bank' ORDER BY id")).map((a) => a.name);
     check("no full IBAN as an account name: country and last 4", names.join() === "BG…5501,Savings BG…5501", names);
     rows.unshift(tx("7.00", { ...text("bakery"), entry_reference: "0", booking_date: day(0) }));
     for (let i = 0; i < 3; i++) await connections.sync("enable_banking", null, false);
     const stored = (await db.all<{ d: string; a: number }>("SELECT description AS d, amount::float AS a FROM transactions ORDER BY booked_at, id")).map((r) => `${r.d} ${r.a}`).sort().join(", ");
     check("four payments stay four after four reads, each with its own amount and sign", stored === "bakery -7, books -20, rent -500, shoes -50", stored);
+
+    Object.assign(bank, odd);
+    await connections.sync("enable_banking", null, false);
+    await db.finance("settings.set", { key: "language", value: "en" });
+    await db.all("SELECT set_config('app.user_id', '1', false), api.job_alerts()");
+    const said = await db.one<{ body: string }>("SELECT body FROM notifications WHERE kind = 'sync_error' ORDER BY id DESC LIMIT 1");
+    check("the notification says it in words", said?.body === "TestBank sent an answer KontoMate can’t read. Try again later.", said);
     await db.close();
     fs.rmSync(tmp, { recursive: true, force: true });
   }

@@ -55,6 +55,7 @@ jobs:
           npm run test:i18n
           npm run test:sql
           npm run test:server
+          npm run test:ui
 
       - name: Build the installers
         run: npm run package -- ${{ matrix.args }}

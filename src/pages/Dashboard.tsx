@@ -116,7 +116,7 @@ function DashboardBody({ data }: { data: Overview }) {
       {/* The one bold element: net worth */}
       <section className="card-hero rounded-xl border border-border bg-card" aria-labelledby="nw-title">
         <div className="grid gap-6 p-4 sm:p-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-          <div className="min-w-0">
+          <div className="flex min-w-0 flex-col">
             <div className="flex items-center gap-1">
               <h2 id="nw-title" className="label-mono">{t("dashboard.netWorth")}</h2>
               <HideValuesToggle className="-my-1" />

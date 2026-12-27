@@ -84,6 +84,15 @@ try {
   let r = await api({ action: "restore" });
   check("a file that isn't a backup is refused", r.status === 400 && r.body.error === "restore_invalid_file", r);
   check("…and nothing restarts", pendingRestart === null && !fs.existsSync(path.join(app.appDir, "restore.json")), null);
+  // A file the system won't let the app read (another program holds it, a broken stick).
+  const readFile = fs.readFileSync;
+  fs.readFileSync = ((f: string, ...o: unknown[]) => {
+    if (f === notGz) throw Object.assign(new Error(`EBUSY: resource busy or locked, open '${f}'`), { code: "EBUSY" });
+    return (readFile as (...a: unknown[]) => unknown)(f, ...o);
+  }) as typeof fs.readFileSync;
+  r = await api({ action: "restore" });
+  fs.readFileSync = readFile;
+  check("a file that can't be read: a text, not the system's message", r.status === 400 && r.body.error === "restore_failed", r);
   picked = null;
   r = await api({ action: "restore" });
   check("cancelling the file picker changes nothing", r.body.cancelled === true, r);
@@ -135,6 +144,16 @@ try {
   picked = path.join(moved, "data");
   r = await api({ action: "move" });
   check("moving inside the data folder is refused", r.body.error === "move_inside", r);
+  const listed = fs.readdirSync, locked = path.join(tmp, "locked");
+  fs.mkdirSync(locked);
+  fs.readdirSync = ((d: string, ...o: unknown[]) => {
+    if (String(d).startsWith(locked)) throw Object.assign(new Error(`EPERM: operation not permitted, scandir '${d}'`), { code: "EPERM" });
+    return (listed as (...a: unknown[]) => unknown)(d, ...o);
+  }) as typeof fs.readdirSync;
+  picked = locked;
+  r = await api({ action: "move" });
+  fs.readdirSync = listed;
+  check("a folder the system won't open: a text, not the system's message", r.status === 400 && r.body.error === "move_copy_failed", r);
 
   // A cloud-synced folder needs a second yes.
   check("cloud folders are recognised", cloudFolder("C:/Users/me/OneDrive - Firma/Finanzen", {}) === "OneDrive"
