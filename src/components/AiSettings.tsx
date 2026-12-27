@@ -23,7 +23,7 @@ export function AiNeededNotice({ feature }: { feature: "assistant" | "import" })
   const status = useAiStatus();
   if (!status.data || status.data.configured) return null;
   return (
-    <div role="status" className="flex flex-col gap-3 rounded-lg border border-border bg-card p-4 card-soft sm:flex-row sm:items-center sm:justify-between">
+    <div role="status" className="flex flex-col gap-3 rounded-lg border border-border bg-card p-4 card-soft lg:flex-row lg:items-center lg:justify-between">
       <div className="flex items-start gap-3">
         <span className="icon-tile mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-secondary text-foreground"><Sparkles className="h-5 w-5" aria-hidden /></span>
         <div>
@@ -180,7 +180,7 @@ function AiLimits() {
         <h3 className="font-semibold">{t("ai.limitsTitle")}</h3>
         <p className="text-sm text-muted-foreground">{t("ai.limitsText")}</p>
       </div>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 md:grid-cols-1 lg:grid-cols-3">
         {kinds.map((k) => (
           <Field key={k.kind} className="flex flex-col [&>label]:flex [&>label]:flex-1 [&>label]:items-end" id={`ai-limit-${k.kind}`} label={tMaybe(`ai.limitKind.${k.kind}`) ?? k.kind}
             hint={k.lifted_today ? t("ai.limitLifted", { used: k.used }) : t("ai.limitUsed", { used: k.used, limit: k.limit })}>

@@ -114,7 +114,7 @@ const Accounts = () => {
         <TransferSuggestions />
 
         <div ref={list} tabIndex={-1} className="scroll-mt-20 outline-none">
-          <Panel title={t("accounts.transactions")} bodyClassName="mt-4 border-t border-border p-0 sm:p-0"
+          <Panel title={t("accounts.transactions")} flush bodyClassName="mt-4 border-t border-border"
             action={<Button size="sm" variant="outline" className="h-11 sm:h-9" onClick={() => setDialog({ open: true })}><Plus /> {t("accounts.addTx")}</Button>}>
             {open > 0 && filters.direction !== "unknown" && (
               <div className="border-b border-border p-4 sm:px-5">
@@ -199,13 +199,13 @@ function TransferSuggestions() {
   };
   const fail = (e: Error) => toast({ title: t("transfers.notSaved"), description: e.message, variant: "destructive" });
   return (
-    <Panel title={t("transfers.title", { count: q.data?.total ?? items.length })} description={t("transfers.text")} bodyClassName="p-0">
+    <Panel title={t("transfers.title", { count: q.data?.total ?? items.length })} description={t("transfers.text")} flush>
       <ul id="transfers" className="divide-y divide-border">
         {items.map((c) => {
           const ids = { out_id: c.out.id, in_id: c.in.id };
           return (
-            <li key={`${c.out.id}-${c.in.id}`} className="flex flex-col gap-3 px-4 py-3 text-sm sm:flex-row sm:items-center sm:px-5">
-              <span className="icon-tile hidden h-9 w-9 shrink-0 bg-secondary text-foreground sm:flex"><ArrowLeftRight className="h-4 w-4" aria-hidden /></span>
+            <li key={`${c.out.id}-${c.in.id}`} className="flex flex-col gap-3 px-4 py-3 text-sm sm:px-5 lg:flex-row lg:items-center">
+              <span className="icon-tile hidden h-9 w-9 shrink-0 bg-secondary text-foreground lg:flex"><ArrowLeftRight className="h-4 w-4" aria-hidden /></span>
               <div className="min-w-0 flex-1">
                 <p className="font-medium">
                   {t("transfers.fromTo", { from: displayName(c.out.account_name), to: displayName(c.in.account_name) })}
@@ -216,7 +216,7 @@ function TransferSuggestions() {
                   {" · "}{c.out.counterparty || c.out.description || t("accounts.noDescription")}
                 </p>
               </div>
-              <div className="flex shrink-0 items-center justify-between gap-2 sm:justify-end">
+              <div className="flex shrink-0 items-center justify-between gap-2 lg:justify-end">
                 <Money value={-c.out.amount} currency={c.out.currency} />
                 {c.in.currency !== c.out.currency && <span className="text-xs text-muted-foreground">→ <Money value={c.in.amount} currency={c.in.currency} /></span>}
                 <div className="flex gap-1">

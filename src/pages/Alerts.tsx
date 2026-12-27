@@ -45,7 +45,7 @@ const Alerts = () => {
         </TabsList>
 
         <TabsContent value="feed" className="mt-4">
-          <Panel bodyClassName="p-0"
+          <Panel flush
             title={t("alerts.all")}
             action={n.data?.unread ? <Button size="sm" variant="outline" onClick={() => markRead.mutate({ all: true })}><CheckCheck /> {t("alerts.markAllRead")}</Button> : undefined}>
             {n.isLoading ? <div className="p-4"><LoadingRows /></div> : n.error ? <ErrorState error={n.error} onRetry={() => n.refetch()} /> : n.data?.items.length ? (

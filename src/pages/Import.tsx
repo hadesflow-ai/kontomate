@@ -154,7 +154,7 @@ const Import = () => {
         <div ref={formRef} tabIndex={-1} className="scroll-mt-20 outline-none">
         <Panel title={t("import.step1")}>
           <fieldset disabled={busy} className="min-w-0">
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 xl:grid-cols-3">
             <Field id="im-kind" label={t("import.contains")} hint={t(kind === "holdings" ? "import.kindHintHoldings" : kind === "purchases" ? "import.kindHintPurchases" : "import.kindHintTransactions")}>
               <NativeSelect id="im-kind" value={kind} onChange={(e) => { const k = e.target.value as Kind; orAsk(() => chooseKind(k)); }}>
                 <option value="transactions">{t("import.transactions")}</option>
@@ -167,7 +167,7 @@ const Import = () => {
                 <NativeSelect id="im-account" value={draft.account} onChange={(e) => setDraft({ account: e.target.value })}>
                   {accounts.map((a) => (
                     <option key={a.id} value={a.id}>
-                      {displayName(a.platform)} · {accountLabel(a)}{a.kind === "credit_card" ? ` · ${t("accounts.creditCard")}` : ""} ({a.currency})
+                      {displayName(a.platform)} · {accountLabel(a)}{a.kind === "credit_card" && !accountLabel(a).startsWith(t("accounts.creditCard")) ? ` · ${t("accounts.creditCard")}` : ""} ({a.currency})
                     </option>
                   ))}
                   <option value="new">{t("import.accountNew")}</option>
@@ -423,7 +423,7 @@ function ImportHistory() {
   if (!d || (!filtered && d.total === 0)) return null;
   const kindLabel: Record<Kind, string> = { holdings: t("import.holdings"), transactions: t("import.transactions"), purchases: t("import.purchases") };
   return (
-    <Panel title={t("importHub.history")} description={t("importHub.historyText")} bodyClassName="p-0">
+    <Panel title={t("importHub.history")} description={t("importHub.historyText")} flush>
       <div className="grid grid-cols-1 gap-2 border-b border-border px-4 pb-3 sm:grid-cols-[minmax(0,1fr)_14rem]">
         <div className="relative">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden />

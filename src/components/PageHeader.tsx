@@ -10,7 +10,7 @@ import { t } from "@/i18n";
 interface PageHeaderProps {
   /** Page title. A page that shares its menu entry with others shows the entry's name instead: its tabs say which one is open. */
   title: string;
-  /** Optional muted subtitle, shown on ≥sm screens. */
+  /** Optional muted subtitle, shown from lg up: below, the actions leave it a few words. */
   subtitle?: string;
   /** Optional right-aligned actions (e.g. a refresh button). */
   right?: ReactNode;
@@ -28,14 +28,14 @@ interface PageHeaderProps {
 export function PageHeader({ title, subtitle, right, backTo = "/" }: PageHeaderProps) {
   const navigate = useNavigate();
   const group = useNavGroup();
-  // On phones, actions on the right (month picker, sync, add) move to a row under the title only when they
+  // Below lg, actions on the right (month picker, sync, add) move to a row under the title only when they
   // don't fit beside it (the title's flex basis is its own width), so the title isn't squeezed to a few
-  // letters; from sm up it is one 64 px row.
+  // letters: from md up the menu takes 256 px. From lg up it is one 64 px row.
   return (
     <>
       <header className={cn("sticky top-0 z-30 flex items-center bg-background/80 backdrop-blur-md backdrop-saturate-150 border-b border-border",
-        right ? "min-h-16 sm:h-16" : "h-16")}>
-        <div className={cn("w-full flex items-center gap-3 pl-3 pr-16 md:px-6", right && "flex-wrap gap-y-1 py-2 sm:flex-nowrap sm:py-0")}>
+        right ? "min-h-16 lg:h-16" : "h-16")}>
+        <div className={cn("w-full flex items-center gap-3 pl-3 pr-16 md:px-6", right && "flex-wrap gap-y-1 py-2 lg:flex-nowrap lg:py-0")}>
           <Button
             variant="ghost"
             size="icon"
@@ -45,12 +45,12 @@ export function PageHeader({ title, subtitle, right, backTo = "/" }: PageHeaderP
           >
             <ArrowLeft className="h-5 w-5" />
           </Button>
-          <div className={cn("min-w-0", right ? "flex-auto sm:flex-1" : "flex-1")}>
+          <div className={cn("min-w-0", right ? "flex-auto lg:flex-1" : "flex-1")}>
             <h1 className="font-semibold tracking-[-0.02em] text-foreground text-lg sm:text-xl truncate leading-tight">
               {group ? t(group.item.title) : title}
             </h1>
             {subtitle && (
-              <p className="hidden sm:block text-xs text-muted-foreground truncate leading-tight mt-0.5">
+              <p className="hidden lg:block text-xs text-muted-foreground truncate leading-tight mt-0.5">
                 {subtitle}
               </p>
             )}

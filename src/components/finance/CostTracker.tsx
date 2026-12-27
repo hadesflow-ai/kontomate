@@ -124,17 +124,19 @@ function ItemOverview({ cfg, tk, item, onEditItem, onEditCost }: { cfg: TrackerC
       <Panel>
         <div className="flex flex-wrap items-center gap-3">
           <span className="icon-tile bg-secondary text-foreground"><Icon className="h-5 w-5" aria-hidden /></span>
-          <div className="min-w-0 flex-1">
+          <div className="min-w-0 flex-1 basis-40">
             <p className="text-lg font-semibold">{item.name}{!item.is_active && <span className="ml-2 text-sm font-normal text-muted-foreground">{tk("inactive")}</span>}</p>
             <p className="text-sm text-muted-foreground">
               {cfg.describe(item) || tk("noDetails")}
               {item.is_default && `, ${tk("bankDefault")}`}
             </p>
           </div>
-          <NativeSelect aria-label={tk("year")} className="h-9 w-24" value={year} onChange={(e) => setYear(Number(e.target.value))}>
-            {years.map((y) => <option key={y} value={y}>{y}</option>)}
-          </NativeSelect>
-          <Button size="icon" variant="ghost" aria-label={tk("editItem", { name: item.name })} onClick={onEditItem}><Pencil className="h-4 w-4" /></Button>
+          <div className="ml-auto flex items-center gap-3">
+            <NativeSelect aria-label={tk("year")} className="h-9 w-24" value={year} onChange={(e) => setYear(Number(e.target.value))}>
+              {years.map((y) => <option key={y} value={y}>{y}</option>)}
+            </NativeSelect>
+            <Button size="icon" variant="ghost" aria-label={tk("editItem", { name: item.name })} onClick={onEditItem}><Pencil className="h-4 w-4" /></Button>
+          </div>
         </div>
       </Panel>
 
@@ -157,7 +159,7 @@ function ItemOverview({ cfg, tk, item, onEditItem, onEditCost }: { cfg: TrackerC
             )}
           </div>
 
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+          <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
             <MonthsPanel tk={tk} overview={d} budget={budget} />
             <div className="space-y-4">
               <RemindersPanel cfg={cfg} tk={tk} reminders={d.reminders} currency={item.currency} onEdit={setEditingReminder} />
@@ -248,12 +250,14 @@ function RemindersPanel({ cfg, tk, reminders, currency, onEdit }: { cfg: Tracker
                     {r.amount !== null && <>, ≈ <Money value={r.amount} currency={currency} /></>}
                   </p>
                 </div>
-                <Button size="icon" variant="ghost" aria-label={tk("markDone", { name: title(r) })} disabled={done.isPending}
-                  onClick={() => done.mutate({ id: r.id }, { onSuccess: () => toast({ title: tk("reminderDone") }) })}><CheckCircle2 className="h-4 w-4" /></Button>
-                <Button size="icon" variant="ghost" aria-label={tk("editReminder", { name: title(r) })} onClick={() => onEdit(r)}><Pencil className="h-4 w-4" /></Button>
-                <ConfirmAction trigger={<Button size="icon" variant="ghost" aria-label={tk("deleteReminder", { name: title(r) })}><Trash2 className="h-4 w-4" /></Button>}
-                  title={tk("deleteReminder", { name: title(r) })} description={tk("deleteReminderText")} confirmLabel={t("common.delete")}
-                  onConfirm={() => del.mutate({ id: r.id })} />
+                <div className="-mr-2 flex shrink-0">
+                  <Button size="icon" variant="ghost" aria-label={tk("markDone", { name: title(r) })} disabled={done.isPending}
+                    onClick={() => done.mutate({ id: r.id }, { onSuccess: () => toast({ title: tk("reminderDone") }) })}><CheckCircle2 className="h-4 w-4" /></Button>
+                  <Button size="icon" variant="ghost" aria-label={tk("editReminder", { name: title(r) })} onClick={() => onEdit(r)}><Pencil className="h-4 w-4" /></Button>
+                  <ConfirmAction trigger={<Button size="icon" variant="ghost" aria-label={tk("deleteReminder", { name: title(r) })}><Trash2 className="h-4 w-4" /></Button>}
+                    title={tk("deleteReminder", { name: title(r) })} description={tk("deleteReminderText")} confirmLabel={t("common.delete")}
+                    onConfirm={() => del.mutate({ id: r.id })} />
+                </div>
               </li>
             );
           })}
@@ -268,7 +272,7 @@ function CostsPanel({ cfg, tk, costs, lastOdometer, onEdit }: { cfg: TrackerConf
   const { toast } = useToast();
   return (
     <Panel title={tk("costs")} description={cfg.odometer && lastOdometer !== null ? tk("lastOdometer", { km: formatNumber(lastOdometer, 0) }) : tk("costsText")}
-      bodyClassName={costs.length ? "p-0" : undefined}>
+      flush={costs.length > 0}>
       {costs.length ? (
         <>
         {/* Phones: one card per cost, amount always on screen. */}

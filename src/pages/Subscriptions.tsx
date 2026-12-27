@@ -68,7 +68,7 @@ function Body({ data }: { data: BillList }) {
       {groups.length === 0
         ? <Panel><p className="text-sm text-muted-foreground">{t("subscriptions.noneActive")}</p></Panel>
         : (
-          <Panel className="overflow-hidden" bodyClassName="p-0">
+          <Panel className="overflow-hidden" flush>
             {groups.map((g, i) => (
               <section key={g.title}>
                 <div className={cn("flex items-baseline justify-between gap-3 border-b border-border bg-muted/40 px-4 py-2.5 text-sm sm:px-5", i > 0 && "border-t")}>
@@ -84,10 +84,10 @@ function Body({ data }: { data: BillList }) {
           </Panel>
         )}
       {ended.length > 0 && (
-        <Panel title={t("subscriptions.ended", { count: ended.length })} bodyClassName="p-0"><List items={ended} muted /></Panel>
+        <Panel title={t("subscriptions.ended", { count: ended.length })} flush><List items={ended} muted /></Panel>
       )}
       {ignored.length > 0 && (
-        <Panel title={t("subscriptions.hiddenList", { count: ignored.length })} bodyClassName="p-0"><List items={ignored} muted action={restore} /></Panel>
+        <Panel title={t("subscriptions.hiddenList", { count: ignored.length })} flush><List items={ignored} muted action={restore} /></Panel>
       )}
     </div>
   );

@@ -27,7 +27,7 @@ const Markets = () => {
   return (
     <Page title={t("markets.title")} subtitle={t("markets.subtitle")} right={!!q.data?.items.length && <AddWatchDialog />}>
       {q.isLoading ? <LoadingRows rows={6} /> : q.error || !q.data ? <Panel><ErrorState error={q.error} onRetry={() => q.refetch()} /></Panel> : q.data.items.length ? (
-        <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-1 lg:grid-cols-2 xl:grid-cols-3">
           {q.data.items.map((w) => {
             const title = assetTitle(w.symbol);
             return (
@@ -51,7 +51,7 @@ const Markets = () => {
                   </div>
                   {w.history.length > 1 && <Sparkline data={w.history} up={w.history[w.history.length - 1].close >= w.history[0].close} />}
                 </div>
-                <div className="mt-3 flex items-center justify-between border-t border-border pt-3 text-xs text-muted-foreground">
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-x-3 border-t border-border pt-3 text-xs text-muted-foreground">
                   <span>{w.updated_at ? t("markets.updated", { when: formatRelative(w.updated_at) }) : t("markets.noPrice")}</span>
                   <Button variant="ghost" size="sm" className="h-8" onClick={() => setAlertFor(w)}>
                     <BellPlus /> {w.alerts ? t("markets.alertsCount", { count: w.alerts }) : t("markets.priceAlert")}

@@ -22,9 +22,12 @@ export function Page({ title, subtitle, right, children, wide }: { title: string
   );
 }
 
-/** Card panel with an optional heading row (exchange-app style: bold title, no divider). */
-export function Panel({ title, description, action, children, className, bodyClassName }: {
-  title?: ReactNode; description?: ReactNode; action?: ReactNode; children: ReactNode; className?: string; bodyClassName?: string;
+/**
+ * Card panel with an optional heading row (exchange-app style: bold title, no divider).
+ * `flush`: a list or table whose rows reach the card's edges and bring their own padding.
+ */
+export function Panel({ title, description, action, children, className, bodyClassName, flush }: {
+  title?: ReactNode; description?: ReactNode; action?: ReactNode; children: ReactNode; className?: string; bodyClassName?: string; flush?: boolean;
 }) {
   return (
     <section className={cn("card-soft rounded-lg border border-border bg-card", className)}>
@@ -37,7 +40,7 @@ export function Panel({ title, description, action, children, className, bodyCla
           {action && <div className="flex shrink-0 items-center gap-2">{action}</div>}
         </header>
       )}
-      <div className={cn("p-4 sm:p-5", bodyClassName)}>{children}</div>
+      <div className={cn(!flush && "p-4 sm:p-5", bodyClassName)}>{children}</div>
     </section>
   );
 }

@@ -43,7 +43,7 @@ export function ImportReview({ flow, onCancel }: { flow: Flow; onCancel: () => v
   const blocker = saveBlocker(flow.accounts), count = rowsToSave(review);
   const removing = kind === "holdings" && !review.keepMissing ? review.missing?.length ?? 0 : 0;
   return (
-    <Panel title={t("import.step2", { count: rows.length })} description={review.note || t("import.step2Text")} bodyClassName="p-0 sm:p-0">
+    <Panel title={t("import.step2", { count: rows.length })} description={review.note || t("import.step2Text")} flush>
       <fieldset disabled={draft.saving} className="min-w-0">
         <ReviewNotices review={review} accounts={flow.accounts} />
         <div className="relative overflow-x-auto modern-scrollbar">

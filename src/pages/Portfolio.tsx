@@ -59,7 +59,7 @@ const Portfolio = () => {
               </div>
             </Panel>
           </Tabs>
-          <Panel title={t("portfolio.assets")} description={t("portfolio.positions", { count: data.items.length })} bodyClassName="p-0">
+          <Panel title={t("portfolio.assets")} description={t("portfolio.positions", { count: data.items.length })} flush>
             {data.items.length ? <HoldingsTable items={data.items} /> : (
               <EmptyState icon={PieChart} title={t("portfolio.noAssets")}
                 text={t("portfolio.noAssetsText")}
@@ -282,7 +282,7 @@ function PurchasesPanel() {
   const { toast } = useToast();
   const unitLabel = (p: Purchase) => (p.unit === "g" ? ` ${t("portfolio.grams")}` : "");
   return (
-    <Panel title={t("portfolio.purchases")} description={t("portfolio.purchasesText")} bodyClassName={q.data?.items.length ? "p-0" : undefined}
+    <Panel title={t("portfolio.purchases")} description={t("portfolio.purchasesText")} flush={!!q.data?.items.length}
       action={<Button asChild size="sm" variant="outline"><Link to="/import?kind=purchases"><Plus /> {t("portfolio.addPurchases")}</Link></Button>}>
       <QueryState query={q} loading={<LoadingRows rows={3} />} isEmpty={(d) => !d.items.length} empty={(
         <EmptyState icon={ReceiptText} title={t("portfolio.noPurchases")} text={t("portfolio.noPurchasesText")}

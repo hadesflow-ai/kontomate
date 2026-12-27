@@ -104,7 +104,7 @@ const Connections = () => {
     <Page title={t("connections.title")} subtitle={t("connections.subtitle")} right={connected ? <SyncButton label={t("connections.syncAll")} /> : undefined}>
       <div className="space-y-4">
         {__DEMO__ && (
-          <div role="status" className="flex flex-col gap-3 rounded-lg border border-border bg-card p-4 card-soft sm:flex-row sm:items-center sm:justify-between">
+          <div role="status" className="flex flex-col gap-3 rounded-lg border border-border bg-card p-4 card-soft lg:flex-row lg:items-center lg:justify-between">
             <div>
               <p className="font-medium">{t("demo.connectTitle")}</p>
               <p className="text-sm text-muted-foreground">{t("demo.connectText")}</p>
@@ -134,7 +134,7 @@ function ConnectionList({ items, status: s }: { items: Connection[]; status: Con
   return (
     <>
       {!s.enable_banking && (
-        <section className="card-soft flex flex-col gap-3 rounded-lg border border-border bg-card p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
+        <section className="card-soft flex flex-col gap-3 rounded-lg border border-border bg-card p-4 sm:p-5 lg:flex-row lg:items-center lg:justify-between">
           <div className="min-w-0">
             <h2 className="text-[17px] font-semibold leading-tight">{t("connections.importTitle")}</h2>
             <p className="mt-1 text-sm text-muted-foreground">{t("connections.importText")}</p>
