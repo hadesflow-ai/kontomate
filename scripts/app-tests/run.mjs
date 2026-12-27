@@ -3,6 +3,7 @@
 // Chrome or Edge of this computer. One file per topic; every test has its own folder, server and browser window, and a
 // few run at once. No internet, no AI key: the AI is a scripted fake. Pass a part of a name to run only those files:
 // npm run test:app -- import
+// With --shots it saves a picture of every page instead (shots.mjs).
 //
 // What failed is in app-test-results/: a picture, the page's console and the server's log.
 import { spawn } from "node:child_process";
@@ -13,8 +14,8 @@ import { pathToFileURL } from "node:url";
 import { stripVTControlCharacters } from "node:util";
 import { closeAll, makeTemplate, openApp, openBrowser, results, root } from "./harness.mjs";
 
-const only = process.argv.slice(2);
-const files = fs.readdirSync(import.meta.dirname).filter((f) => f.endsWith(".test.mjs") && (!only.length || only.some((part) => f.includes(part))));
+const only = process.argv.slice(2), shots = only.includes("--shots");
+const files = shots ? ["shots.mjs"] : fs.readdirSync(import.meta.dirname).filter((f) => f.endsWith(".test.mjs") && (!only.length || only.some((part) => f.includes(part))));
 if (!files.length) { console.log("No test file has that name."); process.exit(1); }
 
 const run = (command) => new Promise((resolve, reject) => {
@@ -34,7 +35,7 @@ console.log(`ready after ${seconds(t0)}`);
 const tests = [];
 for (const file of files) {
   const { default: cases } = await import(pathToFileURL(path.join(import.meta.dirname, file)).href);
-  for (const [name, options, steps] of cases) tests.push({ file: file.replace(".test.mjs", ""), name, options, steps });
+  for (const [name, options, steps] of cases) tests.push({ file: file.split(".")[0], name, options, steps });
 }
 
 let failed = 0;
@@ -63,5 +64,6 @@ const queue = tests.map((t, i) => [t, i + 1]);
 const workers = Math.min(4, Math.max(1, Math.floor(os.availableParallelism() / 2)), tests.length);
 await Promise.all(Array.from({ length: workers }, async () => { for (let next = queue.shift(); next; next = queue.shift()) await runTest(...next); }));
 await closeAll();
+if (shots) console.log(`The pictures are in ${path.relative(root, path.join(results, "shots"))}.`);
 console.log(failed ? `\n${failed} of ${tests.length} tests FAILED (${seconds(t0)})` : `\nALL OK (${tests.length} tests, ${seconds(t0)})`);
 process.exit(failed ? 1 : 0);
