@@ -51,6 +51,8 @@ vite.config.ts.timestamp-*
 coverage/
 # Assistant benchmark output (scripts/assistant-bench.mjs)
 bench-results/
+# npm run test:app: what failed, and the pictures of --shots
+app-test-results/
 
 # Misc
 *.local

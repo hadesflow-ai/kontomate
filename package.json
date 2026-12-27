@@ -34,6 +34,7 @@
     "i18n:sql": "node scripts/gen-sql-messages.mjs",
     "test:i18n": "node scripts/check-i18n.mjs",
     "test:ui": "node scripts/test-ui.mjs",
+    "test:app": "node scripts/app-tests/run.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.app.json && tsc -p tsconfig.desktop.json",
     "build:desktop": "vite build && node scripts/build-desktop.mjs",
     "start": "npm run build:desktop && electron .",
