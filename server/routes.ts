@@ -72,6 +72,13 @@ export interface RouteDeps {
 export function createRoutes({ db, files, lock, ai: aiSettings, connections, mcp, update, version = "", onCall, dialogWaitMs = DIALOG_WAIT_MS, makeAi = createAi, log = () => {} }: RouteDeps): Record<string, Handler> {
   const ok = (body: unknown = { ok: true }): Result => [200, body];
   const fail = (code: string, status = 400): Result => [status, { error: code }];
+  /** The code of a plain Error ("restore_too_big"). What the system says about a file or folder goes to the log: then `other`. */
+  const codeOr = (e: unknown, start: string, other: string): string => {
+    const said = e instanceof Error ? e.message : String(e);
+    if (said.startsWith(start)) return said;
+    log(`${other}: ${said}`);
+    return other;
+  };
   /** The AI client, or ai_not_configured. Errors from the provider become their codes (502). */
   const withAi = async (run: (ai: Ai) => Promise<unknown>): Promise<Result> => {
     const cfg = await aiSettings?.get();
@@ -219,7 +226,7 @@ export function createRoutes({ db, files, lock, ai: aiSettings, connections, mcp
         // A backup from the list (by name), or a file the user picks. The app restarts to load it.
         if (!desktop) return fail("not_available");
         const restore = (file: string): Result => {
-          try { requestRestore(files.appDir, file, version); } catch (e) { return fail((e as Error).message); }
+          try { requestRestore(files.appDir, file, version); } catch (e) { return fail(codeOr(e, "restore_", "restore_failed")); }
           setTimeout(() => desktop.restart(), 300);
           return ok({ restarting: true });
         };
@@ -236,29 +243,30 @@ export function createRoutes({ db, files, lock, ai: aiSettings, connections, mcp
         const move = (target: string): Result => {
           setTimeout(() => desktop.restart(() => {
             try { moveAppDir(desktop.baseDir, from, target); } catch (e) {
-              writeFileSafe(path.join(from, "move-error"), e instanceof Error && e.message.startsWith("move_") ? e.message : "move_copy_failed");
+              writeFileSafe(path.join(from, "move-error"), codeOr(e, "move_", "move_copy_failed"));
             }
           }), 300);
           return ok({ restarting: true, target });
         };
-        const refused = (target: string): Result | null => {
-          try { checkMoveTarget(from, target, desktop.baseDir); return null; } catch (e) { return fail((e as Error).message); }
-        };
+        const cant = (e: unknown): Result => fail(codeOr(e, "move_", "move_copy_failed"));
         const p = pendingMove;
         pendingMove = null;
         if (b.action === "move_confirm") {
           // The folder the user already picked, after they agreed to a cloud-synced place.
           if (!p || Date.now() > p.expires) return fail("move_expired");
-          return refused(p.target) ?? move(p.target);
+          try { checkMoveTarget(from, p.target, desktop.baseDir); } catch (e) { return cant(e); }
+          return move(p.target);
         }
         return inDialog(async () => {
           const chosen = await desktop.pickFolder();
           if (!chosen) return ok({ cancelled: true });
-          // An empty folder, the default place or the current one is used as it is; otherwise a KontoMate folder inside.
-          const asIs = !fs.existsSync(chosen) || fs.readdirSync(chosen).length === 0 || same(chosen, desktop.baseDir) || same(chosen, from);
-          const target = asIs ? chosen : path.join(chosen, "KontoMate");
-          const no = refused(target);
-          if (no) return no;
+          let target = chosen;
+          try {
+            // An empty folder, the default place or the current one is used as it is; otherwise a KontoMate folder inside.
+            const asIs = !fs.existsSync(chosen) || fs.readdirSync(chosen).length === 0 || same(chosen, desktop.baseDir) || same(chosen, from);
+            if (!asIs) target = path.join(chosen, "KontoMate");
+            checkMoveTarget(from, target, desktop.baseDir);
+          } catch (e) { return cant(e); }
           const cloud = cloudFolder(target);
           if (!cloud) return move(target);
           pendingMove = { target, expires: Date.now() + 5 * 60_000 };
@@ -336,7 +344,6 @@ export function createRoutes({ db, files, lock, ai: aiSettings, connections, mcp
         }
       } catch (e) {
         if (e instanceof KeyError) return fail(e.message);
-        if (e instanceof Error && e.message === "invalid_private_key") return fail("invalid_private_key");
         const f = connectionFailure(e);
         if (f) { log(`connections: ${f[1]}`); return fail(f[1], f[0]); }
         throw e;

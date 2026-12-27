@@ -1697,7 +1697,7 @@ const en = {
   "error.invalid_action": "Invalid action",
   "error.invalid_country": "Choose a country.",
   "error.invalid_state": "This bank approval is too old or was already used. Start again from KontoMate.",
-  "error.internal": "Internal error",
+  "error.internal_error": "Something went wrong in KontoMate. Try again. If it keeps happening, restart the app.",
   "error.invalid_import_kind": "Invalid import type",
   "error.import_too_long": "This statement is too long for one import (at most 10 PDF pages or 300 CSV rows). Download it month by month.",
   "error.import_file_types": "PDF, CSV, Excel, XML or a photo only",

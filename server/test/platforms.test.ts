@@ -188,6 +188,29 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
   check("…and the connection shows it after the sync", result.ok === false && result.error === "sync_incomplete:Trading 212" && !!result.stored && done[0][0] === "sync.store" && !("incomplete" in done[0][1]) && done.length > 1 && JSON.stringify(done[1][1]).includes("sync_incomplete:Trading 212"), { result, done: done.map((d) => d[0]) });
 }
 
+// --- What a failed sync says -------------------------------------------------------------------------------------------------
+{
+  const env = { KRAKEN_API_KEY: "k", KRAKEN_API_SECRET: btoa("secret") };
+  /** One sync of Kraken with an answer or a database that fails: what is noted for the user, and what is logged. */
+  const said = async (handler: Handler, stored: () => unknown = () => ({})) => {
+    const logged: string[] = [];
+    await read(fetchKraken, env, handler);
+    const db = { internal: async (method: string) => (method === "sync.store" ? stored() : {}) } as unknown as Db;
+    const [r] = await runSync(db, env as unknown as Env, "kraken", undefined, null, (m) => logged.push(m));
+    return { error: r.error, logged: logged.join("\n") };
+  };
+  const fine: Handler = (c) => c.path.endsWith("Balance") ? json({ error: [], result: { XXBT: "0.5" } }) : json({ error: ["EGeneral:Permission denied"] });
+  const failing = (code: string, message: string) => () => { throw Object.assign(new Error(message), { code }); };
+  let r = await said(fine, failing("22P02", 'invalid input syntax for type numeric: "x"'));
+  check("a value the database refuses: a text for the user, the reason in the log", r.error === "service_bad_answer:Kraken" && r.logged.includes("invalid input syntax"), r);
+  r = await said(fine, () => { throw new TypeError("Cannot read properties of undefined (reading 'map')"); });
+  check("…the same for a mistake in the code", r.error === "service_bad_answer:Kraken" && r.logged.includes("reading 'map'"), r);
+  r = await said(fine, failing("P0001", "invalid_asset_class"));
+  check("…a code of the database stays", r.error === "invalid_asset_class" && !r.logged, r);
+  r = await said((c) => c.path.endsWith("Balance") ? json({ error: ["EGeneral:Temporary lockout"] }) : fine(c));
+  check("…and so do the platform's own words", r.error === "Kraken: EGeneral:Temporary lockout", r);
+}
+
 // --- Interactive Brokers, eToro ------------------------------------------------------------------------------------------
 {
   const env = { IBKR_FLEX_TOKEN: "secret-token", IBKR_FLEX_QUERY_ID: "1" };

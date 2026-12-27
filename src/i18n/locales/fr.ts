@@ -1698,7 +1698,7 @@ const fr: Messages = {
   "error.invalid_action": "Action non valide",
   "error.invalid_country": "Choisissez un pays.",
   "error.invalid_state": "Cette autorisation bancaire est trop ancienne ou déjà utilisée. Recommencez depuis KontoMate.",
-  "error.internal": "Erreur interne",
+  "error.internal_error": "Un problème est survenu dans KontoMate. Réessayez. Si cela se répète, redémarrez l’application.",
   "error.invalid_import_kind": "Type d’import non valide",
   "error.import_too_long": "Ce relevé est trop long pour un import (au plus 10 pages PDF ou 300 lignes CSV). Téléchargez-le mois par mois.",
   "error.import_file_types": "PDF, CSV, Excel, XML ou une photo uniquement",

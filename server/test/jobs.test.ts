@@ -46,7 +46,8 @@ check("online again, it happens at once: only what failed, and only once", asked
 asked.length = 0;
 await j.minutes(5 * 60, 5);
 check("…and the next one is the regular one", asked.length === 1 && asked[0] === undefined, asked);
-answer = () => [{ provider: "binance", ok: false, error: "binance_http_500" }, { provider: "enable_banking", ok: false, error: "eb_bank_rate_limited" }, { provider: "kraken", ok: true }];
+answer = () => [{ provider: "binance", ok: false, error: "binance_http_500" }, { provider: "enable_banking", ok: false, error: "eb_bank_rate_limited" },
+  { provider: "enable_banking", ok: false, error: "sync_incomplete:Two" }, { provider: "kraken", ok: true }];
 await j.minutes(6 * 60, 5);
 asked.length = 0;
 await j.minutes(4 * 60, 5);

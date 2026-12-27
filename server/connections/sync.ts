@@ -10,6 +10,7 @@ import {
   type PsuContext,
 } from "./enablebanking";
 import type { DirectionStats } from "./bank-payments";
+import { ApiError, loggedError, shownError } from "./errors";
 import { hideIbans, shortIban } from "./iban";
 import { binanceConfigured, fetchBinance } from "./platforms/binance";
 import { trading212Configured, fetchTrading212 } from "./platforms/trading212";
@@ -96,14 +97,33 @@ async function store(db: Db, batch: SyncBatch) {
   return (await db.internal("sync.store", batch as unknown as Record<string, unknown>)) as Record<string, unknown>;
 }
 
-async function markError(db: Db, provider: Provider, externalId: string, error: unknown, expired = false, retryAfterHours = 0) {
-  const message = error instanceof Error ? error.message : String(error);
+type Log = (m: string) => void;
+
+/**
+ * Notes a failed sync for the connection's card and the notification, and returns what they say. A failure nobody planned
+ * for is most likely an answer in another shape than before: they say that, and the log says what happened.
+ */
+async function markError(
+  { db, log, provider, externalId, name }: { db: Db; log: Log; provider: Provider; externalId: string; name: string },
+  error: unknown, expired = false, retryAfterHours = 0,
+) {
+  const known = typeof error === "string" ? error : shownError(error);
+  if (known === null) log(`sync ${name}: ${loggedError(error)}`);
+  const message = known ?? `service_bad_answer:${name}`;
   try {
     await db.internal("sync.error", { provider, external_id: externalId, error: message, expired, retry_after_hours: retryAfterHours });
   } catch (e) {
-    console.error("sync.error failed:", e instanceof Error ? e.message : e);
+    log(`sync ${name}: the error wasn't noted: ${loggedError(e)}`);
   }
   return message;
+}
+
+/** One account failed, the others were read. A code leaves no room for the account's name, so then the log has the reason. */
+function accountError(account: string, error: unknown, log: Log): string {
+  const said = shownError(error);
+  if (said && !/^[a-z0-9_]+(:|$)/.test(said)) return `${account}: ${said}`;
+  log(`sync, one account of the bank: ${loggedError(error)}`);
+  return `sync_incomplete:${account}`;
 }
 
 /** Legal names a bank puts as the "payee" of its own card lines and fees. */
@@ -114,10 +134,11 @@ const selfNames = (institution: string | null, name: string) =>
   [institution, name, ...(BANK_SELF_NAMES[(institution || name).toLowerCase()] ?? [])].filter((n): n is string => !!n);
 
 /** Sync one bank consent (all its accounts). What was read is stored, also when the bank stops answering in between. */
-export async function syncBankSession(db: Db, env: Env, s: BankSession, daysBack: number, psu?: PsuContext): Promise<SyncResult> {
+export async function syncBankSession(db: Db, env: Env, s: BankSession, daysBack: number, psu?: PsuContext, log: Log = console.error): Promise<SyncResult> {
   const name = s.institution || s.name;
   const failed = (error: string, more: Partial<SyncResult> = {}): SyncResult => ({ provider: "enable_banking", name, ok: false, error, ...more });
-  const note = (error: unknown, expired = false, retryAfterHours = 0) => markError(db, "enable_banking", s.session_id, error, expired, retryAfterHours);
+  const note = (error: unknown, expired = false, retryAfterHours = 0) =>
+    markError({ db, log, provider: "enable_banking", externalId: s.session_id, name }, error, expired, retryAfterHours);
   // Only Enable Banking's session codes mean the consent is over. Another 401/403 (for example a problem with
   // the app's own key) is an error to fix, not a reason to ask every user to reconnect their bank.
   const noteStop = (error: unknown) => isBankRateLimited(error) ? note("eb_bank_rate_limited", false, BANK_RATE_LIMIT_HOURS) : note(error, isDeadSession(error));
@@ -137,7 +158,7 @@ export async function syncBankSession(db: Db, env: Env, s: BankSession, daysBack
     let stop: unknown = null;
     let failure: { account: string; error: unknown } | null = null;
     // Every account hidden (by the user, or unshared): nothing to read, and nothing to report as "not shared".
-    if (!s.accounts.length) throw new Error("eb_no_accounts");
+    if (!s.accounts.length) throw new ApiError("eb_no_accounts");
     for (const a of s.accounts) {
       const title = hideIbans(a.name), end = shortIban(a.iban)?.slice(2) ?? "", label = title.endsWith(end) ? title : `${title} ${end}`;
       const read = await fetchBankAccount(env, a, { from: readFrom(a, daysBack), upgrade: a.needs_full_read }, psu);
@@ -155,7 +176,7 @@ export async function syncBankSession(db: Db, env: Env, s: BankSession, daysBack
     if (!accounts.length) {
       if (stop || failure) throw stop ?? failure?.error;
       // Every account refused: temporary if they were read before; otherwise the bank doesn't share them.
-      throw new Error(refused.length ? "eb_bank_unavailable" : "eb_accounts_not_shared");
+      throw new ApiError(refused.length ? "eb_bank_unavailable" : "eb_accounts_not_shared");
     }
     const stored = await store(db, {
       provider: "enable_banking",
@@ -167,7 +188,7 @@ export async function syncBankSession(db: Db, env: Env, s: BankSession, daysBack
     const more = { stored, skipped: unknown.map((a) => hideIbans(a.name)), directions };
     // Noted after storing, which marks the connection as fine.
     if (stop) return failed(await noteStop(stop), more);
-    const problem = failure ? `${failure.account}: ${failure.error instanceof Error ? failure.error.message : failure.error}`
+    const problem = failure ? accountError(failure.account, failure.error, log)
       : refused.length ? "eb_bank_unavailable"
       : txRefused.length ? `eb_transactions_not_shared:${txRefused.join(", ")}`
       : cut.length ? `eb_history_incomplete:${cut.join(", ")}` : null;
@@ -178,7 +199,7 @@ export async function syncBankSession(db: Db, env: Env, s: BankSession, daysBack
 }
 
 /** connectionId: one bank only (its id in connections), e.g. the Sync button on a bank's card. */
-export async function runSync(db: Db, userEnv: Env, only?: Provider | null, psu?: PsuContext, connectionId?: number | null): Promise<SyncResult[]> {
+export async function runSync(db: Db, userEnv: Env, only?: Provider | null, psu?: PsuContext, connectionId?: number | null, log: Log = console.error): Promise<SyncResult[]> {
   const configured = configuredProviders(userEnv);
   const results: SyncResult[] = [];
   if (connectionId) only = "enable_banking";
@@ -187,19 +208,20 @@ export async function runSync(db: Db, userEnv: Env, only?: Provider | null, psu?
   if (want("enable_banking")) {
     const sessions = (await db.internal("connections.bank_sessions", connectionId ? { id: connectionId } : {})) as { items: BankSession[]; days_back?: number };
     for (const s of sessions.items ?? []) {
-      results.push(await syncBankSession(db, userEnv, s, sessions.days_back ?? 90, psu));
+      results.push(await syncBankSession(db, userEnv, s, sessions.days_back ?? 90, psu, log));
     }
   }
 
   for (const [provider, { name, fetch: read }] of Object.entries(PLATFORM_READERS) as [PlatformProvider, (typeof PLATFORM_READERS)[PlatformProvider]][]) {
     if (!want(provider)) continue;
+    const note = (error: unknown) => markError({ db, log, provider, externalId: "default", name }, error);
     try {
       const { incomplete, ...batch } = await read(userEnv);
       const stored = await store(db, batch);
       // Noted after storing, which marks the connection as fine.
-      results.push(incomplete ? { provider, name, ok: false, error: await markError(db, provider, "default", new Error(incomplete)), stored } : { provider, name, ok: true, stored });
+      results.push(incomplete ? { provider, name, ok: false, error: await note(incomplete), stored } : { provider, name, ok: true, stored });
     } catch (error) {
-      results.push({ provider, name, ok: false, error: await markError(db, provider, "default", error) });
+      results.push({ provider, name, ok: false, error: await note(error) });
     }
   }
   return results;
