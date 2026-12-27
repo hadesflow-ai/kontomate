@@ -27,8 +27,11 @@ function localeMarks() {
   return marks.get(locale)!;
 }
 
-/** Currencies as people write them next to an amount. No words for thousands or millions: those must stay an error. */
-const WORD = "(?:\\p{Sc}|[A-Z]{3,4}|[Ee]uros?|eur|евро|лева?|лв\\.?|zł|le[iuj]|L|Kč|Ft|kr\\.?)";
+/**
+ * Currencies as people write them next to an amount. No words for thousands or millions: those must stay an error. No
+ * leva either: Bulgaria uses the euro, and 100 leva aren't 100 euros.
+ */
+const WORD = "(?:\\p{Sc}|(?!BGN|LEV)[A-Z]{3,4}|[Ee]uros?|eur|евро|zł|le[iuj]|L|Kč|Ft|kr\\.?)";
 const WORD_BEFORE = new RegExp(`^([-+]?) ?${WORD} ?`, "u"), WORD_BEHIND = new RegExp(` ?${WORD}$`, "u");
 
 /**

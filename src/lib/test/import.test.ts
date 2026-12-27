@@ -193,8 +193,8 @@ for (const [name, accounts, to, over, want] of [
   ["of two accounts for the same money, the user's", [eur, pocket(13, "EUR")], "13", { currency: "EUR" }, "13"],
   ["without a currency the user's choice counts", [eur, usd], "11", { currency: null }, "11"],
   ["and then the first with that IBAN", [other, eur, usd], "1", { currency: null }, "10 by IBAN"],
-  ["a Bulgarian account in leva is the one in euros now", [other, pocket(14, "EUR", "BG…5501")], "1", { currency: "BGN", iban: "BG…5501" }, "14 by IBAN"],
-  ["and the other way round until it is switched", [other, pocket(14, "BGN", "BG…5501")], "new", { currency: "EUR", iban: "BG…5501" }, "14 by IBAN"],
+  ["a statement in leva is from the account that is in euros now", [other, pocket(14, "USD", "BG…5501"), pocket(15, "EUR", "BG…5501")], "1", { currency: "BGN", iban: "BG…5501" }, "15 by IBAN"],
+  ["next to the connected account, statements go where the others are", [{ ...pocket(16, "EUR"), provider: "enable_banking" }, eur], "1", { currency: "EUR" }, "10 by IBAN"],
 ] as [string, Account[], string, Body, string][]) {
   const got = await goes(accounts, to, over);
   check(name, got === want, got);
@@ -239,9 +239,12 @@ await saveReview(flow);
 check("an old statement in leva keeps its currency in a euro account", JSON.stringify((sent("transactions.import")[0].params.rows as Body[]).map((r) => r.currency)) === '["BGN","USD"]', sent("transactions.import")[0].params.rows);
 setDraft({ newAccount: { bank: "DSK", name: "New", kind: "bank", currency: null } });
 await read({ currency: "BGN", rows: lines }, "new");
-check("a new account takes the statement's currency", getDraft().newAccount.currency === null && getDraft().review?.currency === "BGN");
 await saveReview(flow);
-check("and is created with it", (sent("transactions.import")[0].params.new_account as Body).currency === "BGN", sent("transactions.import")[0].params.new_account);
+check("a new account for it is in euros", (sent("transactions.import")[0].params.new_account as Body).currency === "EUR", sent("transactions.import")[0].params.new_account);
+setDraft({ newAccount: { bank: "DSK", name: "New", kind: "bank", currency: null } });
+await read({ currency: "USD", rows: lines }, "new");
+await saveReview(flow);
+check("another currency becomes the new account's", (sent("transactions.import")[0].params.new_account as Body).currency === "USD", sent("transactions.import")[0].params.new_account);
 /** What a save sends as currencies: the new account's, the rows', the closing balance's. */
 const currencies = async (over: Body, to: string, change?: () => void) => {
   setDraft({ newAccount: { bank: "DSK", name: "New", kind: "bank", currency: "EUR" } });

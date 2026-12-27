@@ -76,9 +76,11 @@ const targetIsCard = (accounts: Account[]) => (draft.account === "new" ? draft.n
 /** Whether it is known where the file goes. */
 export const targetReady = (accounts: Account[]) => (draft.kind !== "transactions" ? !!draft.platform.trim()
   : draft.account === "new" ? !!draft.newAccount.bank.trim() && !!draft.newAccount.name.trim() : !!targetAccount(accounts));
+/** What the account of a statement in this currency is in: leva are euros now. */
+const heldIn = (currency: string | null | undefined) => (currency === "BGN" ? "EUR" : currency);
 /** The currency of the account a statement goes into; a new one has the statement's until the user picks one. */
 export const accountCurrency = (accounts: Account[]) =>
-  (draft.account === "new" ? draft.newAccount.currency ?? draft.review?.currency : targetAccount(accounts)?.currency) ?? "EUR";
+  (draft.account === "new" ? draft.newAccount.currency ?? heldIn(draft.review?.currency) : targetAccount(accounts)?.currency) ?? "EUR";
 /** The currency of the statement's amounts, whatever the account's is: the user's correction, else as it was read. An account in another one gets them converted. */
 export const amountsCurrency = (accounts: Account[]) => draft.review?.amountsIn ?? draft.review?.currency ?? accountCurrency(accounts);
 
@@ -201,14 +203,12 @@ function toReview(kind: Kind, reads: { name: string; sha256: string; answer: Ext
 }
 
 /**
- * The account a statement is from. One IBAN can hold several currencies (Revolut), so its currency decides with it; a
- * Bulgarian account in leva and in euros is the same one, before and after the switch. Of several, the user's choice.
+ * The account a statement is from. One IBAN can hold several currencies (Revolut), so its currency decides with it. Of
+ * several, the user's choice, else the one statements go into rather than the connected one.
  */
 function accountOf({ iban, currency }: Review, accounts: Account[]): Account | undefined {
-  const same = accounts.filter((a) => iban && shortIban(a.iban) === iban);
-  const exact = same.filter((a) => !currency || a.currency === currency);
-  const fits = exact.length || !iban?.startsWith("BG") ? exact : same.filter((a) => [a.currency, currency].every((c) => c === "BGN" || c === "EUR"));
-  return fits.find((a) => String(a.id) === draft.account) ?? fits[0];
+  const fits = accounts.filter((a) => iban && shortIban(a.iban) === iban && (!currency || a.currency === heldIn(currency)));
+  return fits.find((a) => String(a.id) === draft.account) ?? fits.find((a) => a.provider === "import") ?? fits[0];
 }
 
 /** The account stays the user's choice; the statement only helps: its IBAN picks the matching account, its bank fills in a new one. */
