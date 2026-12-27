@@ -41,23 +41,25 @@ for (const file of files) {
 let failed = 0;
 const LIMIT_MS = 180_000;
 async function runTest({ file, name, options, steps }, id) {
-  const since = Date.now();
+  const since = Date.now(), wrong = [];
   let app, timer;
+  const limit = new Promise((_, no) => { timer = setTimeout(() => no(new Error(`not done after ${LIMIT_MS / 1000} s`)), LIMIT_MS); });
   try {
     app = await openApp(`${file}-${id}`, options);
-    await Promise.race([app.start().then(() => steps(app)), new Promise((_, no) => { timer = setTimeout(() => no(new Error(`not done after ${LIMIT_MS / 1000} s`)), LIMIT_MS); })]);
-    if (app.wrong().length) throw new Error(`the steps worked, but:\n${app.wrong().join("\n")}`);
-    console.log(`✓ ${file}: ${name} (${seconds(since)})`);
+    await Promise.race([app.start().then(() => steps(app)), limit]);
   } catch (e) {
+    const line = e.stack?.match(/[\w-]+\.test\.mjs:\d+/)?.[0];
+    wrong.push(stripVTControlCharacters(e.message).trim(), ...(line ? [`(${line})`] : []));
+  }
+  clearTimeout(timer);
+  if (app) wrong.push(...new Set(app.wrong().map((text) => text.split("\n")[0]))); // the rest is in the files
+  if (wrong.length) {
     failed += 1;
     const to = path.join(results, `${file}-${id}`);
     await app?.evidence(to);
-    const line = e.stack?.match(/[\w-]+\.test\.mjs:\d+/)?.[0];
-    console.log(`✗ ${file}: ${name} (${seconds(since)})\n${stripVTControlCharacters(e.message)}${line ? `\n(${line})` : ""}\nsee ${path.relative(root, to)}`.replaceAll("\n", "\n   "));
-  } finally {
-    clearTimeout(timer);
-    await app?.close();
-  }
+    console.log([`✗ ${file}: ${name} (${seconds(since)})`, ...wrong, `see ${path.relative(root, to)}`].join("\n").replaceAll("\n", "\n   "));
+  } else console.log(`✓ ${file}: ${name} (${seconds(since)})`);
+  await app?.close();
 }
 
 const queue = tests.map((t, i) => [t, i + 1]);
