@@ -1678,6 +1678,7 @@ const es: Messages = {
   "error.invalid_number": "Número no válido: {param}",
   "error.invalid_frequency": "Frecuencia no válida",
   "error.invalid_currency": "Divisa no válida: {param}",
+  "error.use_euro": "Bulgaria ya usa el euro. Introduce el importe en euros: 1 euro son 1,95583 levas.",
   "error.invalid_status": "Estado no válido",
   "error.invalid_metric": "Indicador no válido",
   "error.invalid_month": "Mes no válido (AAAA-MM)",

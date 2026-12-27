@@ -1678,6 +1678,7 @@ const bg: Messages = {
   "error.invalid_number": "Невалидно число: {param}",
   "error.invalid_frequency": "Невалидна честота",
   "error.invalid_currency": "Невалидна валута: {param}",
+  "error.use_euro": "България вече е с евро. Въведете сумата в евро: 1 евро е 1,95583 лева.",
   "error.invalid_status": "Невалиден статус",
   "error.invalid_metric": "Невалиден показател",
   "error.invalid_month": "Невалиден месец (YYYY-MM)",

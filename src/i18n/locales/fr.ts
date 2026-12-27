@@ -1678,6 +1678,7 @@ const fr: Messages = {
   "error.invalid_number": "Nombre non valide : {param}",
   "error.invalid_frequency": "Fréquence non valide",
   "error.invalid_currency": "Devise non valide : {param}",
+  "error.use_euro": "La Bulgarie est passée à l’euro. Saisissez le montant en euros : 1 euro vaut 1,95583 lev.",
   "error.invalid_status": "Statut non valide",
   "error.invalid_metric": "Indicateur non valide",
   "error.invalid_month": "Mois non valide (AAAA-MM)",

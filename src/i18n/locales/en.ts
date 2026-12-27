@@ -1677,6 +1677,7 @@ const en = {
   "error.invalid_number": "Invalid number: {param}",
   "error.invalid_frequency": "Invalid frequency",
   "error.invalid_currency": "Invalid currency: {param}",
+  "error.use_euro": "Bulgaria uses the euro now. Enter the amount in euros: 1 euro is 1.95583 leva.",
   "error.invalid_status": "Invalid status",
   "error.invalid_metric": "Invalid measure",
   "error.invalid_month": "Invalid month (YYYY-MM)",

@@ -1678,6 +1678,7 @@ const de: Messages = {
   "error.invalid_number": "Ungültige Zahl: {param}",
   "error.invalid_frequency": "Ungültige Häufigkeit",
   "error.invalid_currency": "Ungültige Währung: {param}",
+  "error.use_euro": "Bulgarien hat jetzt den Euro. Gib den Betrag in Euro ein: 1 Euro sind 1,95583 Lew.",
   "error.invalid_status": "Ungültiger Status",
   "error.invalid_metric": "Ungültige Kennzahl",
   "error.invalid_month": "Ungültiger Monat (JJJJ-MM)",

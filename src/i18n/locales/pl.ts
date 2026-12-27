@@ -1678,6 +1678,7 @@ const pl: Messages = {
   "error.invalid_number": "Nieprawidłowa liczba: {param}",
   "error.invalid_frequency": "Nieprawidłowa częstotliwość",
   "error.invalid_currency": "Nieprawidłowa waluta: {param}",
+  "error.use_euro": "W Bułgarii obowiązuje już euro. Podaj kwotę w euro: 1 euro to 1,95583 lewa.",
   "error.invalid_status": "Nieprawidłowy status",
   "error.invalid_metric": "Nieprawidłowy wskaźnik",
   "error.invalid_month": "Nieprawidłowy miesiąc (RRRR-MM)",

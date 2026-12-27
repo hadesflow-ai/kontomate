@@ -1678,6 +1678,7 @@ const ro: Messages = {
   "error.invalid_number": "Număr nevalid: {param}",
   "error.invalid_frequency": "Frecvență nevalidă",
   "error.invalid_currency": "Monedă nevalidă: {param}",
+  "error.use_euro": "Bulgaria folosește acum euro. Introdu suma în euro: 1 euro înseamnă 1,95583 leva.",
   "error.invalid_status": "Stare nevalidă",
   "error.invalid_metric": "Indicator nevalid",
   "error.invalid_month": "Lună nevalidă (AAAA-LL)",
