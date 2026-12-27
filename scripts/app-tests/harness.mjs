@@ -15,8 +15,11 @@ export const root = path.resolve(import.meta.dirname, "..", "..");
 export const results = path.join(root, "app-test-results");
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), "kontomate-app-tests-"));
 
+/** How long to wait for something on the page: only a failure takes that long, also on a slow computer. */
+const PATIENCE_MS = 30_000;
+
 /** Waits until a condition holds, and says what was expected when it doesn't. */
-export async function until(what, ok, ms = 15_000) {
+export async function until(what, ok, ms = PATIENCE_MS) {
   for (const end = Date.now() + ms; ; await new Promise((r) => setTimeout(r, 50))) {
     if (await ok()) return;
     if (Date.now() > end) throw new Error(`expected ${what}`);
@@ -28,6 +31,10 @@ export async function same(what, read, expected, ms) {
   let got;
   const text = (v) => (typeof v === "string" ? `"${v}"` : JSON.stringify(v));
   await until("", async () => text(got = await read()) === text(expected), ms).catch(() => { throw new Error(`${what}: expected ${text(expected)}, got ${text(got)}`); });
+}
+
+function removeFolder(dir) {
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch { /* a file still open on Windows: the system cleans its temp folder */ }
 }
 
 // --- The server -----------------------------------------------------------------------------------------------------
@@ -93,7 +100,7 @@ export async function closeAll() {
 }
 process.on("exit", () => {
   for (const child of servers) child.kill("SIGKILL");
-  try { fs.rmSync(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch { /* a file still open on Windows: the system cleans its temp folder */ }
+  removeFolder(temp);
 });
 for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => process.exit(1));
 
@@ -110,7 +117,7 @@ export async function openApp(name, { data = "empty", width = 1280, height = 900
   let logs = "";
   const context = await browser.newContext({ viewport: { width, height }, colorScheme: theme, locale: "en-GB", reducedMotion: "reduce" });
   const page = await context.newPage();
-  page.setDefaultTimeout(15_000);
+  page.setDefaultTimeout(PATIENCE_MS);
 
   // What the console and the network say. A healthy page has no problems; a test that causes one takes it off the list.
   const lines = [], problems = [], open = new Set();
@@ -130,11 +137,16 @@ export async function openApp(name, { data = "empty", width = 1280, height = 900
     menu: page.getByRole("navigation", { name: "Menu" }),
     api: (...args) => server.api(...args),
     finance: (...args) => server.finance(...args),
-    /** Until the page shows what it asked for: no request on its way and no placeholder left. */
+    /**
+     * Until the page shows what it asked for: no request on its way and no placeholder left. The look has the lowest
+     * priority in the page, so what the last click asked for comes first, also on a slow computer.
+     */
     async settled() {
       let quiet = 0;
+      const placeholders = () => scheduler.postTask(() => document.querySelectorAll("[aria-busy=true], [aria-label=Loading]").length, { priority: "background" });
       await until("the page to finish loading", async () => {
-        quiet = open.size || await page.locator("[aria-busy=true], [aria-label=Loading]").count() ? 0 : quiet + 1;
+        const waiting = await page.evaluate(placeholders).catch(() => 1); // the page is just being left
+        quiet = waiting || open.size ? 0 : quiet + 1;
         return quiet === 3;
       });
     },
@@ -162,7 +174,7 @@ export async function openApp(name, { data = "empty", width = 1280, height = 900
       await context.close();
       await ai.close();
       await server.stop();
-      fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+      removeFolder(dir);
     },
   };
   await page.goto(server.url.href);

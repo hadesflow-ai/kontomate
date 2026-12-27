@@ -16,7 +16,7 @@ async function copies({ page, menu, finance, api, dir }) {
 
   // The day's own backup is made ten seconds after the start; this one comes on top.
   const panel = main.locator("#backups"), backups = async () => (await api("backup", { action: "status" })).backups.map((b) => b.name);
-  await until("the day's first backup", async () => (await backups()).length === 1, 30_000);
+  await until("the day's first backup", async () => (await backups()).length === 1);
   const [first] = await backups();
   await panel.getByRole("button", { name: "Back up now" }).click();
   await page.getByText("Backup saved", { exact: true }).first().waitFor();

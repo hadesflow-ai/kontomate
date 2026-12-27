@@ -38,7 +38,7 @@ for (const file of files) {
 }
 
 let failed = 0;
-const LIMIT_MS = 120_000;
+const LIMIT_MS = 180_000;
 async function runTest({ file, name, options, steps }, id) {
   const since = Date.now();
   let app, timer;

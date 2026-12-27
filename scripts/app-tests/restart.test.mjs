@@ -19,6 +19,7 @@ async function restart({ page, menu, settled, restart, finance }) {
   await same("the theme", () => page.locator("html").getAttribute("class"), "dark");
   await same("the language", async () => [await page.locator("html").getAttribute("lang"), (await finance("settings.get")).settings.language], ["de", "de"]);
   await sidebar.getByRole("button", { name: "Beträge anzeigen" }).waitFor();
+  await main.getByText("****", { exact: true }).first().waitFor();
   await same("amounts on the dashboard", async () => (await main.innerText()).match(/\d\s?€|€\s?\d/g), null);
   await same("the last payment", async () => (await finance("transactions.list", { from: "2026-01-15", to: "2026-01-15" })).items.map((t) => `${t.description} ${t.amount}`), ["Typed in last -12.34"]);
 }

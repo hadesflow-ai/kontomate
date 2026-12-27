@@ -12,7 +12,7 @@ const amounts = (page) => page.evaluate(() => {
 });
 
 async function hidden(app) {
-  const { page, finance } = app, click = (name) => page.getByRole("complementary").getByRole("button", { name }).click();
+  const { page, settled, finance } = app, click = (name) => page.getByRole("complementary").getByRole("button", { name }).click();
   const lists = await Promise.all(["portfolio.holdings", "markets.watchlist"].map((method) => finance(method)));
   const prices = new Set(lists.flatMap((list) => list.items).map((asset) => Number(asset.price).toFixed(2)));
   const seen = new Set(), withAmounts = [];
@@ -25,12 +25,15 @@ async function hidden(app) {
     await look(name);
     for (const chart of await page.getByRole("main").locator("svg.recharts-surface").all()) {
       await chart.hover({ force: true }); // what a chart says about the point under the mouse
+      await settled();
       await look(`${name}, a chart`);
     }
     if (await page.getByRole("dialog").count()) return;
     await click("Show amounts");
+    await settled();
     if ((await amounts(page)).length > prices.size) withAmounts.push(name);
     await click("Hide amounts");
+    await settled();
     await look(`${name}, hidden again`);
   });
   if (seen.size) throw new Error(`shown although amounts are hidden:\n${[...seen].join("\n")}`);

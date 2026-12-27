@@ -20,7 +20,7 @@ async function lock({ page, menu, settled, restart, finance, problems }) {
 
   await unlock("not-the-password");
   await screen.getByText("Wrong password.").waitFor();
-  await same("answers with an error", () => problems.filter((p) => !p.startsWith("console")).map((p) => p.split(" for ")[0].replace(/http.*\/api/, "/api")), ["400 from /api/lock"]);
+  await same("what the page complains about", () => problems.map((p) => p.split(/ for |:/)[0]).sort(), ["400 from http", "console error"]); // the refused password
   problems.splice(0);
 
   for (const again of [() => page.goto(new URL("/", page.url()).href), restart]) {

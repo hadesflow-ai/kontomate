@@ -1,5 +1,5 @@
 // Bank statements: read by the (fake) AI, corrected in the review, saved, imported again and undone; and one in leva.
-import { same } from "./harness.mjs";
+import { same, until } from "./harness.mjs";
 
 /** A CSV as a bank gives it, and what an AI reads in it. The IBAN is the example of the Bulgarian National Bank. */
 function statement(rows, { from, to, closing, currency = "EUR" }) {
@@ -121,6 +121,7 @@ async function anotherAccountMeanwhile(app) {
   await main.getByRole("heading", { name: "Budget", level: 1 }).waitFor();
   await menu.getByRole("link", { name: "Add data" }).click();
   await reading.waitFor();
+  await until("the file to reach the AI", () => ready);
   ready();
   await form.review(4);
   await main.getByText("The rows go into “Postbank · Everyday”.").waitFor();

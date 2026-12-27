@@ -22,6 +22,7 @@ export async function fakeAi() {
     ai.asked.push({ kind, text });
     const answer = typeof ai.says[kind] === "function" ? await ai.says[kind](text) : ai.says[kind];
     res.setHeader("Content-Type", "application/json");
+    res.setHeader("Connection", "close"); // or a question could meet the end of an idle connection
     res.end(JSON.stringify({ choices: [{ finish_reason: "stop", message: { role: "assistant", content: typeof answer === "string" ? answer : JSON.stringify(answer) } }] }));
   });
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
