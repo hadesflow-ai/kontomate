@@ -25,7 +25,10 @@ interface EmscriptenModule { FS?: { filesystems?: { NODEFS?: NodeFiles } } }
 export class DiskFiles extends NodeFS {
   async init(...args: Parameters<NodeFS["init"]>): ReturnType<NodeFS["init"]> {
     const made = await super.init(...args);
-    const opts = made.emscriptenOpts as { preRun?: ((mod: EmscriptenModule) => void)[] };
+    const opts = made.emscriptenOpts as { preRun?: ((mod: EmscriptenModule) => void)[]; thisProgram?: string };
+    // Otherwise PGlite takes this process's first argument as its own name, and with a "=" in it (--data=…) making a
+    // new database can fail: "table index is out of bounds". This is its name when there is no argument.
+    opts.thisProgram = "./this.program";
     opts.preRun = [flushForReal, ...(opts.preRun ?? [])];
     return made;
   }
