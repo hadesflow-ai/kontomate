@@ -53,6 +53,8 @@ check("…and the next start isn't held up", await next.ready && await next.coun
 await next.kill();
 
 // --- Locks left behind, and locks in use ---
+// On for a day: a lock from before the start counts as left behind, and a build machine is only minutes old.
+os.uptime = () => 24 * 60 * 60;
 let d = folder();
 left(d, { pid: dead });
 let r = await hold(d);
@@ -61,10 +63,9 @@ left(d, {});
 r = await hold(d);
 check("its process runs and was active just now: in use", r.by === `pid ${process.pid}, ${os.hostname()}` && fs.existsSync(lock(d)), r);
 left(d, {}, 30_000);
-const uptime = os.uptime;
 os.uptime = () => 5;
 r = await hold(d);
-os.uptime = uptime;
+os.uptime = () => 24 * 60 * 60;
 check("the computer was started since: the number belongs to another program now", r.by === null && r.ms < 1_000, r);
 left(d, {}, 60 * 60_000);
 r = await hold(d);
