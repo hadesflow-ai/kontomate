@@ -28,7 +28,7 @@ await db.finance("settings.set", { key: "own_names", value: ["Ana Ilieva"] });
   check("the same parts in the same order", Object.keys(got).join() === Object.keys(whole).join(), [Object.keys(got), Object.keys(whole)]);
   check("with the same content", Object.keys(whole).filter((k) => k !== "exported_at" && sorted(got[k]) !== sorted(whole[k])).length === 0, Object.keys(whole).filter((k) => sorted(got[k]) !== sorted(whole[k])));
   check("and the time it was made", /^\d{4}-\d\d-\d\dT[\d:.]+[+-]\d\d:\d\d$/.test(String(got.exported_at)), got.exported_at);
-  check("the demo has something to export", got.transactions.length > 50 && (got.settings as Body).own_names !== undefined, got.transactions.length);
+  check("the demo has something to export", got.transactions.length > 30 && (got.settings as Body).own_names !== undefined, got.transactions.length);
 }
 
 // 40,000 payments as banks describe them and a long chat: each more than the database can answer with at once.

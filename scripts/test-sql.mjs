@@ -7,6 +7,11 @@ import { PGlite } from "@electric-sql/pglite";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { at } from "./sql-tests/clock.mjs";
+
+// A fixed day: the statements below are from autumn 2026, and on 1 January a new year has no costs yet.
+at("2026-12-20T12:00:00Z");
+const now = () => new Date(Date.now()); // new Date() alone would be the computer's day
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const db = new PGlite();
@@ -178,7 +183,7 @@ const before = await goldHolding();
 await call("recurring.mark_done", { id: goldRec.item.id });
 let h = await goldHolding();
 check("done by hand adds 1 g at the estimate", Math.abs(h.q - before.q - 1) < 1e-9, h);
-const thisMonth = new Date().toISOString().slice(0, 8) + "15";
+const thisMonth = now().toISOString().slice(0, 8) + "15";
 const tavex = { platform: "Tavex", rows: [{ date: thisMonth, ref: "9280331", line: 1, symbol: "XAU", name: "1 грам абонаментно златно кюлче Tavex", asset_class: "gold", quantity: 1, unit_price: 145, total: 145, currency: "EUR" }] };
 let imp = await call("portfolio.record_purchases", tavex);
 h = await goldHolding();
@@ -228,7 +233,7 @@ show("gold reminder text", (await job("SELECT api.recurring_label(1, 'g', 114.7,
 
 // Car: costs from the bank (categoriser) and typed in, the month split, reminders.
 {
-  const yr = new Date().getFullYear();
+  const yr = now().getFullYear();
   const noCar = (await job("SELECT api.job_uncategorized(5, 1) AS r")).r;
   check("no car kinds offered without a car", noCar.car_kinds.length === 0, noCar.car_kinds);
   const car = (await call("vehicles.upsert", { name: "Golf", plate: "ca1234xx", monthly_budget: 150 })).item;
@@ -265,7 +270,7 @@ show("gold reminder text", (await job("SELECT api.recurring_label(1, 'g', 114.7,
 
 // Property: home costs from the bank, rent received on a rented-out flat, month split, reminders.
 {
-  const yr = new Date().getFullYear();
+  const yr = now().getFullYear();
   check("no home kinds without a property", (await job("SELECT api.job_uncategorized(5, 1) AS r")).r.home_kinds.length === 0, null);
   const home = (await call("properties.upsert", { name: "Апартамент Лозенец", usage: "home", monthly_budget: 900 })).item;
   const flat = (await call("properties.upsert", { name: "Studio Mladost", usage: "rental" })).item;
@@ -353,8 +358,8 @@ show("budget", await call("budget.month", { month: "2026-10" }));
 await call("budget.month", { month: "2026/10" }, { expectError: true });
 // Spending heatmap: the same expenses per day as budget.month, for a year or the last 365 days.
 {
-  const y = String(new Date().getFullYear());
-  const m = new Date().toISOString().slice(0, 7);
+  const y = String(now().getFullYear());
+  const m = now().toISOString().slice(0, 7);
   const month = await call("budget.month", { month: m });
   const year = await call("budget.daily", { year: y });
   const sum = (rows) => rows.reduce((s, r) => s + Number(r.spent), 0);
@@ -908,7 +913,7 @@ expectEq("fmt_money bg", (await job("SELECT api.fmt_money(1532.2) AS v")).v, "1 
   const [U, V] = ids;
   const me = { user: U };
   const day = (offset) => new Date(Date.now() + offset * 864e5).toISOString().slice(0, 10);
-  const ym = (offset) => { const d = new Date(); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() + offset); return d.toISOString().slice(0, 7); };
+  const ym = (offset) => { const d = now(); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() + offset); return d.toISOString().slice(0, 7); };
   const hex = (c) => c.repeat(64);
   const asUser = async (u, sql, params = []) => {
     await db.query("SELECT set_config('app.user_id', $1, false)", [String(u)]);
@@ -1396,7 +1401,7 @@ expectEq("fmt_money bg", (await job("SELECT api.fmt_money(1532.2) AS v")).v, "1 
 
 // Several cars: a payee's bank payments go to the car the owner chose (02.12.2026)
 {
-  const yr2 = new Date().getFullYear();
+  const yr2 = now().getFullYear();
   const cars = (await call("vehicles.list")).items;
   const second = (await call("vehicles.upsert", { name: "Second car", plate: "cb0002aa" })).item;
   const ins = async (ext, day) => (await job(`INSERT INTO transactions (account_id, external_id, booked_at, amount, currency, description, counterparty)
