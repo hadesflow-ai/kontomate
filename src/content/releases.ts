@@ -12,7 +12,7 @@ export interface Release { version: string; date: string; items: ReleaseItem[] }
 export const RELEASES: Release[] = [
   {
     version: "0.2.0",
-    date: "2026-12-27",
+    date: "2026-12-29",
     items: [
       {
         kind: "new",
