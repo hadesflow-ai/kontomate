@@ -36,7 +36,7 @@ globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) =>
     if (u.pathname === "/aspsps") return json({ aspsps: [{ name: "UBB", country: "BG", maximum_consent_validity: 180 * 86400 }] });
     if (u.pathname === "/auth") return json({ url: "https://bank.example/consent?x=1" });
     if (u.pathname === "/sessions" && init?.method === "POST") return json({ session_id: "sess-42", aspsp: { name: "UBB", country: "BG" },
-      access: { valid_until: "2027-06-01T00:00:00Z" }, accounts: [{ uid: "acc-1", name: "Current account", currency: "EUR", account_id: { iban: "BG80UBBS88881000005501" } }] });
+      access: { valid_until: new Date(Date.now() + 90 * 864e5).toISOString() }, accounts: [{ uid: "acc-1", name: "Current account", currency: "EUR", account_id: { iban: "BG80UBBS88881000005501" } }] });
     if (u.pathname.startsWith("/sessions/") && init?.method === "DELETE") return json({});
     if (u.pathname.endsWith("/balances")) return json({ balances: [{ balance_amount: { amount: "2450.10", currency: "EUR" }, balance_type: "ITAV" }] });
     if (u.pathname.endsWith("/transactions")) return json({ transactions: [
@@ -50,7 +50,7 @@ globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) =>
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "kontomate-conn-test-"));
 const db: Db = await openDb({ schema: SCHEMA });
 // A codec that marks what it encrypted, to see that nothing is stored in clear.
-const codec: KeyCodec = { secure: true, encrypt: (s) => "enc:" + Buffer.from(s).toString("base64"), decrypt: (s) => Buffer.from(s.slice(4), "base64").toString() };
+const codec: KeyCodec = { secure: true, encrypt: async (s) => "enc:" + Buffer.from(s).toString("base64"), decrypt: async (s) => ({ plain: Buffer.from(s.slice(4), "base64").toString() }) };
 const keyFile = path.join(tmp, "connections.json");
 const keys: KeyStore = createKeyStore(keyFile, codec, REDIRECT_URL);
 const connections = createConnections({ db, keys });

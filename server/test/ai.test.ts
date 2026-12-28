@@ -100,15 +100,15 @@ const count = async (sql: string) => (await db.one<{ n: number }>(sql))?.n ?? -1
   r = await call("/api/ai", { action: "set", provider: "openrouter", model: "openai/gpt-5-mini" });
   check("changing the model keeps the saved key", r.data.configured === true && r.data.model === "openai/gpt-5-mini" && r.data.key_hint === "…abcd", r);
   await call("/api/ai", { action: "set", provider: "openrouter", model: "" });
-  check("an empty model means the default", settings.status().model === "anthropic/claude-haiku-5.5", settings.status());
+  check("an empty model means the default", (await settings.status()).model === "anthropic/claude-haiku-5.5", await settings.status());
 
   // A secure codec keeps the key out of the file.
-  const codec: KeyCodec = { secure: true, encrypt: (s) => Buffer.from(s).toString("base64").split("").reverse().join(""), decrypt: (s) => Buffer.from(s.split("").reverse().join(""), "base64").toString() };
+  const codec: KeyCodec = { secure: true, encrypt: async (s) => Buffer.from(s).toString("base64").split("").reverse().join(""), decrypt: async (s) => ({ plain: Buffer.from(s.split("").reverse().join(""), "base64").toString() }) };
   const file = path.join(tmp, "ai-secure.json");
   const secure = createAiSettings(file, codec);
-  secure.set({ provider: "openrouter", key: "sk-or-secret-9999" });
+  await secure.set({ provider: "openrouter", key: "sk-or-secret-9999" });
   check("with the OS key store the key isn't in ai.json as text", !fs.readFileSync(file, "utf8").includes("sk-or-secret"), null);
-  check("…and reads back", createAiSettings(file, codec).get()?.key === "sk-or-secret-9999" && secure.status().secure_storage === true, null);
+  check("…and reads back", (await createAiSettings(file, codec).get())?.key === "sk-or-secret-9999" && (await secure.status()).secure_storage === true, null);
 
   fake.script.push({ content: "OK" });
   r = await call("/api/ai", { action: "test" });

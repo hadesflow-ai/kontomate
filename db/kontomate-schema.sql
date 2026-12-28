@@ -3,8 +3,8 @@
 -- Per-user tables: every per-user table carries user_id (DEFAULT api.uid(), the user
 -- the API call runs for) and row-level security keeps each user to their own rows. Shared tables: assets
 -- (market assets; a private one has owner_user_id), prices_latest, price_history, fx_rates, app_settings.
--- Money is NUMERIC + an ISO currency code everywhere; EUR is the reporting currency
--- (Bulgaria uses the euro since 01.01.2026; older BGN data converts at the fixed 1.95583).
+-- Money is NUMERIC + an ISO currency code everywhere; EUR is the reporting currency. Nothing is stored in leva: Bulgaria
+-- has used the euro since 01.01.2026 (api.no_leva for what still comes in them, api.leva_to_euro for older data).
 --
 -- Idempotent: the app runs base-schema.sql, this file and kontomate-api.sql at every start (server/db.ts), so an
 -- upgrade is simply the next start. Never put a destructive change here without a guard that makes it a no-op
@@ -25,7 +25,7 @@ LANGUAGE sql IMMUTABLE AS $$ SELECT ARRAY[
   'recurring_investment_log', 'purchases', 'vehicles', 'vehicle_costs', 'vehicle_reminders', 'properties',
   'property_costs', 'property_reminders', 'imported_files', 'goals', 'watchlist', 'alert_rules', 'notifications',
   'detected_subscriptions', 'monthly_reports', 'chat_messages', 'user_facts', 'usage_counters', 'assistant_actions',
-  'transfer_rejections', 'cost_targets'] $$;
+  'transfer_rejections', 'cost_targets', 'deleted_transactions'] $$;
 
 -- ---------------------------------------------------------------------------
 -- Settings + security
@@ -103,6 +103,11 @@ CREATE TABLE IF NOT EXISTS accounts (
 -- Only the country and the last 4 characters of an IBAN are kept (02.12.2026, data minimisation; api.short_iban).
 UPDATE accounts SET iban = left(upper(replace(iban, ' ', '')), 2) || '…' || right(upper(replace(iban, ' ', '')), 4)
 WHERE iban IS NOT NULL AND upper(replace(iban, ' ', '')) ~ '^[A-Z]{2}[0-9]{2}[A-Z0-9]{8,30}$';
+-- 0.1.2 named a bank's account by its full IBAN when the bank gave no other name. Only the account's own number in a bank
+-- connection is shortened: any other name was typed by the user.
+UPDATE accounts a SET name = a.iban FROM connections c
+WHERE c.id = a.connection_id AND c.provider = 'enable_banking' AND upper(replace(a.name, ' ', '')) ~ '^[A-Z]{2}[0-9]{2}[A-Z0-9]{8,30}$'
+  AND a.iban = left(upper(replace(a.name, ' ', '')), 2) || '…' || right(upper(replace(a.name, ' ', '')), 4);
 
 -- Daily cash balance per account (banks, broker cash). Latest row = current balance.
 CREATE TABLE IF NOT EXISTS balance_snapshots (
@@ -254,8 +259,9 @@ CREATE TABLE IF NOT EXISTS fx_rates (
   per_eur NUMERIC(24,10) NOT NULL,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
-INSERT INTO fx_rates (currency, per_eur) VALUES ('EUR', 1), ('BGN', 1.95583), ('USD', 1.08), ('USDT', 1.08), ('USDC', 1.08), ('GBP', 0.85)
+INSERT INTO fx_rates (currency, per_eur) VALUES ('EUR', 1), ('USD', 1.08), ('USDT', 1.08), ('USDC', 1.08), ('GBP', 0.85)
 ON CONFLICT (currency) DO NOTHING;
+DELETE FROM fx_rates WHERE currency = 'BGN'; -- fixed for good, so api.to_eur knows it itself; 0.1.2 kept a row that a feed could change
 
 CREATE TABLE IF NOT EXISTS investment_income (
   id BIGSERIAL PRIMARY KEY,
@@ -697,6 +703,39 @@ CREATE TABLE IF NOT EXISTS transfer_rejections (
   PRIMARY KEY (user_id, out_id, in_id)
 );
 
+-- The later files that have this row too (overlapping statements): when the file that brought it is undone, it goes to one of them.
+ALTER TABLE transactions ADD COLUMN IF NOT EXISTS also_in BIGINT[] NOT NULL DEFAULT '{}';
+
+-- Until 25.12.2026 a deleted category left its rows marked as categorised, so no rule and no AI looked at them again,
+-- and a linked transfer without its category counted as income and spending.
+UPDATE transactions t SET category_id = (SELECT c.id FROM categories c WHERE c.user_id = t.user_id AND c.kind = 'transfer'
+  ORDER BY c.name = 'Вътрешен превод' DESC, c.is_archived, c.sort_order, c.id LIMIT 1) WHERE t.category_id IS NULL AND t.transfer_peer_id IS NOT NULL;
+UPDATE transactions SET category_source = NULL WHERE category_id IS NULL AND category_source IS NOT NULL AND transfer_peer_id IS NULL;
+
+-- Bank rows and the user's own changes (25.12.2026). edited: the fields the user changed, which a sync leaves alone;
+-- bank_values: what the bank says for those fields, so the row is still recognised as its payment.
+-- direction_unknown: the bank didn't say whether it is money in or out (stored as in, and in no total until the user or the bank says).
+ALTER TABLE transactions ADD COLUMN IF NOT EXISTS edited TEXT[] NOT NULL DEFAULT '{}';
+ALTER TABLE transactions ADD COLUMN IF NOT EXISTS bank_values JSONB NULL;
+ALTER TABLE transactions ADD COLUMN IF NOT EXISTS direction_unknown BOOLEAN NOT NULL DEFAULT false;
+CREATE INDEX IF NOT EXISTS idx_transactions_direction_unknown ON transactions(user_id) WHERE direction_unknown;
+-- 0: the bank's list was never read to its end (the account may hold rows of 0.1.2: repeats, wrong signs);
+-- 1: it was, but the last list was cut short; 2: complete. Below 2 the next sync reads everything there is.
+ALTER TABLE accounts ADD COLUMN IF NOT EXISTS sync_version INT NOT NULL DEFAULT 0;
+-- Bank rows the user deleted, so the next sync doesn't bring them back (api.store_bank_rows). txt: a hash of the text.
+CREATE TABLE IF NOT EXISTS deleted_transactions (
+  id BIGSERIAL PRIMARY KEY,
+  user_id BIGINT NOT NULL DEFAULT api.uid() REFERENCES users(id) ON DELETE CASCADE,
+  account_id BIGINT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  external_id TEXT NOT NULL,
+  booked_at DATE NOT NULL,
+  amount NUMERIC(20,4) NOT NULL,
+  currency TEXT NOT NULL,
+  txt TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_deleted_transactions_account ON deleted_transactions(account_id);
+
 -- Statement coverage: the account and the dates a statement import covered (first and last row), so the
 -- Import page can show which months of each account have a statement and which are missing.
 ALTER TABLE imported_files ADD COLUMN IF NOT EXISTS account_id BIGINT NULL REFERENCES accounts(id) ON DELETE SET NULL;
@@ -709,6 +748,11 @@ ALTER TABLE transactions ADD COLUMN IF NOT EXISTS import_id BIGINT NULL REFERENC
 CREATE INDEX IF NOT EXISTS idx_transactions_import ON transactions(import_id) WHERE import_id IS NOT NULL;
 ALTER TABLE purchases ADD COLUMN IF NOT EXISTS import_id BIGINT NULL REFERENCES imported_files(id) ON DELETE SET NULL;
 CREATE INDEX IF NOT EXISTS idx_purchases_import ON purchases(import_id) WHERE import_id IS NOT NULL;
+-- Positions too, since a platform's files can add up (portfolio.import_holdings, keep_missing).
+ALTER TABLE holdings ADD COLUMN IF NOT EXISTS import_id BIGINT NULL REFERENCES imported_files(id) ON DELETE SET NULL;
+UPDATE holdings h SET import_id = f.id FROM imported_files f
+WHERE h.import_id IS NULL AND f.kind = 'holdings' AND f.user_id = h.user_id AND h.updated_at = f.imported_at
+  AND coalesce(f.account_id, h.account_id) = h.account_id;
 -- Rows from before the link: a save is one database transaction, so its rows and its file share now().
 UPDATE transactions t SET import_id = f.id FROM imported_files f
 WHERE t.import_id IS NULL AND f.kind = 'transactions' AND f.user_id = t.user_id AND t.created_at = f.imported_at
@@ -725,16 +769,100 @@ DO $$ BEGIN
     ALTER TABLE accounts ADD CONSTRAINT accounts_kind_check CHECK (kind IN ('bank', 'credit_card', 'broker', 'exchange', 'manual'));
   END IF;
 END $$;
--- Balance anchor of an imported account: the balance the owner typed in (a card: minus what is owed) on a
--- date. From then on the balance follows the imported transactions (api.roll_balance).
-ALTER TABLE accounts ADD COLUMN IF NOT EXISTS anchor_amount NUMERIC(20,2) NULL;
+-- Balance anchor of a cash, hand-added or imported account: the balance the owner typed in (a card: minus what
+-- is owed) on a date. From then on the balance follows the transactions (api.roll_balance).
+ALTER TABLE accounts ADD COLUMN IF NOT EXISTS anchor_amount NUMERIC(20,4) NULL;
 ALTER TABLE accounts ADD COLUMN IF NOT EXISTS anchor_date DATE NULL;
+-- Typed for an earlier day: the balance at the end of that day, whenever its transactions come in.
+ALTER TABLE accounts ADD COLUMN IF NOT EXISTS anchor_day_end BOOLEAN NOT NULL DEFAULT false;
+-- A statement's closing balance is an anchor too; it sits on the file, so undoing the file brings back the
+-- balance known before it (api.anchor).
+ALTER TABLE imported_files ADD COLUMN IF NOT EXISTS closing_amount NUMERIC(20,4) NULL;
+ALTER TABLE imported_files ADD COLUMN IF NOT EXISTS closing_date DATE NULL;
+ALTER TABLE imported_files ADD COLUMN IF NOT EXISTS closing_seq BIGINT NULL;
+-- *_seq: the moment of an anchor, so rows of its own day count when they were added after it. It comes from the
+-- transactions' id counter (later rows have higher ids), so a computer clock that jumps can't hide a row.
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns
+                 WHERE table_schema = 'public' AND table_name = 'accounts' AND column_name = 'anchor_seq') THEN
+    ALTER TABLE accounts ADD COLUMN anchor_seq BIGINT NULL;
+    ALTER TABLE accounts ALTER COLUMN anchor_amount TYPE NUMERIC(20,4);
+    UPDATE accounts SET anchor_seq = nextval('transactions_id_seq'), anchor_day_end = anchor_date < current_date WHERE anchor_date IS NOT NULL;
+    -- Up to 0.1.2 a cash balance was a number that no transaction moved. It stays exactly what it is and counts
+    -- new transactions from today on.
+    UPDATE accounts a SET anchor_date = current_date, anchor_seq = nextval('transactions_id_seq'),
+      anchor_amount = b.amount - coalesce((SELECT sum(t.amount) FROM transactions t
+        WHERE t.account_id = a.id AND NOT t.is_pending AND t.booked_at > current_date), 0)
+    FROM connections c, (SELECT DISTINCT ON (account_id) account_id, amount FROM balance_snapshots ORDER BY account_id, as_of DESC) b
+    WHERE c.id = a.connection_id AND b.account_id = a.id AND a.anchor_date IS NULL
+      AND (c.provider = 'manual' OR (c.provider = 'import' AND a.kind IN ('bank', 'credit_card')));
+  END IF;
+END $$;
+-- Someone may go back to 0.1.2 for a while and update again. Its accounts.set_balance keeps a cash count only as the
+-- balance of that day, and any other balance without its moment. The database notes both here as this version counts,
+-- or it would forget the one and count rows of that day twice on top of the other. This version's own set_balance
+-- stores the moment itself and leaves the balance to api.roll_balance.
+CREATE OR REPLACE FUNCTION api.note_old_set_balance() RETURNS trigger
+LANGUAGE plpgsql AS $$
+DECLARE callers text;
+BEGIN
+  GET DIAGNOSTICS callers = PG_CONTEXT;
+  IF callers NOT LIKE '%api.f_accounts\_\_set\_balance(%' OR callers LIKE '%api.roll\_balance(%' THEN RETURN NEW; END IF;
+  IF TG_TABLE_NAME = 'balance_snapshots' THEN
+    UPDATE accounts SET anchor_amount = NEW.amount, anchor_date = NEW.as_of, anchor_seq = nextval('transactions_id_seq'), anchor_day_end = false WHERE id = NEW.account_id;
+  ELSIF NEW.anchor_seq IS NOT DISTINCT FROM OLD.anchor_seq THEN
+    NEW.anchor_seq := nextval('transactions_id_seq');
+    NEW.anchor_day_end := NEW.anchor_date < current_date;
+    -- The closing balance of a statement whose last payments were in leva (api.keep_payment_in_euro).
+    IF NEW.currency = 'EUR' AND NEW.anchor_date::text <= current_setting('app.leva_to', true) THEN NEW.anchor_amount := api.no_leva(NEW.anchor_amount, 'BGN'); END IF;
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE OR REPLACE TRIGGER note_old_set_balance BEFORE UPDATE ON accounts FOR EACH ROW EXECUTE FUNCTION api.note_old_set_balance();
+CREATE OR REPLACE TRIGGER note_old_set_balance AFTER INSERT OR UPDATE ON balance_snapshots FOR EACH ROW EXECUTE FUNCTION api.note_old_set_balance();
+
+-- 0.1.2 also knows leva, while here all is in euros (api.leva_to_euro). What it adds in them becomes euros at the next
+-- update. But its sync writes the amount of a payment it knows again without the currency: such a payment is turned into
+-- euros first, or 100 leva would be 100 euros.
+CREATE OR REPLACE FUNCTION api.keep_payment_in_euro() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM accounts WHERE id = NEW.account_id AND currency = 'BGN') THEN RETURN NEW; END IF; -- an account it made itself
+  PERFORM set_config('app.leva_to', greatest(NEW.booked_at::text, current_setting('app.leva_to', true)), true);
+  IF EXISTS (SELECT 1 FROM transactions WHERE account_id = NEW.account_id AND external_id = NEW.external_id AND currency = 'EUR') THEN
+    NEW.amount := api.no_leva(NEW.amount, 'BGN'); NEW.currency := 'EUR';
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE OR REPLACE TRIGGER keep_euro BEFORE INSERT ON transactions FOR EACH ROW WHEN (NEW.currency = 'BGN') EXECUTE FUNCTION api.keep_payment_in_euro();
+-- And what other amounts take their currency from stays in euros, with its own amount (the trigger's argument): an account
+-- for its limits, an investment for what was paid so far, a car or a home for its reminders, a price for its alerts.
+CREATE OR REPLACE FUNCTION api.keep_euro() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+  RETURN jsonb_populate_record(NEW, '{"currency": "EUR"}'
+    || CASE WHEN TG_NARGS = 0 THEN '{}' ELSE jsonb_build_object(TG_ARGV[0], api.no_leva((to_jsonb(NEW)->>TG_ARGV[0])::numeric, 'BGN', 8)) END);
+END $$;
+CREATE OR REPLACE TRIGGER keep_euro BEFORE UPDATE ON accounts FOR EACH ROW WHEN (OLD.currency = 'EUR' AND NEW.currency = 'BGN') EXECUTE FUNCTION api.keep_euro();
+CREATE OR REPLACE TRIGGER keep_euro BEFORE UPDATE ON recurring_investments FOR EACH ROW WHEN (OLD.currency = 'EUR' AND NEW.currency = 'BGN') EXECUTE FUNCTION api.keep_euro('amount');
+CREATE OR REPLACE TRIGGER keep_euro BEFORE UPDATE ON vehicles FOR EACH ROW WHEN (OLD.currency = 'EUR' AND NEW.currency = 'BGN') EXECUTE FUNCTION api.keep_euro('monthly_budget');
+CREATE OR REPLACE TRIGGER keep_euro BEFORE UPDATE ON properties FOR EACH ROW WHEN (OLD.currency = 'EUR' AND NEW.currency = 'BGN') EXECUTE FUNCTION api.keep_euro('monthly_budget');
+CREATE OR REPLACE TRIGGER keep_euro BEFORE UPDATE ON prices_latest FOR EACH ROW WHEN (OLD.currency = 'EUR' AND NEW.currency = 'BGN') EXECUTE FUNCTION api.keep_euro('price');
 
 -- Bills: the latest charge of a detected subscription, and the price before it changed (two charges in a
 -- row at a new amount; one odd charge is never a price change).
 ALTER TABLE detected_subscriptions ADD COLUMN IF NOT EXISTS last_amount NUMERIC(20,2) NULL;
 ALTER TABLE detected_subscriptions ADD COLUMN IF NOT EXISTS prev_amount NUMERIC(20,2) NULL;
 ALTER TABLE detected_subscriptions ADD COLUMN IF NOT EXISTS price_changed_at DATE NULL;
+-- The day of the month a reminder was set for (the 31st), kept while shorter months bring its date forward.
+-- NULL: the day of due_date.
+ALTER TABLE vehicle_reminders ADD COLUMN IF NOT EXISTS due_day SMALLINT NULL;
+ALTER TABLE property_reminders ADD COLUMN IF NOT EXISTS due_day SMALLINT NULL;
+
+-- What it is (api.recurring_kind) and the account the latest charge came from. Rows from 0.1.2 have neither:
+-- api.refresh_subscriptions checks and fills them in once.
+ALTER TABLE detected_subscriptions ADD COLUMN IF NOT EXISTS kind TEXT NULL CHECK (kind IN ('subscription', 'bill'));
+ALTER TABLE detected_subscriptions ADD COLUMN IF NOT EXISTS account_id BIGINT NULL REFERENCES accounts(id) ON DELETE SET NULL;
 
 
 -- ---------------------------------------------------------------------------

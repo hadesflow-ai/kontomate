@@ -5,11 +5,11 @@ import { intlLocale, tMaybe } from "@/i18n";
 // group 5+ digits). Older browsers read "always" as true and fall back to the locale default.
 const ALWAYS_GROUP = "always" as unknown as boolean;
 const cache = new Map<string, Intl.NumberFormat>();
-function nf(min: number, max: number, currency?: string): Intl.NumberFormat {
-  const key = `${intlLocale()}|${min}|${max}|${currency ?? ""}`;
+function nf(min: number, max: number, currency?: string, group = true): Intl.NumberFormat {
+  const key = `${intlLocale()}|${min}|${max}|${currency ?? ""}|${group}`;
   let f = cache.get(key);
   if (!f) {
-    const base = { minimumFractionDigits: min, maximumFractionDigits: max, useGrouping: ALWAYS_GROUP };
+    const base = { minimumFractionDigits: min, maximumFractionDigits: max, useGrouping: group && ALWAYS_GROUP };
     try {
       f = new Intl.NumberFormat(intlLocale(), currency ? { ...base, style: "currency", currency, currencyDisplay: "narrowSymbol" } : base);
     } catch {
@@ -59,12 +59,22 @@ export function formatNumber(value: unknown, maxDigits = 8): string {
   return nf(0, maxDigits).format(n);
 }
 
-// 1 234,56 € · 420 € · 1,5 лв. · 99.90 USD · €1,234 — the amounts that show up in free text.
-const AMOUNT_IN_TEXT = /[−+-]?\d+(?:[\s\u00a0\u202f.,']\d{3})*(?:[.,]\d+)?\s?(?:€|EUR|лв\.?|BGN|zł|PLN|lei|RON|USDT|USDC|USD|\$)|[€$]\s?\d+(?:[\s\u00a0\u202f.,']\d+)*/g;
+/** A plain number for a form field, never masked (numText in lib/validate.ts, which reads it back). */
+export const fieldNumber = (n: number, minDigits: number, group = true) => `${n < 0 ? "-" : ""}${nf(minDigits, 12, undefined, group).format(Math.abs(n))}`;
 
-/** Masks amounts inside stored text (notifications, reports, chat, goal names) while amounts are hidden. */
-export function maskAmounts(text: string): string {
-  return hideValues && text ? text.replace(AMOUNT_IN_TEXT, MASK) : text;
+// Amounts in free text, with the currency behind or before them: "1 234,56 €", "−€1,234", "EUR 1,234.56", "**200.50** GBP",
+// "1,2 млн. лв.", "0.5 BTC". The character before stays: no digit there, so "2026 500 €" keeps its year.
+const CURRENCY = "(?:(?:US|CA|AU|A|C|R|S|HK|NZ|MX)?\\$(?:US|CA|AU|HK|NZ|MX)?|€|£(?:GB)?|¥|₺|₹|₩|₪|₱|฿|(?:"
+  + "EUR|USD|GBP|CHF|BGN|RON|PLN|CZK|HUF|TRY|SEK|DKK|NOK|ISK|AUD|BRL|CAD|CNY|HKD|IDR|ILS|INR|JPY|KRW|MXN|MYR|NZD|PHP|SGD|THB|ZAR|CN¥|Rp|RM|R|"
+  + "[Ee]uros?|евро|лв\\.?|лева|leva|zł|lei|leu|lej|L|Kč|Ft|N?[Kk]r\\.?|TL|BTC|ETH|SOL|XRP|ADA|DOT|BNB|LTC|DOGE|USDT|USDC)(?!\\p{L}))";
+const NUMBER = "(?:\\d{1,3}(?:[ \\u00a0\\u202f.,'’]\\d{3})+|\\d+)(?:[.,]\\d+)?(?:[ \\u00a0]?(?:k|K|M|mln|mio|Mio|Tsd|tys|mii|mil|млн|хил)\\.?(?![\\p{L}.]))?";
+const GAP = "([ \\u00a0\\u202f*_]{0,6})", SIGN = "[−+-]?";
+const AMOUNT_IN_TEXT = new RegExp(`(^|[^\\d.,])(?:${SIGN}${NUMBER}${GAP}${CURRENCY}|${SIGN}${CURRENCY}${GAP}${SIGN}${NUMBER})`, "gu");
+
+/** Masks amounts inside stored text (notifications, reports, chat, goal names) while amounts are hidden. Marks of bold text stay in pairs. */
+export function maskAmounts(text: string, mask = MASK): string {
+  if (!hideValues || !text) return text;
+  return text.replace(AMOUNT_IN_TEXT, (_, before: string, gap1 = "", gap2 = "") => `${before}${mask}${(gap1 + gap2).replace(/[^*_]/g, "")}`);
 }
 
 /** How much of an asset the user holds — personal, so masked like money. */
@@ -145,7 +155,14 @@ export function shiftPeriod(period: string, delta: number): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 }
 
-export const todayIso = () => new Date().toISOString().slice(0, 10);
+/** A day as "2026-10-22", in the user's time zone (toISOString() gives the day in London). */
+export const isoDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+export const todayIso = () => isoDay(new Date());
+export function daysAgo(days: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() - days);
+  return isoDay(d);
+}
 
 /** A label map that reads translations ("assetClass.gold") on access, so it follows the UI language. */
 function labelMap(prefix: string, keys: string[]): Record<string, string> {

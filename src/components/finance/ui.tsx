@@ -12,19 +12,22 @@ import { formatEur, formatMoney, formatPct, formatPeriod, shiftPeriod, toNumber 
 import PageHeader from "@/components/PageHeader";
 import { t } from "@/i18n";
 
-/** Standard page: sticky header + content column. */
+/** Standard page: sticky header + content column. The main landmark around every page is in AppShell. */
 export function Page({ title, subtitle, right, children, wide }: { title: string; subtitle?: string; right?: ReactNode; children: ReactNode; wide?: boolean }) {
   return (
     <>
       <PageHeader title={title} subtitle={subtitle} right={right} />
-      <main className={cn("mx-auto w-full px-4 pb-16 pt-6 sm:px-6 lg:px-8", wide ? "max-w-7xl" : "max-w-6xl")}>{children}</main>
+      <div className={cn("mx-auto w-full px-4 pb-16 pt-6 sm:px-6 lg:px-8", wide ? "max-w-7xl" : "max-w-6xl")}>{children}</div>
     </>
   );
 }
 
-/** Card panel with an optional heading row (exchange-app style: bold title, no divider). */
-export function Panel({ title, description, action, children, className, bodyClassName }: {
-  title?: ReactNode; description?: ReactNode; action?: ReactNode; children: ReactNode; className?: string; bodyClassName?: string;
+/**
+ * Card panel with an optional heading row (exchange-app style: bold title, no divider).
+ * `flush`: a list or table whose rows reach the card's edges and bring their own padding.
+ */
+export function Panel({ title, description, action, children, className, bodyClassName, flush }: {
+  title?: ReactNode; description?: ReactNode; action?: ReactNode; children: ReactNode; className?: string; bodyClassName?: string; flush?: boolean;
 }) {
   return (
     <section className={cn("card-soft rounded-lg border border-border bg-card", className)}>
@@ -37,7 +40,7 @@ export function Panel({ title, description, action, children, className, bodyCla
           {action && <div className="flex shrink-0 items-center gap-2">{action}</div>}
         </header>
       )}
-      <div className={cn("p-4 sm:p-5", bodyClassName)}>{children}</div>
+      <div className={cn(!flush && "p-4 sm:p-5", bodyClassName)}>{children}</div>
     </section>
   );
 }
@@ -143,7 +146,8 @@ export function QueryState<T>({ query, children, loading, empty, isEmpty }: {
   isEmpty?: (data: T) => boolean;
 }) {
   if (query.isLoading) return <>{loading ?? <LoadingRows />}</>;
-  if (query.error || query.data === undefined) return <ErrorState error={query.error} onRetry={() => query.refetch()} />;
+  // Only without data: a refresh that fails keeps what is on screen, and any form open in it.
+  if (query.data === undefined) return <ErrorState error={query.error} onRetry={() => query.refetch()} />;
   if (empty && isEmpty?.(query.data)) return <>{empty}</>;
   return <>{children(query.data)}</>;
 }
@@ -210,7 +214,7 @@ export function NativeSelect({ className, ...props }: React.SelectHTMLAttributes
   return (
     <select
       className={cn(
-        "flex h-10 w-full rounded-sm border border-input bg-background px-3 py-2 text-sm text-foreground",
+        "flex h-10 w-full rounded-sm border border-input bg-background px-3 py-2 text-base text-foreground md:text-sm",
         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 ring-offset-background",
         "disabled:cursor-not-allowed disabled:opacity-50",
         className,
@@ -220,22 +224,15 @@ export function NativeSelect({ className, ...props }: React.SelectHTMLAttributes
   );
 }
 
-/** Budget bars turn amber then red as the limit nears; goal bars (goal) turn green when reached. */
+/** Graphite while all is well. Budget bars turn amber, then red as the limit nears; goal bars (goal) turn green when reached. */
 export function ProgressBar({ value, max, className, label, goal }: { value: number; max: number; className?: string; label: string; goal?: boolean }) {
-  const pct = max > 0 ? Math.min((value / max) * 100, 100) : 0;
+  const pct = max > 0 ? Math.max(0, Math.min((value / max) * 100, 100)) : 0;
   const over = max > 0 && value > max;
-  if (goal) {
-    return (
-      <div className={cn("h-2 w-full overflow-hidden rounded-full bg-muted", className)} role="progressbar" aria-label={label}
-        aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pct)}>
-        <div className={cn("h-full rounded-full", pct >= 100 ? "bg-success" : "bg-primary")} style={{ width: `${pct}%` }} />
-      </div>
-    );
-  }
+  const tone = goal ? (pct >= 100 ? "bg-success" : "bg-muted-foreground") : over ? "bg-destructive" : pct >= 85 ? "bg-warning" : "bg-muted-foreground";
   return (
     <div className={cn("h-2 w-full overflow-hidden rounded-full bg-muted", className)} role="progressbar" aria-label={label}
       aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pct)}>
-      <div className={cn("h-full rounded-full", over ? "bg-destructive" : pct >= 85 ? "bg-warning" : "bg-primary")} style={{ width: `${pct}%` }} />
+      <div className={cn("h-full rounded-full", tone)} style={{ width: `${pct}%` }} />
     </div>
   );
 }

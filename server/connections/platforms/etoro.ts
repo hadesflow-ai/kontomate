@@ -7,6 +7,7 @@ import type { Env } from "../types";
  * eToro has no permissions endpoint: the key must be created with "Read" only.
  */
 import { ApiError } from "../errors";
+import { call, refusal } from "../call";
 import type { AssetClass, SyncBatch, SyncHolding } from "../types";
 import { num } from "../types";
 
@@ -17,14 +18,15 @@ export function etoroConfigured(env: Env): boolean {
 }
 
 async function get<T>(env: Env, path: string): Promise<T> {
-  const res = await fetch(`${BASE}${path}`, {
+  const res = await call("eToro", `${BASE}${path}`, () => ({
     headers: { "x-api-key": env.ETORO_API_KEY as string, "x-user-key": env.ETORO_USER_KEY as string, "x-request-id": crypto.randomUUID(),
       "User-Agent": "KontoMate (+https://kontomate.com)", Accept: "application/json" },
-  });
-  if (res.status === 429) throw new ApiError("exchange_rate_limited", 502);
-  const data = (await res.json().catch(() => null)) as (T & { message?: string; errorMessage?: string }) | null;
-  if (!res.ok) throw new ApiError(`eToro: ${data?.message || data?.errorMessage || `HTTP ${res.status}`}`, res.status === 401 || res.status === 403 ? 400 : 502);
-  return data as T;
+  }));
+  if (res.status === 429) throw new ApiError("exchange_rate_limited", 502, true);
+  const data = res.json<T & { message?: string; errorMessage?: string }>();
+  if (!res.ok) throw refusal("eToro", data?.message || data?.errorMessage, res, { status: res.status === 401 || res.status === 403 ? 400 : 502 });
+  if (!data) throw new ApiError("service_bad_answer:eToro", 502, true);
+  return data;
 }
 
 // The docs' schema and example disagree on casing (instrumentID / instrumentId): read both.
@@ -61,8 +63,9 @@ export async function fetchEtoro(env: Env): Promise<SyncBatch> {
   const meta = new Map<number, { symbol: string; name: string; type: string }>();
   for (let i = 0; i < ids.length; i += 100) {
     const chunk = ids.slice(i, i + 100);
-    const r = await get<{ results?: Row[] }>(env, `/api/v2/market-data/instruments?instrumentsIds=${chunk.join(",")}&pageSize=100`).catch((e) => {
-      console.warn("eToro instruments:", e);
+    const r = await get<{ results?: Row[] }>(env, `/api/v2/market-data/instruments?instrumentsIds=${chunk.join(",")}&pageSize=100`).catch((e: ApiError) => {
+      if (e.temporary) throw e; // without the names every position would be stored anew, as "ETORO-1001"
+      console.warn("eToro instruments:", e.message);
       return { results: [] as Row[] };
     });
     for (const x of r.results ?? []) {

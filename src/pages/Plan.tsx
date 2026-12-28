@@ -7,12 +7,14 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { useToast } from "@/hooks/use-toast";
 import { useFinance, useFinanceMutation } from "@/lib/api";
 import type { Category, PlanItem, PlanSummary } from "@/lib/finance-types";
-import { FREQUENCY_LABEL, formatEur } from "@/lib/format";
+import { FREQUENCY_LABEL, formatMoney } from "@/lib/format";
+import { CurrencySelect } from "@/components/finance/CurrencySelect";
+import { NumberInput } from "@/components/finance/NumberInput";
 import { ConfirmAction, EmptyState, ErrorState, Field, LoadingRows, Money, NativeSelect, Page, Panel } from "@/components/finance/ui";
 import { cn } from "@/lib/utils";
 import { t } from "@/i18n";
 import { displayName } from "@/lib/seed-names";
-import { amountError, intError, invalidProps, parseNum } from "@/lib/validate";
+import { amountError, intError, inUnit, invalidProps, numText, parseNum } from "@/lib/validate";
 
 type Kind = "income" | "expenses";
 
@@ -21,6 +23,7 @@ const Plan = () => {
   const q = useFinance<PlanSummary>("plan.summary");
   const cats = useFinance<{ items: Category[] }>("categories.list");
   const [editing, setEditing] = useState<{ kind: Kind; item: Partial<PlanItem> } | null>(null);
+  const notCounted = q.data ? [...q.data.income, ...q.data.expenses].filter((i) => i.is_active && i.monthly_eur === null).length : 0;
 
   return (
     <Page title={t("plan.title")} subtitle={t("plan.subtitle")}>
@@ -33,7 +36,7 @@ const Plan = () => {
               <Figure label={t("plan.recurring")} value={-q.data.totals.investments_monthly_eur} />
               <Figure label={t("plan.free")} value={q.data.totals.free_monthly_eur} bold />
             </div>
-            <p className="mt-3 text-xs text-muted-foreground">{t("plan.note")}</p>
+            <p className="mt-3 text-xs text-muted-foreground">{notCounted > 0 && `${t("plan.notCounted", { count: notCounted })}. `}{t("plan.note")}</p>
           </section>
 
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
@@ -64,7 +67,7 @@ function ItemsPanel({ title, emptyTitle, kind, items, icon, emptyText, onEdit }:
   const del = useFinanceMutation(`${kind}.delete`);
   const { toast } = useToast();
   return (
-    <Panel title={title} action={<Button size="sm" variant="outline" onClick={() => onEdit({ frequency: "monthly", currency: "EUR", is_active: true })}><Plus /> {t("common.add")}</Button>}>
+    <Panel title={title} action={items.length > 0 && <Button size="sm" variant="outline" onClick={() => onEdit({ frequency: "monthly", currency: "EUR", is_active: true })}><Plus /> {t("common.add")}</Button>}>
       {items.length ? (
         <ul className="divide-y divide-border">
           {items.map((i) => (
@@ -72,10 +75,12 @@ function ItemsPanel({ title, emptyTitle, kind, items, icon, emptyText, onEdit }:
               <div className="min-w-0 flex-1">
                 <p className="truncate font-medium">{i.name}{!i.is_active && <span className="ml-2 text-xs text-muted-foreground">{t("plan.paused")}</span>}</p>
                 <p className="text-xs text-muted-foreground">
-                  {formatEur(i.amount)} {FREQUENCY_LABEL[i.frequency]}{i.day_of_month ? t("plan.onDay", { day: i.day_of_month }) : ""}{i.category_name ? `, ${displayName(i.category_name)}` : ""}
+                  {formatMoney(i.amount, i.currency)} {FREQUENCY_LABEL[i.frequency]}{i.day_of_month ? t("plan.onDay", { day: i.day_of_month }) : ""}{i.category_name ? `, ${displayName(i.category_name)}` : ""}
                 </p>
               </div>
-              <Money value={i.monthly_eur} className="text-right" />
+              {i.monthly_eur === null
+                ? <span className="text-right text-xs text-muted-foreground">{t("portfolio.noRate", { currency: i.currency })}</span>
+                : <Money value={i.monthly_eur} className="text-right" />}
               <Button variant="ghost" size="icon" aria-label={t("plan.editItem", { name: i.name })} onClick={() => onEdit(i)}><Pencil className="h-4 w-4" /></Button>
               <ConfirmAction trigger={<Button variant="ghost" size="icon" aria-label={t("plan.deleteItem", { name: i.name })}><Trash2 className="h-4 w-4" /></Button>}
                 title={t("plan.deleteTitle", { name: i.name })} description={t("plan.deleteText")} confirmLabel={t("common.delete")}
@@ -84,20 +89,20 @@ function ItemsPanel({ title, emptyTitle, kind, items, icon, emptyText, onEdit }:
           ))}
         </ul>
       ) : <EmptyState icon={icon} title={emptyTitle} text={emptyText}
-        action={<Button onClick={() => onEdit({ frequency: "monthly", currency: "EUR", is_active: true })}><Plus /> {t("common.add")}</Button>} />}
+        action={<Button variant={kind === "income" ? "default" : "outline"} onClick={() => onEdit({ frequency: "monthly", currency: "EUR", is_active: true })}><Plus /> {t("common.add")}</Button>} />}
     </Panel>
   );
 }
 
 function ItemDialog({ kind, item, categories, onClose }: { kind: Kind; item: Partial<PlanItem>; categories: Category[]; onClose: () => void }) {
   const [f, setF] = useState({
-    name: item.name ?? "", amount: item.amount !== undefined ? String(item.amount) : "", currency: item.currency ?? "EUR",
+    name: item.name ?? "", amount: item.amount !== undefined ? numText(item.amount) : "", currency: item.currency ?? "EUR",
     frequency: item.frequency ?? "monthly", day_of_month: item.day_of_month ? String(item.day_of_month) : "",
     category_id: item.category_id ? String(item.category_id) : "", is_active: item.is_active ?? true, note: item.note ?? "",
   });
   const save = useFinanceMutation(`${kind}.upsert`);
   const { toast } = useToast();
-  const amountErr = amountError(f.amount, { positive: true });
+  const amountErr = amountError(f.amount, { positive: true }) ?? (item.amount && !f.amount.trim() && f.currency !== item.currency ? t("plan.newCurrencyAmount") : undefined);
   const dayErr = intError(f.day_of_month, 1, 31, "invalid_day");
   const valid = f.name.trim() && parseNum(f.amount) > 0 && !amountErr && !dayErr;
 
@@ -122,11 +127,9 @@ function ItemDialog({ kind, item, categories, onClose }: { kind: Kind; item: Par
         }}>
           <Field id="pl-name" label={t("plan.name")} required><Input id="pl-name" value={f.name} maxLength={100} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder={kind === "income" ? t("plan.salaryPh") : t("plan.rentPh")} /></Field>
           <div className="grid grid-cols-3 gap-3">
-            <Field id="pl-amount" label={t("plan.amount")} required className="col-span-2" error={amountErr}><Input id="pl-amount" inputMode="decimal" value={f.amount} {...invalidProps("pl-amount", amountErr)} onChange={(e) => setF({ ...f, amount: e.target.value })} /></Field>
+            <Field id="pl-amount" label={t("plan.amount")} required className="col-span-2" error={amountErr}><NumberInput id="pl-amount" value={f.amount} {...invalidProps("pl-amount", amountErr)} onChange={(e) => setF({ ...f, amount: e.target.value })} /></Field>
             <Field id="pl-cur" label={t("plan.currency")}>
-              <NativeSelect id="pl-cur" value={f.currency} onChange={(e) => setF({ ...f, currency: e.target.value })}>
-                {["EUR", "BGN", "USD", "GBP"].map((c) => <option key={c}>{c}</option>)}
-              </NativeSelect>
+              <CurrencySelect id="pl-cur" value={f.currency} onChange={(e) => setF({ ...f, currency: e.target.value, amount: inUnit(e.target.value, { n: item.amount, unit: item.currency }, f.amount) })} />
             </Field>
           </div>
           <div className="grid grid-cols-2 gap-3">

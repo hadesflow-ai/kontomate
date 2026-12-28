@@ -13,6 +13,20 @@ module.exports = {
   // Plain Node runs the MCP bridge (AI apps start it), and it can't read inside app.asar; PGlite loads its WebAssembly
   // files from disk.
   asar: { unpack: ["dist-electron/mcp.mjs", "node_modules/@electric-sql/pglite/**"] },
+  // Switches inside Electron's own program file: the app runs only its own, unchanged app.asar, without NODE_OPTIONS or
+  // a debugger from outside. (Linux doesn't check the archive.) runAsNode has to stay on: AI apps start the MCP bridge
+  // with it. Cookies stay unencrypted: the only one opens the local server, and its token is in the data folder anyway.
+  electronFuses: {
+    runAsNode: true,
+    enableNodeOptionsEnvironmentVariable: false,
+    enableNodeCliInspectArguments: false,
+    enableEmbeddedAsarIntegrityValidation: true,
+    onlyLoadAppFromAsar: true,
+    grantFileProtocolExtraPrivileges: false,
+    // Changing the program file breaks its signature, and Apple silicon runs nothing without a valid one. This puts an
+    // ad-hoc signature (no certificate) back.
+    resetAdHocDarwinSignature: true,
+  },
   artifactName: "KontoMate-${version}-${os}-${arch}.${ext}",
   publish: [{ provider: "github", owner: "hadesflow-ai", repo: "kontomate", releaseType: "draft" }],
   // The update files must stay readable by electron-updater 6: installed copies (and this app) use it, and 7 is still

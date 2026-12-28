@@ -12,8 +12,9 @@
 import crypto from "node:crypto";
 import type { Db } from "../db";
 import type { KeyStore } from "./keys";
-import { ApiError } from "./errors";
+import { ApiError, loggedError, shownError } from "./errors";
 import { accountName, closeSessions, createSession, deleteSession, listAspsps, startAuth } from "./enablebanking";
+import { shortIban } from "./iban";
 import { PLATFORM_PROVIDERS, PLATFORM_READERS, runSync, syncBankSession, type BankSession, type PlatformProvider, type Provider } from "./sync";
 
 /** The address registered in the user's Enable Banking application (https is required; nothing listens there). */
@@ -23,11 +24,7 @@ const MAX_CONSENT_DAYS = 180;
 /** A read the user started (Sync button, connecting): the bank's few-reads-a-day limit doesn't apply. */
 const PRESENT = { ip: "127.0.0.1", userAgent: "KontoMate desktop" };
 
-export class ConnectionError extends Error {
-  constructor(message: string, public status = 400) {
-    super(message);
-  }
-}
+export class ConnectionError extends ApiError {}
 
 type BankResult = { at: string; ok: boolean; bank?: string; accounts?: number; error?: string };
 
@@ -37,8 +34,8 @@ export function createConnections({ db, keys, log = () => {} }: { db: Db; keys: 
   let syncing: Promise<unknown> | null = null;
 
   const isPlatform = (p: unknown): p is PlatformProvider => PLATFORM_PROVIDERS.includes(p as PlatformProvider);
-  const bankEnv = () => {
-    const env = keys.env();
+  const bankEnv = async () => {
+    const env = await keys.env();
     if (!env.ENABLE_BANKING_APP_ID) throw new ConnectionError("bank_app_missing");
     return env;
   };
@@ -47,29 +44,30 @@ export function createConnections({ db, keys, log = () => {} }: { db: Db; keys: 
     const p = pending;
     pending = null;
     if (!p) return { at: new Date().toISOString(), ok: false, error: "invalid_state" };
-    const env = bankEnv();
+    const env = await bankEnv();
     const session = await createSession(env, code);
     const institution = session.aspsp?.name || p.bank;
     const country = session.aspsp?.country || p.country;
     const accounts = session.accounts.map((a) => ({
-      uid: a.uid, name: accountName(a), currency: a.currency || "EUR", iban: a.account_id?.iban ?? null, last_booked: null,
+      uid: a.uid, name: accountName(a), currency: a.currency && a.currency !== "XXX" ? a.currency : "EUR", iban: a.account_id?.iban ?? null, last_booked: null,
     }));
     // The connection and its accounts first, so a failed first read still shows the bank.
     const stored = (await db.internal("sync.store", {
       provider: "enable_banking",
       connection: { external_id: session.session_id, name: institution, institution, country, consent_expires_at: session.access?.valid_until ?? null },
-      accounts: accounts.map((a) => ({ external_id: a.uid, name: a.name, kind: "bank", currency: a.currency, iban: a.iban })),
+      accounts: accounts.map((a) => ({ external_id: a.uid, name: a.name, kind: "bank", currency: a.currency, iban: shortIban(a.iban) })),
     })) as { connection_id?: number } | null;
     // A reconnect keeps known accounts (moved by IBAN in sync.store): read them like a normal sync.
     let known: BankSession["accounts"] | null = null;
     if (stored?.connection_id) {
       const res = (await db.internal("connections.bank_sessions", { id: stored.connection_id })) as { items?: BankSession[] };
-      known = res.items?.[0]?.accounts ?? null;
+      // The full IBANs are only here, in memory: this first read tells money out from money in more surely with them.
+      known = res.items?.[0]?.accounts.map((a) => ({ ...a, iban: accounts.find((x) => x.uid === a.uid)?.iban ?? a.iban })) ?? null;
     }
     const result = await syncBankSession(db, env, {
       id: 0, session_id: session.session_id, name: institution, institution, country,
       consent_expires_at: session.access?.valid_until ?? null, accounts: known ?? accounts,
-    }, 90, PRESENT);
+    }, 90, PRESENT, log);
     return { at: new Date().toISOString(), ok: result.ok, bank: institution, accounts: accounts.length, error: result.error };
   }
 
@@ -92,8 +90,8 @@ export function createConnections({ db, keys, log = () => {} }: { db: Db; keys: 
       try {
         result = await finishBank(params.get("code") ?? "");
       } catch (e) {
-        log(`bank connect: ${e instanceof Error ? e.message : e}`);
-        result = { at: new Date().toISOString(), ok: false, error: e instanceof Error ? e.message : "bank_connect_failed" };
+        log(`bank connect: ${loggedError(e)}`);
+        result = { at: new Date().toISOString(), ok: false, error: shownError(e) ?? "bank_connect_failed" };
       }
     }
     lastBank = result;
@@ -119,9 +117,9 @@ export function createConnections({ db, keys, log = () => {} }: { db: Db; keys: 
     async savePlatform(provider: unknown, fields: Record<string, unknown>) {
       if (!isPlatform(provider)) throw new ConnectionError("invalid_provider");
       const { env, clean } = keys.platformEnv(provider, fields);
-      const batch = await PLATFORM_READERS[provider].fetch(env);
+      const { incomplete: _, ...batch } = await PLATFORM_READERS[provider].fetch(env); // the next sync shows it
       const stored = await db.internal("sync.store", batch as unknown as Record<string, unknown>);
-      keys.setPlatform(provider, clean);
+      await keys.setPlatform(provider, clean);
       return { ok: true, provider, stored };
     },
 
@@ -136,13 +134,13 @@ export function createConnections({ db, keys, log = () => {} }: { db: Db; keys: 
     async setBankApp(appId: unknown, privateKey: unknown, country = "BG") {
       const env = keys.bankEnv(appId, privateKey);
       await listAspsps(env, country);
-      keys.setBank(env);
+      await keys.setBank(env);
       return { ok: true };
     },
 
     /** Closes every bank consent at Enable Banking, then forgets the application. History stays. */
     async removeBankApp() {
-      const env = keys.env();
+      const env = await keys.env();
       if (env.ENABLE_BANKING_APP_ID) {
         const { items } = (await db.internal("connections.bank_consents", {})) as { items: { session_id: string }[] };
         const failed = await closeSessions(env, items.map((i) => i.session_id));
@@ -157,7 +155,7 @@ export function createConnections({ db, keys, log = () => {} }: { db: Db; keys: 
     async removeBank(sessionId: unknown) {
       const id = typeof sessionId === "string" ? sessionId : "";
       if (!id) throw new ConnectionError("missing_field:session_id");
-      const env = keys.env();
+      const env = await keys.env();
       if (env.ENABLE_BANKING_APP_ID && !(await deleteSession(env, id))) log("could not close a bank consent");
       await db.internal("connections.revoke", { provider: "enable_banking", external_id: id });
       return { ok: true };
@@ -166,13 +164,13 @@ export function createConnections({ db, keys, log = () => {} }: { db: Db; keys: 
     async banks(country: unknown) {
       const c = typeof country === "string" ? country.toUpperCase() : "";
       if (!/^[A-Z]{2}$/.test(c)) throw new ConnectionError("invalid_country");
-      const list = await listAspsps(bankEnv(), c);
+      const list = await listAspsps(await bankEnv(), c);
       return { items: list.map((a) => ({ name: a.name, country: a.country, logo: a.logo ?? null, beta: !!a.beta })) };
     },
 
     /** Starts a bank consent: the URL to open in the browser. */
     async connectBank(bank: unknown, country: unknown, language?: unknown) {
-      const env = bankEnv();
+      const env = await bankEnv();
       const name = typeof bank === "string" ? bank.trim() : "";
       const c = typeof country === "string" ? country.toUpperCase() : "";
       if (!name || name.length > 120 || !/^[A-Z]{2}$/.test(c)) throw new ConnectionError("choose_bank");
@@ -202,7 +200,7 @@ export function createConnections({ db, keys, log = () => {} }: { db: Db; keys: 
       const provider = only == null || only === "" ? null : (only as Provider);
       if (provider && provider !== "enable_banking" && !isPlatform(provider)) throw new ConnectionError("invalid_provider");
       const id = Number(connectionId) > 0 ? Number(connectionId) : null;
-      return once(async () => ({ ok: true, results: await runSync(db, keys.env(), provider, present ? PRESENT : undefined, id) }));
+      return once(async () => ({ ok: true, results: await runSync(db, await keys.env(), provider, present ? PRESENT : undefined, id, log) }));
     },
 
     /** Delete-all: close the bank consents, forget every key. */
@@ -221,7 +219,5 @@ export type Connections = ReturnType<typeof createConnections>;
 
 /** A connector's or this module's failure as [status, code] for the route. */
 export function connectionFailure(e: unknown): [number, string] | null {
-  if (e instanceof ConnectionError) return [e.status, e.message];
-  if (e instanceof ApiError) return [e.status >= 500 ? 502 : e.status, e.message];
-  return null;
+  return e instanceof ApiError ? [e.status >= 500 ? 502 : e.status, e.message] : null;
 }

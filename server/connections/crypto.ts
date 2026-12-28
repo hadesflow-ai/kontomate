@@ -3,6 +3,7 @@
  * Web Crypto, as in the hosted app; Node's own crypto only to read an RSA key in either PEM format.
  */
 import { createPrivateKey } from "node:crypto";
+import { ApiError } from "./errors";
 
 const encoder = new TextEncoder();
 
@@ -23,7 +24,7 @@ function pkcs8Der(pem: string): Uint8Array {
   try {
     return new Uint8Array(createPrivateKey(pem.replace(/\\n/g, "\n").trim()).export({ type: "pkcs8", format: "der" }));
   } catch {
-    throw new Error("invalid_private_key");
+    throw new ApiError("invalid_private_key");
   }
 }
 

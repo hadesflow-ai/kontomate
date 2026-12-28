@@ -1,18 +1,19 @@
 import { useState } from "react";
 import { useNavigate } from "react-router";
-import { Bell, BellRing, CheckCheck, Loader2, Plus, Trash2 } from "lucide-react";
+import { Bell, BellRing, CheckCheck, ChevronRight, Loader2, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 import { useFinance, useFinanceMutation } from "@/lib/api";
 import type { Account, AlertKind, AlertRule, Category, NotificationItem } from "@/lib/finance-types";
-import { formatEur, formatPrice, formatRelative, maskAmounts } from "@/lib/format";
+import { formatEur, formatMoney, formatPrice, formatRelative, maskAmounts } from "@/lib/format";
+import { NumberInput } from "@/components/finance/NumberInput";
 import { ConfirmAction, EmptyState, ErrorState, Field, LoadingRows, NativeSelect, Page, Panel } from "@/components/finance/ui";
 import { cn } from "@/lib/utils";
 import { t, type MessageKey } from "@/i18n";
+import { assetTitle } from "@/lib/asset-name";
 import { displayName } from "@/lib/seed-names";
 import { amountError, invalidProps, parseNum, percentError } from "@/lib/validate";
 
@@ -20,11 +21,11 @@ const kindLabel = (k: AlertKind) => t(`alerts.kind.${k}` as MessageKey);
 
 function describe(r: AlertRule): string {
   switch (r.kind) {
-    case "price_above": case "price_below": return `${r.asset_symbol}: ${kindLabel(r.kind).toLowerCase()} ${formatPrice(r.threshold, r.asset_currency ?? "EUR")}`;
-    case "price_change_pct": return t("alerts.desc.change", { symbol: r.asset_symbol ?? "", pct: r.threshold });
+    case "price_above": case "price_below": return `${assetTitle(r.asset_symbol ?? "")}: ${kindLabel(r.kind).toLowerCase()} ${formatPrice(r.threshold, r.asset_currency ?? "EUR")}`;
+    case "price_change_pct": return t("alerts.desc.change", { symbol: assetTitle(r.asset_symbol ?? ""), pct: r.threshold });
     case "budget_exceeded": return t("alerts.desc.budget", { category: r.category_name ? displayName(r.category_name) : t("alerts.desc.wholeBudget"), pct: r.threshold });
     case "large_expense": return t("alerts.desc.largeExpense", { amount: formatEur(r.threshold) });
-    case "low_balance": return t("alerts.desc.lowBalance", { account: displayName(r.account_name), amount: formatEur(r.threshold) });
+    case "low_balance": return t("alerts.desc.lowBalance", { account: displayName(r.account_name), amount: formatMoney(r.threshold, r.account_currency ?? "EUR") });
   }
 }
 
@@ -44,7 +45,7 @@ const Alerts = () => {
         </TabsList>
 
         <TabsContent value="feed" className="mt-4">
-          <Panel bodyClassName="p-0"
+          <Panel flush
             title={t("alerts.all")}
             action={n.data?.unread ? <Button size="sm" variant="outline" onClick={() => markRead.mutate({ all: true })}><CheckCheck /> {t("alerts.markAllRead")}</Button> : undefined}>
             {n.isLoading ? <div className="p-4"><LoadingRows /></div> : n.error ? <ErrorState error={n.error} onRetry={() => n.refetch()} /> : n.data?.items.length ? (
@@ -53,12 +54,14 @@ const Alerts = () => {
                   <li key={it.id}>
                     <button type="button" className={cn("flex w-full items-start gap-3 px-4 py-3 text-left hover:bg-accent/60 focus-visible:bg-accent focus-visible:outline-none sm:px-5", it.read_at && "opacity-70")}
                       onClick={() => { if (!it.read_at) markRead.mutate({ id: it.id }); if (it.link) navigate(it.link); }}>
-                      <span className={cn("mt-1.5 h-2 w-2 shrink-0 rounded-full", it.read_at ? "bg-transparent" : "bg-primary")} aria-label={it.read_at ? undefined : t("dashboard.unread")} />
+                      <span className={cn("mt-1.5 h-2 w-2 shrink-0 rounded-full", !it.read_at && "bg-foreground")}>{!it.read_at && <span className="sr-only">{t("dashboard.unread")}</span>}</span>
                       <span className="min-w-0 flex-1">
                         <span className="block font-medium">{maskAmounts(it.title)}</span>
                         <span className="block text-sm text-muted-foreground">{maskAmounts(it.body)}</span>
                       </span>
                       <span className="shrink-0 text-xs text-muted-foreground">{formatRelative(it.created_at)}</span>
+                      {/* Only the rows that open a page have a chevron; the others keep its room, so the times line up. */}
+                      {it.link ? <ChevronRight className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden /> : <span className="w-4 shrink-0" aria-hidden />}
                     </button>
                   </li>
                 ))}
@@ -69,7 +72,7 @@ const Alerts = () => {
         </TabsContent>
 
         <TabsContent value="rules" className="mt-4">
-          <Panel title={t("alerts.rules")} description={t("alerts.rulesText")} action={<RuleDialog />}>
+          <Panel title={t("alerts.rules")} description={t("alerts.rulesText")} action={!!rules.data?.items.length && <RuleDialog />}>
             {rules.isLoading ? <LoadingRows /> : rules.error ? <ErrorState error={rules.error} onRetry={() => rules.refetch()} /> : rules.data?.items.length ? (
               <ul className="divide-y divide-border">
                 {rules.data.items.map((r) => <RuleRow key={r.id} rule={r} />)}
@@ -117,6 +120,8 @@ function RuleDialog() {
   const thErr = kind === "budget_exceeded" ? percentError(threshold, 1000)
     : amountError(threshold, kind === "low_balance" ? { negative: true } : { positive: true });
   const valid = threshold && !thErr && (kind !== "low_balance" || accountId);
+  // A balance is compared in its account's own currency.
+  const currency = accounts.data?.items.find((a) => String(a.id) === accountId)?.currency;
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -158,9 +163,9 @@ function RuleDialog() {
               </NativeSelect>
             </Field>
           )}
-          <Field id="r-th" required label={kind === "budget_exceeded" ? t("alerts.atPct") : kind === "large_expense" ? t("alerts.amountAbove") : t("alerts.balanceBelow")}
+          <Field id="r-th" required label={kind === "budget_exceeded" ? t("alerts.atPct") : kind === "large_expense" ? t("alerts.amountAbove") : `${t("alerts.balanceBelow")}${currency ? ` (${currency})` : ""}`}
             hint={kind === "budget_exceeded" ? t("alerts.pctHint") : undefined} error={thErr}>
-            <Input id="r-th" inputMode="decimal" value={threshold} {...invalidProps("r-th", thErr)} onChange={(e) => setThreshold(e.target.value)} />
+            <NumberInput id="r-th" signed={kind === "low_balance"} value={threshold} {...invalidProps("r-th", thErr)} onChange={(e) => setThreshold(e.target.value)} />
           </Field>
         </form>
         <DialogFooter>

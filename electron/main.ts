@@ -6,33 +6,25 @@
  * bank or platform keys).
  *
  * - One instance only: the database is a folder only one process may open. A second start focuses the window.
- * - Quitting closes the database cleanly; a crash or power cut is covered by Postgres' own write-ahead log and the
- *   daily backups.
+ * - Quitting closes the database cleanly; a crash or power cut is covered by Postgres' own write-ahead log (flushed
+ *   to the disk after each change, server/storage.ts) and the daily backups.
+ * - A start that fails asks what to do (electron/recover.ts). The updater runs before the database, so a version that
+ *   can't start still gets its fix.
  * - AI apps (MCP) start this same executable with ELECTRON_RUN_AS_NODE=1 and dist-electron/mcp.mjs: plain Node
  *   with stdio (a GUI process on Windows has none), no window, no database. See server/mcp/cli.ts.
  * - `--data=<dir>` picks the data folder.
  */
 import { app, BrowserWindow, dialog, Notification, safeStorage, shell, Menu } from "electron";
 import path from "node:path";
-import { startApp, type RunningApp } from "../server/app";
-import { PLAIN_CODEC, type KeyCodec } from "../server/ai/config";
-import { resolveAppDir } from "../server/datadir";
+import { makeLogger, startApp, type RunningApp } from "../server/app";
+import { bringUpdateSwitch, isThere, resolveAppDir } from "../server/datadir";
+import { explain, startLanguage, toStartError } from "../server/recovery";
 import type { UpdateHooks } from "../server/update";
+import { keyCodec } from "./key-codec";
+import { notesToShow } from "./notes";
+import { recover } from "./recover";
 import { createUpdater } from "./updater";
-
-/**
- * The AI key at rest, encrypted with the operating system's key store (DPAPI, Keychain, libsecret). On Linux
- * without a keyring Electron falls back to a fixed key ("basic_text"): that counts as plain, and Settings says so.
- */
-function keyCodec(): KeyCodec {
-  if (!safeStorage.isEncryptionAvailable()) return PLAIN_CODEC;
-  if (process.platform === "linux" && safeStorage.getSelectedStorageBackend() === "basic_text") return PLAIN_CODEC;
-  return {
-    secure: true,
-    encrypt: (plain) => safeStorage.encryptString(plain).toString("base64"),
-    decrypt: (stored) => safeStorage.decryptString(Buffer.from(stored, "base64")),
-  };
-}
+import { externalLink, isApp, limitPermissions } from "./window";
 
 app.setName("KontoMate");
 // KONTOMATE_DIR: keep the data somewhere else (development, a second profile, a USB stick).
@@ -56,12 +48,16 @@ function mcpCommand() {
 let win: BrowserWindow | null = null;
 let running: RunningApp | null = null;
 let quitting = false;
+/** The icon was clicked while the app was still closing: open it again after that. */
+let reopen = false;
+const update: { current: UpdateHooks | null } = { current: null };
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   app.on("second-instance", () => {
-    if (!win) return;
+    if (quitting) { reopen = true; return; }
+    if (!win) { createWindow(); return; }
     if (win.isMinimized()) win.restore();
     win.show();
     win.focus();
@@ -70,46 +66,93 @@ if (!app.requestSingleInstanceLock()) {
 }
 
 function fatal(e: unknown) {
-  const msg = e instanceof Error ? e.message : String(e);
   running?.log(`fatal: ${e instanceof Error ? e.stack : e}`);
-  dialog.showErrorBox("KontoMate could not start", `${msg}\n\nYour data is safe in:\n${resolveAppDir(app.getPath("userData"))}`);
-  app.exit(1);
+  const baseDir = app.getPath("userData"), folder = resolveAppDir(baseDir);
+  const { title, text } = explain(toStartError(e, { folder }), startLanguage([folder, baseDir], app.getLocale()));
+  dialog.showErrorBox(title, text);
+  app.quit(); // with exit code 0, or a downloaded update isn't installed
+}
+
+/** A new process with the same start options; a downloaded update is installed on the way. */
+function relaunch() {
+  if (update.current?.status().state === "ready") return update.current.install();
+  app.relaunch();
+  app.exit(0);
 }
 
 async function boot() {
   if (!isMac) Menu.setApplicationMenu(null);
   const baseDir = app.getPath("userData");
-  const update: { current: UpdateHooks | null } = { current: null };
-  running = await startApp({
-    update,
+  let allowEmpty = false;
+  while (!running) {
     // The data may have been moved elsewhere (Settings → Your data → Move); userData then holds only a pointer.
-    appDir: resolveAppDir(baseDir),
+    const appDir = resolveAppDir(baseDir);
+    const log = makeLogger(appDir);
+    bringUpdateSwitch(baseDir, appDir);
+    // Without the folder the switch for updates can't be read, so nothing is looked up then.
+    if (isThere(baseDir, appDir)) update.current ??= await createUpdater({
+      appDir, version: app.getVersion(), packaged: app.isPackaged, platform: process.platform, log,
+      // Close the database before the installer runs; then the updater quits the app itself.
+      beforeInstall: async () => { quitting = true; await running?.close(); },
+    }).catch((e) => { log(`updater not started: ${(e as Error).message}`); return null; });
+    try {
+      running = await open(baseDir, appDir, allowEmpty, log);
+    } catch (e) {
+      const next = await recover({
+        error: toStartError(e, { folder: appDir, version: app.getVersion() }), baseDir, version: app.getVersion(),
+        lang: startLanguage([appDir, baseDir], app.getLocale()), updates: update.current, pickFile, pickFolder,
+        ask: async (box) => (await dialog.showMessageBox({ ...box, title: "KontoMate", defaultId: 0, cancelId: box.buttons.length - 1 })).response,
+        openPage: (url) => { void shell.openExternal(url); },
+      });
+      if (next === "quit") return app.quit();
+      if (next === "install") return update.current?.install();
+      if (next === "restart") return relaunch();
+      allowEmpty = next === "empty";
+    }
+  }
+  createWindow();
+  app.on("activate", () => { if (!win) createWindow(); });
+}
+
+async function pickFile() {
+  const r = await dialog.showOpenDialog(win ?? undefined as never, {
+    properties: ["openFile"], filters: [{ name: "KontoMate backup", extensions: ["gz"] }],
+  });
+  return r.canceled ? null : r.filePaths[0] ?? null;
+}
+async function pickFolder() {
+  const r = await dialog.showOpenDialog(win ?? undefined as never, { properties: ["openDirectory", "createDirectory"] });
+  return r.canceled ? null : r.filePaths[0] ?? null;
+}
+
+async function open(baseDir: string, appDir: string, allowEmpty: boolean, log: (m: string) => void): Promise<RunningApp> {
+  const codec = await keyCodec(safeStorage);
+  if (!codec.secure) log("no key store: the user's keys are kept as plain text");
+  return startApp({
+    update,
+    appDir,
+    baseDir,
+    allowEmpty,
+    log,
     staticDir: path.join(app.getAppPath(), "dist"),
     version: app.getVersion(),
     reveal: (p) => { void shell.openPath(p); },
-    keyCodec: keyCodec(),
+    keyCodec: codec,
     mcp: mcpCommand(),
     desktop: {
       baseDir,
       restart: (after) => {
         if (quitting || !running) return;
         quitting = true;
-        running.close().then(() => after?.()).finally(() => { app.relaunch(); app.exit(0); });
+        running.close(after).finally(relaunch);
       },
-      pickFile: async () => {
-        const r = await dialog.showOpenDialog(win ?? undefined as never, {
-          properties: ["openFile"], filters: [{ name: "KontoMate backup", extensions: ["gz"] }],
-        });
-        return r.canceled ? null : r.filePaths[0] ?? null;
-      },
-      pickFolder: async () => {
-        const r = await dialog.showOpenDialog(win ?? undefined as never, { properties: ["openDirectory", "createDirectory"] });
-        return r.canceled ? null : r.filePaths[0] ?? null;
-      },
+      pickFile,
+      pickFolder,
     },
-    onNotify: (items) => {
+    onNotify: async (items, locked) => {
       if (!Notification.isSupported() || win?.isFocused()) return;
-      for (const n of items) {
+      const lang = startLanguage([appDir, baseDir], app.getLocale());
+      for (const n of await notesToShow(items, { locked, page: win?.webContents, lang })) {
         const note = new Notification({ title: n.title, body: n.body });
         note.on("click", () => {
           if (!win || !running) return;
@@ -121,14 +164,6 @@ async function boot() {
       }
     },
   });
-  const started = running;
-  update.current = await createUpdater({
-    appDir: started.appDir, version: app.getVersion(), packaged: app.isPackaged, platform: process.platform, log: started.log,
-    // Close the database before the installer runs; then the updater quits the app itself.
-    beforeInstall: async () => { quitting = true; await started.close(); },
-  }).catch((e) => { started.log(`updater not started: ${(e as Error).message}`); return null; });
-  createWindow();
-  app.on("activate", () => { if (!win) createWindow(); });
 }
 
 function createWindow() {
@@ -148,19 +183,15 @@ function createWindow() {
   win.on("closed", () => { win = null; });
 
   // Links to anything but the app open in the user's browser; the window never navigates away from the app.
-  // Compared by exact origin: a prefix test would let http://127.0.0.1:5000 match http://127.0.0.1:50001.
-  const isApp = (url: string) => {
-    try { return new URL(url).origin === origin; } catch { return false; }
-  };
   const external = (url: string) => {
-    if (/^https?:\/\//i.test(url) && !isApp(url)) shell.openExternal(url);
+    const link = externalLink(url);
+    if (link) void shell.openExternal(link);
   };
   win.webContents.setWindowOpenHandler(({ url }) => { external(url); return { action: "deny" }; });
   win.webContents.on("will-navigate", (e, url) => {
-    if (!isApp(url)) { e.preventDefault(); external(url); }
+    if (!isApp(url, origin)) { e.preventDefault(); external(url); }
   });
-  // The app asks for the camera (statement photos) and the microphone (speaking to the assistant); nothing else.
-  win.webContents.session.setPermissionRequestHandler((_wc, permission, cb) => cb(permission === "media" || permission === "clipboard-sanitized-write"));
+  limitPermissions(win.webContents.session, origin);
 
   win.loadURL(running.server.openUrl);
 }
@@ -173,5 +204,8 @@ app.on("before-quit", (e) => {
   if (quitting || !running) return;
   e.preventDefault();
   quitting = true;
-  running.close().finally(() => app.quit()); // app.quit, not exit: the updater installs on the quit event
+  running.close().finally(() => {
+    if (reopen && update.current?.status().state !== "ready") app.relaunch();
+    app.quit(); // app.quit, not exit: the updater installs on the quit event
+  });
 });

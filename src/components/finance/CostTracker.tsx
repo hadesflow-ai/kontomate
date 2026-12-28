@@ -1,4 +1,4 @@
-import { useEffect, useState, type ComponentType } from "react";
+import { useState, type ComponentType } from "react";
 import { Link } from "react-router";
 import { BellRing, CheckCircle2, Landmark, Loader2, Pencil, Plus, Sparkles, Trash2, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -6,12 +6,13 @@ import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 import { useFinance, useFinanceMutation } from "@/lib/api";
-import { formatDate, formatMoney, formatMonthName, formatNumber } from "@/lib/format";
+import { currentPeriod, formatDate, formatMoney, formatMonthName, formatNumber, todayIso } from "@/lib/format";
 import { usePrivacy } from "@/lib/privacy";
+import { NumberInput } from "@/components/finance/NumberInput";
 import { ConfirmAction, EmptyState, ErrorState, Field, LoadingRows, Money, NativeSelect, Page, Panel, Stat } from "@/components/finance/ui";
 import { cn } from "@/lib/utils";
 import { t, type MessageKey } from "@/i18n";
-import { amountError, dateError, intError, invalidProps, MAX_ODOMETER, parseNum } from "@/lib/validate";
+import { amountError, dateError, intError, invalidProps, MAX_ODOMETER, numText, parseNum } from "@/lib/validate";
 
 /**
  * One page for things that cost money every month: a car, a home. Each item has costs (bank payments
@@ -56,8 +57,6 @@ export interface TrackerConfig {
   odometer?: boolean;
 }
 
-const today = () => new Date().toISOString().slice(0, 10);
-
 export function CostTracker({ cfg }: { cfg: TrackerConfig }) {
   const tk = (key: string, params?: Record<string, string | number>) => t(`${cfg.ns}.${key}` as MessageKey, params);
   const list = useFinance<{ items: TrackedItem[] }>(`${cfg.api}.list`);
@@ -65,19 +64,19 @@ export function CostTracker({ cfg }: { cfg: TrackerConfig }) {
   const [selected, setSelected] = useState<number | null>(null);
   const [editingItem, setEditingItem] = useState<Partial<TrackedItem> | null>(null);
   const [editingCost, setEditingCost] = useState<Partial<Cost> | null>(null);
+  // The first until one is chosen; a new one is chosen before the list has it.
   const item = items.find((c) => c.id === selected) ?? items[0];
   const Icon = cfg.icon;
   const blank = { currency: "EUR", is_active: true };
 
-  useEffect(() => { if (item && selected !== item.id) setSelected(item.id); }, [item, selected]);
-
   return (
     <Page title={tk("title")} subtitle={tk("subtitle")} wide
       right={item && (
-        <>
+        // The two buttons go below each other where the window is too narrow for both.
+        <div className="flex max-w-[calc(100vw-1.5rem)] flex-wrap justify-end gap-2">
           <Button size="sm" variant="outline" onClick={() => setEditingItem(blank)}><Plus /> {tk("addItem")}</Button>
-          <Button size="sm" onClick={() => setEditingCost({ kind: cfg.defaultCostKind, spent_at: today(), currency: item.currency })}><Plus /> {tk("addCost")}</Button>
-        </>
+          <Button size="sm" onClick={() => setEditingCost({ kind: cfg.defaultCostKind, spent_at: todayIso(), currency: item.currency })}><Plus /> {tk("addCost")}</Button>
+        </div>
       )}>
       {list.isLoading ? <LoadingRows rows={6} /> : list.error ? <Panel><ErrorState error={list.error} onRetry={() => list.refetch()} /></Panel> : !item ? (
         <Panel>
@@ -115,7 +114,7 @@ function ItemOverview({ cfg, tk, item, onEditItem, onEditCost }: { cfg: TrackerC
   const d = q.data;
   const budget = item.monthly_budget;
   const years = Array.from(new Set([thisYear, ...(d?.years ?? [])])).sort((a, b) => b - a);
-  const thisMonth = d?.months.find((m) => m.period === new Date().toISOString().slice(0, 7));
+  const thisMonth = d?.months.find((m) => m.period === currentPeriod());
   const overMonths = budget ? (d?.months ?? []).filter((m) => m.total > budget).length : 0;
   const hasIncome = !!d?.year_income;
   const Icon = cfg.icon;
@@ -125,17 +124,19 @@ function ItemOverview({ cfg, tk, item, onEditItem, onEditCost }: { cfg: TrackerC
       <Panel>
         <div className="flex flex-wrap items-center gap-3">
           <span className="icon-tile bg-secondary text-foreground"><Icon className="h-5 w-5" aria-hidden /></span>
-          <div className="min-w-0 flex-1">
+          <div className="min-w-0 flex-1 basis-40">
             <p className="text-lg font-semibold">{item.name}{!item.is_active && <span className="ml-2 text-sm font-normal text-muted-foreground">{tk("inactive")}</span>}</p>
             <p className="text-sm text-muted-foreground">
               {cfg.describe(item) || tk("noDetails")}
-              {item.is_default && <> · {tk("bankDefault")}</>}
+              {item.is_default && `, ${tk("bankDefault")}`}
             </p>
           </div>
-          <NativeSelect aria-label={tk("year")} className="h-9 w-24" value={year} onChange={(e) => setYear(Number(e.target.value))}>
-            {years.map((y) => <option key={y} value={y}>{y}</option>)}
-          </NativeSelect>
-          <Button size="icon" variant="ghost" aria-label={tk("editItem", { name: item.name })} onClick={onEditItem}><Pencil className="h-4 w-4" /></Button>
+          <div className="ml-auto flex items-center gap-3">
+            <NativeSelect aria-label={tk("year")} className="h-9 w-24" value={year} onChange={(e) => setYear(Number(e.target.value))}>
+              {years.map((y) => <option key={y} value={y}>{y}</option>)}
+            </NativeSelect>
+            <Button size="icon" variant="ghost" aria-label={tk("editItem", { name: item.name })} onClick={onEditItem}><Pencil className="h-4 w-4" /></Button>
+          </div>
         </div>
       </Panel>
 
@@ -158,7 +159,7 @@ function ItemOverview({ cfg, tk, item, onEditItem, onEditCost }: { cfg: TrackerC
             )}
           </div>
 
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+          <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
             <MonthsPanel tk={tk} overview={d} budget={budget} />
             <div className="space-y-4">
               <RemindersPanel cfg={cfg} tk={tk} reminders={d.reminders} currency={item.currency} onEdit={setEditingReminder} />
@@ -203,13 +204,14 @@ function MonthsPanel({ tk, overview: d, budget }: { tk: Tk; overview: Overview; 
               <span className="capitalize text-muted-foreground">{formatMonthName(m.period)}</span>
               <div className="min-w-0">
                 <div className="relative h-2.5 rounded-full bg-secondary" aria-hidden>
-                  {!hidden && <div className={cn("h-2.5 rounded-full", over ? "bg-destructive" : "bg-primary")} style={{ width: `${(m.total / max) * 100}%` }} />}
+                  {!hidden && <div className={cn("h-2.5 rounded-full", over ? "bg-destructive" : "bg-muted-foreground")} style={{ width: `${(m.total / max) * 100}%` }} />}
                   {!hidden && budget !== null && <div className="absolute inset-y-[-3px] w-px bg-foreground/60" style={{ left: `${(budget / max) * 100}%` }} />}
                 </div>
                 {(top || !!m.income) && (
-                  <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                    {top}{over && <span className="text-destructive"> · {tk("overBudget")}</span>}
-                    {!!m.income && <span className="text-success">{top ? " · " : ""}{tk("incomeMonth", { amount: formatMoney(m.income, "EUR") })}</span>}
+                  <p className="mt-0.5 flex flex-wrap gap-x-3 text-xs text-muted-foreground">
+                    {top && <span>{top}</span>}
+                    {over && <span className="text-destructive">{tk("overBudget")}</span>}
+                    {!!m.income && <span className="text-success">{tk("incomeMonth", { amount: formatMoney(m.income, "EUR") })}</span>}
                   </p>
                 )}
               </div>
@@ -227,7 +229,7 @@ function RemindersPanel({ cfg, tk, reminders, currency, onEdit }: { cfg: Tracker
   const done = useFinanceMutation(`${cfg.api}.reminder_done`);
   const del = useFinanceMutation(`${cfg.api}.reminder_delete`);
   const { toast } = useToast();
-  const now = today();
+  const now = todayIso();
   const active = reminders.filter((r) => r.is_active);
   const title = (r: Reminder) => r.title || tk(`kind.${r.kind}`);
   return (
@@ -248,12 +250,14 @@ function RemindersPanel({ cfg, tk, reminders, currency, onEdit }: { cfg: Tracker
                     {r.amount !== null && <>, ≈ <Money value={r.amount} currency={currency} /></>}
                   </p>
                 </div>
-                <Button size="icon" variant="ghost" aria-label={tk("markDone", { name: title(r) })} disabled={done.isPending}
-                  onClick={() => done.mutate({ id: r.id }, { onSuccess: () => toast({ title: tk("reminderDone") }) })}><CheckCircle2 className="h-4 w-4" /></Button>
-                <Button size="icon" variant="ghost" aria-label={tk("editReminder", { name: title(r) })} onClick={() => onEdit(r)}><Pencil className="h-4 w-4" /></Button>
-                <ConfirmAction trigger={<Button size="icon" variant="ghost" aria-label={tk("deleteReminder", { name: title(r) })}><Trash2 className="h-4 w-4" /></Button>}
-                  title={tk("deleteReminder", { name: title(r) })} description={tk("deleteReminderText")} confirmLabel={t("common.delete")}
-                  onConfirm={() => del.mutate({ id: r.id })} />
+                <div className="-mr-2 flex shrink-0">
+                  <Button size="icon" variant="ghost" aria-label={tk("markDone", { name: title(r) })} disabled={done.isPending}
+                    onClick={() => done.mutate({ id: r.id }, { onSuccess: () => toast({ title: tk("reminderDone") }) })}><CheckCircle2 className="h-4 w-4" /></Button>
+                  <Button size="icon" variant="ghost" aria-label={tk("editReminder", { name: title(r) })} onClick={() => onEdit(r)}><Pencil className="h-4 w-4" /></Button>
+                  <ConfirmAction trigger={<Button size="icon" variant="ghost" aria-label={tk("deleteReminder", { name: title(r) })}><Trash2 className="h-4 w-4" /></Button>}
+                    title={tk("deleteReminder", { name: title(r) })} description={tk("deleteReminderText")} confirmLabel={t("common.delete")}
+                    onConfirm={() => del.mutate({ id: r.id })} />
+                </div>
               </li>
             );
           })}
@@ -268,7 +272,7 @@ function CostsPanel({ cfg, tk, costs, lastOdometer, onEdit }: { cfg: TrackerConf
   const { toast } = useToast();
   return (
     <Panel title={tk("costs")} description={cfg.odometer && lastOdometer !== null ? tk("lastOdometer", { km: formatNumber(lastOdometer, 0) }) : tk("costsText")}
-      bodyClassName={costs.length ? "p-0" : undefined}>
+      flush={costs.length > 0}>
       {costs.length ? (
         <>
         {/* Phones: one card per cost, amount always on screen. */}
@@ -282,8 +286,8 @@ function CostsPanel({ cfg, tk, costs, lastOdometer, onEdit }: { cfg: TrackerConf
                     <p className="text-sm font-medium">{tk(`kind.${c.kind}`)}</p>
                     <p className="truncate text-xs text-muted-foreground" title={c.note ?? c.bank_text ?? ""}>
                       <span className="stat-number">{formatDate(c.spent_at)}</span>
-                      {(c.note || c.bank_text) ? ` · ${c.note || c.bank_text}` : ""}
-                      {cfg.odometer && c.odometer != null ? ` · ${formatNumber(c.odometer, 0)} ${tk("km")}` : ""}
+                      {(c.note || c.bank_text) ? `, ${c.note || c.bank_text}` : ""}
+                      {cfg.odometer && c.odometer != null ? `, ${formatNumber(c.odometer, 0)} ${tk("km")}` : ""}
                     </p>
                     <p className="flex items-center gap-1 text-xs text-muted-foreground">
                       {c.transaction_id ? <><Landmark className="h-3.5 w-3.5" aria-hidden /> {tk("fromBank")}</> : tk("byHand")}
@@ -351,8 +355,8 @@ function CostsPanel({ cfg, tk, costs, lastOdometer, onEdit }: { cfg: TrackerConf
 function CostDialog({ cfg, tk, cost, items, itemId, onClose }: { cfg: TrackerConfig; tk: Tk; cost: Partial<Cost>; items: TrackedItem[]; itemId: number; onClose: () => void }) {
   const fromBank = !!cost.transaction_id;
   const [f, setF] = useState({
-    item: String(itemId), kind: cost.kind ?? cfg.defaultCostKind, spent_at: cost.spent_at ?? today(),
-    amount: cost.amount != null ? String(cost.amount) : "", currency: cost.currency ?? "EUR",
+    item: String(itemId), kind: cost.kind ?? cfg.defaultCostKind, spent_at: cost.spent_at ?? todayIso(),
+    amount: cost.amount != null ? numText(Number(cost.amount)) : "", currency: cost.currency ?? "EUR",
     odometer: cost.odometer != null ? String(cost.odometer) : "", note: cost.note ?? "", remember: false,
   });
   const save = useFinanceMutation(`${cfg.api}.cost_upsert`);
@@ -394,7 +398,7 @@ function CostDialog({ cfg, tk, cost, items, itemId, onClose }: { cfg: TrackerCon
           {/* With several cars or properties, a bank payment's payee can be sent to the chosen one from now on. */}
           {items.length > 1 && fromBank && (
             <label className="flex items-start gap-2 text-sm">
-              <input type="checkbox" className="mt-0.5 h-4 w-4 accent-[hsl(var(--primary))]" checked={f.remember}
+              <input type="checkbox" className="mt-0.5 h-4 w-4 accent-foreground" checked={f.remember}
                 onChange={(e) => setF({ ...f, remember: e.target.checked })} />
               <span>{cost.bank_text ? t("costs.rememberPayee", { payee: cost.bank_text }) : t("costs.rememberPayeeGeneric")}</span>
             </label>
@@ -406,7 +410,7 @@ function CostDialog({ cfg, tk, cost, items, itemId, onClose }: { cfg: TrackerCon
           </Field>
           <div className="grid grid-cols-2 gap-3">
             <Field id="cost-date" label={t("accounts.date")} required error={dateErr}><Input id="cost-date" type="date" min="1900-01-01" max="2100-12-31" disabled={fromBank} value={f.spent_at} {...invalidProps("cost-date", dateErr)} onChange={(e) => setF({ ...f, spent_at: e.target.value })} /></Field>
-            <Field id="cost-amount" label={t("plan.amount")} required hint={f.currency} error={amountErr}><Input id="cost-amount" inputMode="decimal" disabled={fromBank} value={f.amount} {...invalidProps("cost-amount", amountErr)} onChange={(e) => setF({ ...f, amount: e.target.value })} /></Field>
+            <Field id="cost-amount" label={t("plan.amount")} required hint={f.currency} error={amountErr}><NumberInput id="cost-amount" disabled={fromBank} value={f.amount} {...invalidProps("cost-amount", amountErr)} onChange={(e) => setF({ ...f, amount: e.target.value })} /></Field>
           </div>
           {cfg.odometer && (
             <Field id="cost-km" label={tk("odometer")} hint={tk("odometerHint")} error={kmErr}>
@@ -417,7 +421,7 @@ function CostDialog({ cfg, tk, cost, items, itemId, onClose }: { cfg: TrackerCon
         </form>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>{t("common.cancel")}</Button>
-          <Button type="submit" form="cost-form" disabled={!valid || save.isPending}>{save.isPending && <Loader2 className="animate-spin" />}{t("plan.saveChanges")}</Button>
+          <Button type="submit" form="cost-form" disabled={!valid || save.isPending}>{save.isPending && <Loader2 className="animate-spin" />}{cost.id ? t("plan.saveChanges") : tk("addCost")}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -426,9 +430,9 @@ function CostDialog({ cfg, tk, cost, items, itemId, onClose }: { cfg: TrackerCon
 
 function ReminderDialog({ cfg, tk, reminder, itemId, onClose }: { cfg: TrackerConfig; tk: Tk; reminder: Partial<Reminder>; itemId: number; onClose: () => void }) {
   const [f, setF] = useState({
-    kind: reminder.kind ?? cfg.defaultReminder.kind, title: reminder.title ?? "", due_date: reminder.due_date ?? today(),
+    kind: reminder.kind ?? cfg.defaultReminder.kind, title: reminder.title ?? "", due_date: reminder.due_date ?? todayIso(),
     every_months: reminder.every_months != null ? String(reminder.every_months) : "", remind_days_before: String(reminder.remind_days_before ?? 7),
-    amount: reminder.amount != null ? String(reminder.amount) : "",
+    amount: reminder.amount != null ? numText(Number(reminder.amount)) : "",
   });
   const save = useFinanceMutation(`${cfg.api}.reminder_upsert`);
   const { toast } = useToast();
@@ -477,13 +481,13 @@ function ReminderDialog({ cfg, tk, reminder, itemId, onClose }: { cfg: TrackerCo
                 {[0, 1, 3, 7, 14, 30].map((d) => <option key={d} value={d}>{d === 0 ? t("recurring.onTheDay") : d}</option>)}
               </NativeSelect>
             </Field>
-            <Field id="rem-amount" label={tk("expectedAmount")} error={amountErr}><Input id="rem-amount" inputMode="decimal" value={f.amount} {...invalidProps("rem-amount", amountErr)} onChange={(e) => setF({ ...f, amount: e.target.value })} /></Field>
+            <Field id="rem-amount" label={tk("expectedAmount")} error={amountErr}><NumberInput id="rem-amount" value={f.amount} {...invalidProps("rem-amount", amountErr)} onChange={(e) => setF({ ...f, amount: e.target.value })} /></Field>
           </div>
           <p className="text-sm text-muted-foreground">{tk("reminderAuto")}</p>
         </form>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>{t("common.cancel")}</Button>
-          <Button type="submit" form="rem-form" disabled={!f.due_date || !!dateErr || !!amountErr || save.isPending}>{save.isPending && <Loader2 className="animate-spin" />}{t("plan.saveChanges")}</Button>
+          <Button type="submit" form="rem-form" disabled={!f.due_date || !!dateErr || !!amountErr || save.isPending}>{save.isPending && <Loader2 className="animate-spin" />}{reminder.id ? t("plan.saveChanges") : t("common.add")}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

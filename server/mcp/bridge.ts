@@ -4,7 +4,7 @@
  * install's local token), so the database is only ever opened by the app itself (PGlite allows one process).
  *
  * The bridge holds no data and no keys. It finds the app through <appDir>/server.json (port) and <appDir>/token. If
- * KontoMate isn't running, it starts it (once) and waits for it; if the app is locked, the tool answers so.
+ * KontoMate isn't running, it starts it and waits for it; if the app is locked, the tool answers so.
  * Nothing goes to stdout but MCP messages: notes go to stderr.
  */
 import fs from "node:fs";
@@ -12,9 +12,11 @@ import path from "node:path";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
+import { inUse } from "../in-use";
 
 export interface BridgeOptions {
-  appDir: string;
+  /** The app folder; asked for at each call, since the user may move the data while the AI app stays open. */
+  appDir: string | (() => string);
   version: string;
   /** Starts KontoMate when it isn't running (the desktop app opens its window). */
   launch?: () => void;
@@ -35,11 +37,12 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export function createBridgeClient({ appDir, launch, startTimeout = 60_000 }: BridgeOptions) {
   let launched = false;
+  const folder = () => (typeof appDir === "string" ? appDir : appDir());
 
   const target = (): { url: string; token: string } | null => {
     try {
-      const { port } = JSON.parse(fs.readFileSync(path.join(appDir, "server.json"), "utf8")) as { port: number };
-      const token = fs.readFileSync(path.join(appDir, "token"), "utf8").trim();
+      const { port } = JSON.parse(fs.readFileSync(path.join(folder(), "server.json"), "utf8")) as { port: number };
+      const token = fs.readFileSync(path.join(folder(), "token"), "utf8").trim();
       return Number.isInteger(port) && token ? { url: `http://127.0.0.1:${port}/api/mcp`, token } : null;
     } catch {
       return null;
@@ -52,26 +55,35 @@ export function createBridgeClient({ appDir, launch, startTimeout = 60_000 }: Br
       headers: { "Content-Type": "application/json", Cookie: `kontomate_local=${encodeURIComponent(t.token)}` },
       body: JSON.stringify(body),
     });
+    launched = false; // it runs; when it is closed or crashes later, it may be started again
     const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
     if (!res.ok) throw new BridgeError(String(data.error ?? `http_${res.status}`));
     return data;
   };
 
-  /** Calls the app; starts it first (once) if nothing answers. */
+  /** Calls the app; starts it first if nothing answers, but not again and again when it can't start. */
   return async function call(body: Record<string, unknown>): Promise<Record<string, unknown>> {
     const t = target();
     if (t) {
       try {
         return await post(t, body);
       } catch (e) {
-        if (e instanceof BridgeError) throw e;
+        if (e instanceof BridgeError) {
+          // Every start of the app has its own token: it may have started again since the file was read.
+          const now = target();
+          if (e.message !== "unauthorized" || !now || now.token === t.token) throw e;
+          return post(now, body);
+        }
         // Connection refused: server.json is stale (the app crashed or is closing).
       }
     }
-    if (!launch || launched) throw new BridgeError("not_running");
-    launched = true;
-    try { fs.rmSync(path.join(appDir, "server.json"), { force: true }); } catch { /* fine */ }
-    launch();
+    // One that is starting right now only needs a moment; a second one would be turned away.
+    if (!inUse(folder())) {
+      if (!launch || launched) throw new BridgeError("not_running");
+      launched = true;
+      try { fs.rmSync(path.join(folder(), "server.json"), { force: true }); } catch { /* fine */ }
+      launch();
+    }
     const until = Date.now() + startTimeout;
     while (Date.now() < until) {
       await sleep(500);

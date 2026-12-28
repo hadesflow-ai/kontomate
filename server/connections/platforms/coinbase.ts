@@ -6,6 +6,7 @@ import type { Env } from "../types";
  * Docs: https://docs.cdp.coinbase.com/coinbase-app/authentication-authorization/api-key-authentication
  */
 import { ApiError } from "../errors";
+import { call, refusal } from "../call";
 import { b64urlFromBytes, b64urlFromString } from "../crypto";
 import type { SyncBatch, SyncHolding } from "../types";
 import { num } from "../types";
@@ -62,13 +63,14 @@ export async function coinbaseJwt(env: Env, method: string, path: string): Promi
 }
 
 async function get<T>(env: Env, path: string, query = ""): Promise<T> {
-  const res = await fetch(`https://${HOST}${path}${query ? `?${query}` : ""}`, {
+  const res = await call("Coinbase", `https://${HOST}${path}${query ? `?${query}` : ""}`, async () => ({
     headers: { Authorization: `Bearer ${await coinbaseJwt(env, "GET", path)}`, "User-Agent": "KontoMate (+https://kontomate.com)", Accept: "application/json" },
-  });
-  if (res.status === 429) throw new ApiError("exchange_rate_limited", 502);
-  const data = (await res.json().catch(() => null)) as (T & { message?: string; error?: string }) | null;
-  if (!res.ok) throw new ApiError(`Coinbase: ${data?.message || data?.error || `HTTP ${res.status}`}`, res.status === 401 ? 400 : 502);
-  return data as T;
+  }));
+  if (res.status === 429) throw new ApiError("exchange_rate_limited", 502, true);
+  const data = res.json<T & { message?: string; error?: string }>();
+  if (!res.ok) throw refusal("Coinbase", data?.message || data?.error, res, { status: res.status === 401 ? 400 : 502 });
+  if (!data) throw new ApiError("service_bad_answer:Coinbase", 502, true);
+  return data;
 }
 
 interface Account { currency: string; available_balance?: { value: string }; hold?: { value: string } }
@@ -77,10 +79,12 @@ export async function fetchCoinbase(env: Env): Promise<SyncBatch> {
   const perms = await get<{ can_view?: boolean; can_trade?: boolean; can_transfer?: boolean }>(env, "/api/v3/brokerage/key_permissions");
   const risky = [perms.can_trade && "trade", perms.can_transfer && "transfer"].filter(Boolean);
   if (risky.length) throw new ApiError(`exchange_key_rights:Coinbase (${risky.join(", ")})`, 400);
+  if (perms.can_trade !== false || perms.can_transfer !== false) throw new ApiError("exchange_rights_unknown:Coinbase", 400);
 
   const qty = new Map<string, number>();
   let cursor = "";
-  for (let page = 0; page < 10; page++) {
+  for (let page = 0; ; page++) {
+    if (page === 100) throw new ApiError("service_bad_answer:Coinbase", 502, true); // a list without an end
     const q = new URLSearchParams({ limit: "250", ...(cursor ? { cursor } : {}) }).toString();
     const data = await get<{ accounts?: Account[]; has_next?: boolean; cursor?: string }>(env, "/api/v3/brokerage/accounts", q);
     for (const a of data.accounts ?? []) {
@@ -88,6 +92,7 @@ export async function fetchCoinbase(env: Env): Promise<SyncBatch> {
       if (amount) qty.set(a.currency.toUpperCase(), (qty.get(a.currency.toUpperCase()) ?? 0) + amount);
     }
     if (!data.has_next || !data.cursor) break;
+    if (data.cursor === cursor) throw new ApiError("service_bad_answer:Coinbase", 502, true);
     cursor = data.cursor;
   }
 

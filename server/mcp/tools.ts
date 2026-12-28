@@ -40,7 +40,7 @@ export const MCP_TOOLS: McpTool[] = [
     name: "search_transactions", title: "Search transactions",
     description: "Bank, card and cash transactions. Amounts < 0 are expenses. Returns items, total, in_eur and out_eur.",
     inputSchema: obj({
-      from: { type: "string", description: "First date, YYYY-MM-DD (default: 30 days ago)" },
+      from: { type: "string", description: "First date, YYYY-MM-DD (default: 29 days ago, which is 30 days with today)" },
       to: { type: "string", description: "Last date, YYYY-MM-DD (default: today)" },
       q: { type: "string", description: "Text in the description or counterparty" },
       category_id: { type: ["number", "string"], description: "A category id from list_categories, or \"none\" for uncategorised" },

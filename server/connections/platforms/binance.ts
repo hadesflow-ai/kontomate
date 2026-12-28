@@ -4,6 +4,8 @@ import type { Env } from "../types";
  * Binance's own USDT prices. A key that can trade, withdraw or transfer is refused.
  */
 import { ApiError } from "../errors";
+import { call as ask, refusal } from "../call";
+import type { Answer } from "../../request";
 import { hmacSha256Hex } from "../crypto";
 import type { SyncBatch, SyncHolding } from "../types";
 import { num } from "../types";
@@ -16,6 +18,8 @@ const MARKET_HOSTS = ["https://data-api.binance.vision", ...HOSTS];
 const HEADERS = { "User-Agent": "KontoMate (+https://kontomate.com)", Accept: "application/json" };
 const STABLE = new Set(["USDT", "USDC", "FDUSD", "BUSD", "TUSD", "DAI", "USDP"]);
 const FIAT = new Set(["EUR", "USD", "GBP", "BGN", "TRY", "PLN", "RON"]);
+/** Binance's codes for "not now": unknown or internal error, disconnected, too many requests, timeout, overloaded, closing, clock. */
+const TEMPORARY = new Set([-1000, -1001, -1003, -1004, -1006, -1007, -1008, -1015, -1016, -1021]);
 
 export function binanceConfigured(env: Env): boolean {
   return !!(env.BINANCE_API_KEY && env.BINANCE_API_SECRET);
@@ -26,26 +30,25 @@ export function binanceConfigured(env: Env): boolean {
  * next host; too many requests (429 / 418) stops at once; Binance's own error (JSON "msg") is returned as is.
  */
 async function call<T>(hosts: string[], path: string, init: () => Promise<RequestInit & { query?: string }>): Promise<T> {
-  let last = "";
+  let last: ApiError | null = null;
   for (const host of hosts) {
     const { query, ...req } = await init(); // signed calls need a fresh timestamp and signature per try
-    let res: Response;
+    let res: Answer;
     try {
-      res = await fetch(`${host}${path}${query ? `?${query}` : ""}`, req);
+      res = await ask("Binance", `${host}${path}${query ? `?${query}` : ""}`, req, { timeoutMs: 15_000, retry: false });
     } catch (e) {
-      last = e instanceof Error ? e.message : String(e);
+      last = e as ApiError;
       continue;
     }
-    if (res.status === 429 || res.status === 418) throw new ApiError("binance_rate_limited", 502);
-    const data = (await res.json().catch(() => null)) as (T & { msg?: string; code?: number }) | null;
+    if (res.status === 429 || res.status === 418) throw new ApiError("binance_rate_limited", 502, true);
+    const data = res.json<T & { msg?: string; code?: number }>();
     if (res.ok && data !== null) return data;
-    if (data?.msg) throw new ApiError(`Binance: ${data.msg}`, 502);
-    last = `HTTP ${res.status}`;
-    if (res.status === 403 || res.status >= 500) continue;
-    break;
+    if (data?.msg) throw refusal("Binance", data.msg, res, { temporary: TEMPORARY.has(data.code ?? 0) });
+    last = res.status === 403 ? new ApiError(`binance_blocked:${path}`, 502, true) : refusal("Binance", `HTTP ${res.status} (${path})`, res);
+    if (res.status !== 403 && res.status < 500) break;
   }
-  console.warn(`Binance ${path}: ${last}`);
-  throw new ApiError(last.startsWith("HTTP 403") ? `binance_blocked:${path}` : `Binance: ${last} (${path})`, 502);
+  console.warn(`Binance ${path}: ${last?.message}`);
+  throw last;
 }
 
 async function signed<T>(env: Env, path: string, method: "GET" | "POST" = "GET", params: Record<string, string> = {}): Promise<T> {
@@ -61,28 +64,30 @@ async function publicGet<T>(path: string): Promise<T> {
   return call<T>(MARKET_HOSTS, p, async () => ({ query: q, headers: HEADERS }));
 }
 
-interface Restrictions {
-  enableReading?: boolean;
-  enableWithdrawals?: boolean;
-  enableInternalTransfer?: boolean;
-  enableSpotAndMarginTrading?: boolean;
-  enableMargin?: boolean;
-  enableFutures?: boolean;
-  enableVanillaOptions?: boolean;
-  permitsUniversalTransfer?: boolean;
-}
+/** What may be on besides reading; every other right is refused, also one Binance adds later. */
+const HARMLESS = new Set(["enableReading", "enableFixReadOnly", "ipRestrict"]);
 
 /** Throws unless the key is read-only. */
 export async function assertReadOnlyKey(env: Env): Promise<void> {
-  const r = await signed<Restrictions>(env, "/sapi/v1/account/apiRestrictions");
-  const risky = (["enableWithdrawals", "enableInternalTransfer", "enableSpotAndMarginTrading", "enableMargin", "enableFutures",
-    "enableVanillaOptions", "permitsUniversalTransfer"] as const).filter((k) => r[k]);
-  if (risky.length) {
-    throw new ApiError(`binance_key_rights:${risky.join(", ")}`, 400);
-  }
+  const r = await signed<Record<string, unknown>>(env, "/sapi/v1/account/apiRestrictions");
+  const risky = Object.keys(r).filter((k) => r[k] === true && !HARMLESS.has(k));
+  if (risky.length) throw new ApiError(`binance_key_rights:${risky.join(", ")}`, 400);
+  if (r.enableReading !== true) throw new ApiError("exchange_rights_unknown:Binance", 400);
 }
 
-const clean = (asset: string) => (asset.startsWith("LD") && asset.length > 3 ? asset.slice(2) : asset);
+/** "LDBTC": savings in BTC ("LDO" is a coin). */
+const isSavings = (asset: string) => asset.startsWith("LD") && asset.length > 3;
+
+const EARN_PAGE = 100, MAX_EARN_PAGES = 50;
+async function earnPositions<T>(env: Env, kind: "flexible" | "locked"): Promise<T[]> {
+  const rows: T[] = [];
+  for (let page = 1; ; page++) {
+    if (page > MAX_EARN_PAGES) throw new ApiError("service_bad_answer:Binance", 502, true); // a list without an end
+    const r = await signed<{ rows?: T[]; total?: number }>(env, `/sapi/v1/simple-earn/${kind}/position`, "GET", { current: String(page), size: String(EARN_PAGE) });
+    rows.push(...(r.rows ?? []));
+    if ((r.rows?.length ?? 0) < EARN_PAGE || rows.length >= (r.total ?? Infinity)) return rows;
+  }
+}
 
 export async function fetchBinance(env: Env): Promise<SyncBatch> {
   await assertReadOnlyKey(env);
@@ -90,21 +95,37 @@ export async function fetchBinance(env: Env): Promise<SyncBatch> {
   const qty = new Map<string, number>();
   const add = (asset: string, amount: number) => {
     if (!amount) return;
-    const a = clean(asset.toUpperCase());
+    const a = asset.toUpperCase();
     qty.set(a, (qty.get(a) ?? 0) + amount);
   };
 
   const account = await signed<{ balances: { asset: string; free: string; locked: string }[] }>(env, "/api/v3/account", "GET", { omitZeroBalances: "true" });
-  for (const b of account.balances ?? []) add(b.asset, num(b.free) + num(b.locked));
 
-  // Earn / funding are optional: a key without those permissions still syncs spot.
+  // Earn / funding are optional: a key without those permissions still syncs spot. A failure that will pass stops the
+  // sync instead: storing the rest would remove what is in that wallet.
   const optional = async <T>(fn: () => Promise<T>): Promise<T | null> => {
-    try { return await fn(); } catch (e) { console.warn("Binance optional endpoint:", e); return null; }
+    try {
+      return await fn();
+    } catch (e) {
+      if (!(e instanceof ApiError) || e.temporary) throw e;
+      console.warn("Binance optional endpoint:", e.message);
+      return null;
+    }
   };
-  const flexible = await optional(() => signed<{ rows: { asset: string; totalAmount: string }[] }>(env, "/sapi/v1/simple-earn/flexible/position", "GET", { size: "100" }));
-  for (const r of flexible?.rows ?? []) add(r.asset, num(r.totalAmount));
-  const locked = await optional(() => signed<{ rows: { asset: string; amount: string }[] }>(env, "/sapi/v1/simple-earn/locked/position", "GET", { size: "100" }));
-  for (const r of locked?.rows ?? []) add(r.asset, num(r.amount));
+  // Flexible savings stand in two lists: as positions, and as "LDBTC" in the spot wallet. The larger amount counts, so
+  // they count once, and none is lost when one of the lists doesn't have them.
+  const flexible = new Map<string, number>();
+  for (const r of await optional(() => earnPositions<{ asset: string; totalAmount: string }>(env, "flexible")) ?? []) {
+    flexible.set(r.asset, (flexible.get(r.asset) ?? 0) + num(r.totalAmount));
+  }
+  for (const b of account.balances ?? []) {
+    const amount = num(b.free) + num(b.locked);
+    if (isSavings(b.asset)) flexible.set(b.asset.slice(2), Math.max(flexible.get(b.asset.slice(2)) ?? 0, amount));
+    else add(b.asset, amount);
+  }
+  for (const [asset, amount] of flexible) add(asset, amount);
+  const locked = await optional(() => earnPositions<{ asset: string; amount: string }>(env, "locked"));
+  for (const r of locked ?? []) add(r.asset, num(r.amount));
   const funding = await optional(() => signed<{ asset: string; free: string; locked: string; freeze: string }[]>(env, "/sapi/v1/asset/get-funding-asset", "POST"));
   for (const f of funding ?? []) add(f.asset, num(f.free) + num(f.locked) + num(f.freeze));
 

@@ -37,9 +37,14 @@ export interface SyncHolding {
 }
 
 export interface SyncTransaction {
+  /** The same every time the source lists this payment (bank-payments.ts). */
   external_id: string;
+  /** Other ids this payment may be stored under: it was pending, or an older version chose its id differently. */
+  old_ids?: string[];
   booked_at: string; // YYYY-MM-DD
   amount: number; // < 0 = money out
+  /** false: the bank didn't say whether it is money in or out; the amount is positive, as the bank sent it. */
+  direction_known?: boolean;
   currency: string;
   description?: string | null;
   counterparty?: string | null;
@@ -66,10 +71,19 @@ export interface SyncAccount {
   replace_holdings?: boolean;
   holdings?: SyncHolding[];
   transactions?: SyncTransaction[];
+  /** YYYY-MM-DD: `transactions` is every payment the bank has from this day on. Missing: it may not be. */
+  complete_from?: string;
+  /**
+   * How the transactions were read: 2 = to the end, with stable ids. 1 = the bank's list couldn't be read to the end,
+   * so the next sync has to read it from the start again. Missing: no transactions this time.
+   */
+  sync_version?: 1 | 2;
   income?: SyncIncome[];
 }
 
 export interface SyncBatch {
+  /** Something that only adds up over time (income) couldn't be read to the end: stored, then this code is shown on the connection. */
+  incomplete?: string;
   provider: "enable_banking" | "binance" | "trading212" | "ibkr" | "kraken" | "coinbase" | "bybit" | "etoro";
   connection: {
     external_id: string;

@@ -14,14 +14,15 @@ import baseSchema from "../../db/base-schema.sql?raw";
 import schema from "../../db/kontomate-schema.sql?raw";
 import apiSql from "../../db/kontomate-api.sql?raw";
 import { getLanguage, t } from "@/i18n";
-import { formatEur } from "@/lib/format";
+import { formatEur, todayIso } from "@/lib/format";
 import { openDb, type Db } from "../../server/db";
 import { createRoutes, type Handler } from "../../server/routes";
 
 type Body = Record<string, unknown>;
 type Result = [status: number, data: unknown];
 
-const day = (n: number) => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
+/** n days before today, counted from the visitor's own day like the database does (server/time.ts). */
+const day = (n: number) => new Date(Date.parse(`${todayIso()}T00:00:00Z`) - n * 864e5).toISOString().slice(0, 10);
 const str = (v: unknown) => String(v ?? "");
 /** Turned into "Not in the online demo: download KontoMate…" by translateApiError. */
 const download = (): Result => [400, { error: "demo_download" }];

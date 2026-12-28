@@ -4,37 +4,24 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
+import { suggestedTarget } from "@/lib/accounts";
 import { finance, useFinanceMutation } from "@/lib/api";
 import type { Account } from "@/lib/finance-types";
 import { Field, NativeSelect } from "@/components/finance/ui";
-import { cn } from "@/lib/utils";
 import { t } from "@/i18n";
 import { accountLabel, displayName } from "@/lib/seed-names";
 
-/** Actions on an account that came from imports: rename, merge into another, delete (Accounts and Import pages). */
-/**
- * Each dialog brings its own link, or is opened from outside (the Import page's "⋯" menu) when `open` and
- * `onOpenChange` are given; then it renders no link.
- */
-interface Controlled { open?: boolean; onOpenChange?: (open: boolean) => void }
-function useOpen({ open, onOpenChange }: Controlled): [boolean, (v: boolean) => void, boolean] {
-  const [inner, setInner] = useState(false);
-  const controlled = open !== undefined;
-  return [controlled ? !!open : inner, (v) => (controlled ? onOpenChange?.(v) : setInner(v)), controlled];
-}
-
-export const linkClass = "tap-target text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground disabled:opacity-50";
+/** What can be done with an account that was imported or added by hand: rename, merge into another, delete. Opened from a "⋯" menu. */
+interface DialogState { open: boolean; onOpenChange: (open: boolean) => void }
 
 /** Rename an account (the owner's own name, e.g. "Current account"). */
-export function RenameAccount({ account: a, ...c }: { account: Account } & Controlled) {
-  const [open, setOpen, controlled] = useOpen(c);
+export function RenameAccount({ account: a, open, onOpenChange: setOpen }: { account: Account } & DialogState) {
   const [name, setName] = useState(a.name);
   useEffect(() => { if (open) setName(a.name); }, [open, a.name]);
   const update = useFinanceMutation("accounts.update");
   const { toast } = useToast();
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      {!controlled && <DialogTrigger asChild><button type="button" className={linkClass}>{t("accounts.rename")}</button></DialogTrigger>}
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{t("accounts.renameTitle")}</DialogTitle>
@@ -45,7 +32,7 @@ export function RenameAccount({ account: a, ...c }: { account: Account } & Contr
           if (!name.trim()) return;
           update.mutate({ id: a.id, name: name.trim() }, {
             onSuccess: () => { setOpen(false); toast({ title: t("accounts.renamed") }); },
-            onError: (err) => toast({ title: t("accounts.balanceNotSaved"), description: err.message, variant: "destructive" }),
+            onError: (err) => toast({ title: t("accounts.notRenamed"), description: err.message, variant: "destructive" }),
           });
         }}>
           <Field id={`rename-${a.id}-name`} label={t("accounts.nameLabel")}>
@@ -62,28 +49,28 @@ export function RenameAccount({ account: a, ...c }: { account: Account } & Contr
 
 /**
  * Merge an imported account into another of the same currency (accounts.merge): its transactions move over, a
- * transaction the target already has (same date and amount) is not added twice, and this account goes. For
- * statements that an older import split over two names.
+ * transaction the target already has (same date and amount) is not added twice, and this account goes. For statements
+ * that an older import split over two names, or of an account that is connected by now. `targets`: mergeTargets().
  */
-export function MergeAccount({ account: a, targets, ...c }: { account: Account; targets: Account[] } & Controlled) {
-  const [open, setOpen, controlled] = useOpen(c);
+export function MergeAccount({ account: a, targets, open, onOpenChange: setOpen }: { account: Account; targets: Account[] } & DialogState) {
   const [into, setInto] = useState("");
-  const first = targets[0] ? String(targets[0].id) : "";
+  const first = suggestedTarget(a, targets);
   useEffect(() => { if (open) setInto(first); }, [open, first]);
   const merge = useFinanceMutation<{ moved: number; duplicates: number }>("accounts.merge");
   const { toast } = useToast();
-  const label = (o: Account) => `${displayName(o.platform)} · ${accountLabel(o)}${o.kind === "credit_card" ? ` · ${t("accounts.creditCard")}` : ""}`;
+  const label = (o: Account) => [displayName(o.platform), accountLabel(o), o.kind === "credit_card" && t("accounts.creditCard"), o.provider === "enable_banking" && t("accounts.connected")].filter(Boolean).join(" · ");
+  const target = targets.find((o) => String(o.id) === into);
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      {!controlled && <DialogTrigger asChild><button type="button" className={linkClass}>{t("accounts.merge")}</button></DialogTrigger>}
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{t("accounts.mergeTitle", { name: label(a) })}</DialogTitle>
           <DialogDescription>{t("accounts.mergeText")}</DialogDescription>
         </DialogHeader>
         {targets.length ? (
-          <Field id={`merge-${a.id}`} label={t("accounts.mergeInto")}>
+          <Field id={`merge-${a.id}`} label={t("accounts.mergeInto")} hint={target?.provider === "enable_banking" ? t("accounts.mergeConnected") : undefined}>
             <NativeSelect id={`merge-${a.id}`} value={into} onChange={(e) => setInto(e.target.value)}>
+              {!first && <option value="" disabled>{t("accounts.mergeChoose")}</option>}
               {targets.map((o) => <option key={o.id} value={o.id}>{label(o)} ({o.currency})</option>)}
             </NativeSelect>
           </Field>
@@ -92,7 +79,7 @@ export function MergeAccount({ account: a, targets, ...c }: { account: Account; 
           <Button variant="outline" onClick={() => setOpen(false)}>{t("common.cancel")}</Button>
           <Button disabled={!into || merge.isPending} onClick={() => merge.mutate({ from_id: a.id, into_id: Number(into) }, {
             onSuccess: (r) => { setOpen(false); toast({ title: t("accounts.merged", { moved: r.moved, duplicates: r.duplicates }) }); },
-            onError: (err) => toast({ title: t("accounts.balanceNotSaved"), description: err.message, variant: "destructive" }),
+            onError: (err) => toast({ title: t("accounts.notMerged"), description: err.message, variant: "destructive" }),
           })}>{merge.isPending && <Loader2 className="animate-spin" />}{t("accounts.mergeConfirm")}</Button>
         </DialogFooter>
       </DialogContent>
@@ -102,10 +89,12 @@ export function MergeAccount({ account: a, targets, ...c }: { account: Account; 
 
 /**
  * Delete an imported account or platform with everything imported into it (accounts.delete). The dialog first
- * asks the server what would go (dry_run), so the owner sees the counts before confirming.
+ * asks the server what would go (dry_run), so the owner sees the counts before confirming. Without `open` it
+ * brings its own link.
  */
-export function DeleteImportedAccount({ id, name, className, ...c }: { id: number; name: string; className?: string } & Controlled) {
-  const [open, setOpen, controlled] = useOpen(c);
+export function DeleteImportedAccount({ id, name, open: opened, onOpenChange }: { id: number; name: string } & Partial<DialogState>) {
+  const [inner, setInner] = useState(false);
+  const open = opened ?? inner, setOpen = onOpenChange ?? setInner;
   const [counts, setCounts] = useState<{ transactions: number; positions: number; files: number } | null>(null);
   const del = useFinanceMutation<{ transactions: number }>("accounts.delete");
   const { toast } = useToast();
@@ -121,9 +110,9 @@ export function DeleteImportedAccount({ id, name, className, ...c }: { id: numbe
   }, [open, id, toast]);
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      {!controlled && (
+      {opened === undefined && (
         <DialogTrigger asChild>
-          <button type="button" className={cn(linkClass, "text-destructive hover:text-destructive", className)}>{t("importHub.delete")}</button>
+          <button type="button" className="tap-target text-xs text-destructive underline underline-offset-2">{t("importHub.delete")}</button>
         </DialogTrigger>
       )}
       <DialogContent>

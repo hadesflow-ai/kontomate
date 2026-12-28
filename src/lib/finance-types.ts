@@ -2,6 +2,16 @@
 
 export type Breakdown = Record<string, number>;
 
+/** Money the totals leave out: a currency without an exchange rate, or a position without a price. */
+export interface Unvalued {
+  kind: "account" | "position" | "transactions";
+  /** The account's name or the asset's symbol; null for transactions. */
+  name: string | null;
+  currency: string | null;
+  count: number;
+  reason: "no_rate" | "no_price";
+}
+
 export interface NetWorth {
   total_eur: number;
   cash_eur: number;
@@ -9,6 +19,8 @@ export interface NetWorth {
   by_class: Breakdown;
   by_platform: Breakdown;
   by_currency: Breakdown;
+  /** Accounts and positions that aren't in the totals. */
+  unvalued: Unvalued[];
 }
 
 export interface NotificationItem {
@@ -31,17 +43,35 @@ export interface Goal {
   metric: "net_worth" | "investments" | "cash" | "manual";
   manual_current: number | null;
   current: number;
+  /** How fast this goal's kind of money grows (average of the last ~90 days); null: not known yet, or a manual goal. */
+  monthly_growth_eur: number | null;
   progress_pct: number | null;
+  /** When it is reached at that pace; null: not within 50 years. */
   eta: string | null;
   needed_per_month: number | null;
 }
 
+/** dashboard.attention: at most 5, most important first. `name` is the first of `count` (seeded names go through displayName). */
+export type AttentionItem = { link: string } & (
+  | { code: "connection_broken"; params: { count: number; name: string; expired: boolean } }
+  | { code: "consent_ending"; params: { count: number; name: string; date: string; days: number } }
+  | { code: "direction_unknown"; params: { count: number } }
+  | { code: "same_account"; params: { count: number; name: string } }
+  | { code: "unvalued"; params: Unvalued }
+  | { code: "transfers_suggested"; params: { count: number } }
+  | { code: "budget_over"; params: { count: number; name: string; spent_eur: number; budget_eur: number; over_eur: number } }
+  | { code: "uncategorized"; params: { count: number; month: string } }
+);
+
 export interface Overview {
   net_worth: NetWorth;
+  /** Against a day 30 to 40 days ago; null when there is no figure from then. */
   change_30d_eur: number | null;
   change_30d_pct: number | null;
   history: { date: string; total: number; cash: number; investments: number }[];
-  month: { period: string; income_eur: number; expenses_eur: number; budget_eur: number };
+  month: { period: string; income_eur: number; expenses_eur: number } & BudgetLimits;
+  /** Accounts, positions and this month's transactions that aren't in the amounts above. */
+  unvalued: Unvalued[];
   upcoming_investments: { id: number; name: string; platform: string; amount: number | null; quantity: number | null; currency: string; due_date: string; done: boolean }[];
   notifications_unread: number;
   latest_notifications: NotificationItem[];
@@ -58,11 +88,13 @@ export interface Account {
   iban: string | null;
   is_hidden: boolean;
   low_balance_threshold: number | null;
-  /** The balance typed in for an imported account and its date; it then follows the imports. */
+  /** The known balance (typed in or from the newest statement) and its day; the balance follows from it. */
   anchor_amount?: number | null;
   anchor_date?: string | null;
   /** Manual accounts and imported bank / credit card accounts. */
   balance_editable?: boolean;
+  /** On an imported account: the connected account it also is. Both count until the user merges them. */
+  same_as?: number | null;
   provider: string;
   platform: string;
   connection_id: number;
@@ -92,6 +124,10 @@ export interface Transaction {
   category_source: "rule" | "ai" | "user" | null;
   is_pending: boolean;
   note: string | null;
+  /** The fields the user changed on a bank's or a statement's row; a sync leaves them alone. */
+  edited?: ("booked_at" | "amount" | "description" | "counterparty")[];
+  /** The bank didn't say whether this is money in or out: transactions.update { id, amount } answers it. */
+  direction_unknown?: boolean;
   /** The other side of a linked transfer between own accounts, and its account. */
   transfer_peer_id?: number | null;
   transfer_account_name?: string | null;
@@ -124,6 +160,7 @@ export interface CoverageAccount {
   months: { period: string; covered: boolean }[];
 }
 
+/** in_eur, out_eur: income and spending of the whole filter; a refund is less spending, transfers and pending rows don't count. */
 export interface TransactionList {
   total: number;
   in_eur: number;
@@ -144,9 +181,21 @@ export interface Category {
   month_total_eur: number;
 }
 
+/** The month's limits. Compare budget_eur (all limits together, 0 = none set) with limited_spent_eur, never with all spending. */
+export interface BudgetLimits {
+  budget_eur: number;
+  /** Spent in categories that have a limit and aren't archived. */
+  limited_spent_eur: number;
+  /** The rest of the spending: no limit, archived or without a category. */
+  unlimited_spent_eur: number;
+}
+
 export interface BudgetMonth {
   period: string;
-  totals: { income_eur: number; expenses_eur: number; budget_eur: number; uncategorized_eur: number };
+  /** The month's transactions in a currency without a rate: in none of the amounts. */
+  unvalued: Unvalued[];
+  totals: { income_eur: number; expenses_eur: number; uncategorized_eur: number } & BudgetLimits;
+  /** spent_eur is below 0 when a category got back more than was spent in it. */
   categories: { id: number; name: string; kind: string; icon: string | null; color: string | null; budget_eur: number | null; spent_eur: number; count: number }[];
   daily: { date: string; spent: number; count?: number }[];
   last_months: { period: string; income_eur: number; expenses_eur: number }[];
@@ -177,7 +226,8 @@ export interface PlanItem {
   day_of_month: number | null;
   is_active: boolean;
   note: string | null;
-  monthly_eur: number;
+  /** null: no exchange rate for its currency. */
+  monthly_eur: number | null;
   category_id?: number | null;
   category_name?: string | null;
 }
@@ -212,17 +262,31 @@ export interface Holding {
   cost_eur: number | null;
   pnl_eur: number | null;
   pnl_pct: number | null;
+  /** Why value_eur is null. */
+  unvalued: Unvalued["reason"] | null;
   note: string | null;
   updated_at: string;
 }
 
 export interface Portfolio {
   items: Holding[];
-  totals: { value_eur: number; cost_eur: number; pnl_eur: number };
+  /** cost_eur and pnl_eur cover the positions that have both a value and a cost; unpriced: positions without a value. */
+  totals: { value_eur: number; cost_eur: number; pnl_eur: number; unpriced: number };
   by_class: Breakdown;
   by_platform: Breakdown;
   by_currency: Breakdown;
   net_worth: NetWorth;
+}
+
+/** A position that isn't in a positions file (portfolio.import_check, portfolio.import_holdings). */
+export type MissingPosition = Pick<Holding, "id" | "asset_id" | "symbol" | "name" | "asset_class" | "quantity" | "value_eur">;
+
+/** portfolio.import_check: what importing a positions file would remove, unless it is sent with keep_missing. */
+export interface PositionsCheck {
+  held: number;
+  positions: number;
+  missing: MissingPosition[];
+  missing_eur: number;
 }
 
 export interface InvestmentIncome {
@@ -314,11 +378,17 @@ export interface AlertRule {
   category_name: string | null;
   account_id: number | null;
   account_name: string | null;
+  account_currency: string | null;
 }
 
 export interface DetectedSubscription {
   id: number;
   display_name: string;
+  /** bill: rent, energy, phone, insurance, loan, fees. Follows the category of the payments. */
+  kind: "subscription" | "bill";
+  /** The account that pays it. */
+  account_id: number | null;
+  account_name: string | null;
   avg_amount: number;
   currency: string;
   avg_amount_eur: number | null;
@@ -326,7 +396,8 @@ export interface DetectedSubscription {
   first_seen: string;
   last_seen: string;
   next_expected: string | null;
-  status: "active" | "ignored";
+  /** ended: its account has data for more than 35 days past the expected date, without a charge. ignored: hidden by the user. */
+  status: "active" | "ended" | "ignored";
   /** The latest charge (avg_amount for bills found before 26.11.2026). */
   amount: number;
   amount_eur: number | null;
@@ -334,11 +405,16 @@ export interface DetectedSubscription {
   /** The price before it changed, and the first charge at the new price. */
   prev_amount: number | null;
   price_changed_at: string | null;
-  /** missed: the data reaches past the expected date and no charge came. */
+  /** missed: its account's data reaches past the expected date and no charge came. null: not active. */
   state: "missed" | "upcoming" | "later" | null;
 }
 
 export interface BillList {
+  /** What the running subscriptions cost a month. */
+  monthly_eur: number;
+  /** What the running bills (rent, energy, phone, insurance…) cost a month. */
+  bills_monthly_eur: number;
+  /** Both together. */
   monthly_total_eur: number;
   upcoming_total_eur: number;
   missed_count: number;
@@ -376,6 +452,8 @@ export interface Settings {
     mcp_writes?: boolean;
     /** Settings > Appearance: show every menu section, whatever the welcome guide saved. */
     nav_show_all?: boolean;
+    /** The user's first and last name as their banks write it, up to 5 spellings; the AI provider sees it when categorising. */
+    own_names?: string[];
   };
   /** The confirmed e-mail of an account made by sign-up: notifications go there (null for a hand-made account). */
 }
@@ -395,4 +473,18 @@ export interface Purchase {
   currency: string;
   source: "document" | "manual" | "tick";
   unit_price: number;
+}
+
+/** transactions.import_check: the rows (from 0) the account already has, and those it probably has on another day. */
+export interface ImportCheck {
+  existing: number[];
+  likely: number[];
+}
+
+/** transactions.import. skipped: rows the account had already; balance_kept: a newer balance was known. */
+export interface ImportResult {
+  inserted: number;
+  skipped: number;
+  account_id: number;
+  balance_kept: boolean;
 }

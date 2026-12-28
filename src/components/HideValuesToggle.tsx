@@ -5,7 +5,7 @@ import { t } from "@/i18n";
 
 /**
  * Show / hide all amounts. "icon" = the eye next to a balance; "row" = a labelled menu item.
- * aria-pressed tells screen readers whether amounts are hidden.
+ * Its name says what a click does, so no aria-pressed: "Show amounts, pressed" would say the opposite.
  */
 export function HideValuesToggle({ variant = "icon", className }: { variant?: "icon" | "row"; className?: string }) {
   const { hidden, toggle } = usePrivacy();
@@ -17,7 +17,6 @@ export function HideValuesToggle({ variant = "icon", className }: { variant?: "i
       <button
         type="button"
         onClick={toggle}
-        aria-pressed={hidden}
         className={cn(
           "w-full flex items-center gap-3 rounded-md px-3 h-11 text-sm font-medium text-left text-muted-foreground transition-colors",
           "hover:bg-sidebar-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:ring-inset",
@@ -34,7 +33,6 @@ export function HideValuesToggle({ variant = "icon", className }: { variant?: "i
     <button
       type="button"
       onClick={toggle}
-      aria-pressed={hidden}
       aria-label={label}
       title={label}
       className={cn(

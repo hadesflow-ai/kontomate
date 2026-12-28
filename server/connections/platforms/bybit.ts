@@ -5,38 +5,66 @@ import type { Env } from "../types";
  * Docs: https://bybit-exchange.github.io/docs/v5/guide (auth), /v5/user/apikey-info (readOnly).
  */
 import { ApiError } from "../errors";
+import { call, refusal } from "../call";
 import { hmacSha256Hex } from "../crypto";
 import type { SyncBatch, SyncHolding } from "../types";
 import { num } from "../types";
 
-const BASE = "https://api.bybit.com";
+/** Keys of bybit.com, and of Bybit's site for Europe: each knows only its own. */
+const HOSTS = ["https://api.bybit.com", "https://api.bybit.eu"];
 const RECV = "10000";
+const INVALID_KEY = 10003, NO_PERMISSION = 10005;
+/** HTTP status when a site doesn't serve the user's country. */
+const BLOCKED = 403;
+/** Server timeout, clock, too many requests, server error. */
+const TEMPORARY = new Set([10000, 10002, 10006, 10016, 10018, 10429]);
 const FIAT = new Set(["EUR", "USD", "GBP", "PLN", "TRY", "BRL"]);
 
 export function bybitConfigured(env: Env): boolean {
   return !!(env.BYBIT_API_KEY && env.BYBIT_API_SECRET);
 }
 
-async function get<T>(env: Env, path: string, params: Record<string, string> = {}): Promise<T> {
+type BybitError = ApiError & { code?: number };
+
+async function get<T>(env: Env, host: string, path: string, params: Record<string, string> = {}): Promise<T> {
   const query = new URLSearchParams(params).toString();
-  const ts = String(Date.now());
-  const sign = await hmacSha256Hex(env.BYBIT_API_SECRET as string, ts + (env.BYBIT_API_KEY as string) + RECV + query);
-  const res = await fetch(`${BASE}${path}${query ? `?${query}` : ""}`, {
-    headers: { "User-Agent": "KontoMate (+https://kontomate.com)", Accept: "application/json",
-      "X-BAPI-API-KEY": env.BYBIT_API_KEY as string, "X-BAPI-SIGN": sign, "X-BAPI-TIMESTAMP": ts, "X-BAPI-RECV-WINDOW": RECV },
+  const res = await call("Bybit", `${host}${path}${query ? `?${query}` : ""}`, async () => {
+    const ts = String(Date.now());
+    const sign = await hmacSha256Hex(env.BYBIT_API_SECRET as string, ts + (env.BYBIT_API_KEY as string) + RECV + query);
+    return { headers: { "User-Agent": "KontoMate (+https://kontomate.com)", Accept: "application/json",
+      "X-BAPI-API-KEY": env.BYBIT_API_KEY as string, "X-BAPI-SIGN": sign, "X-BAPI-TIMESTAMP": ts, "X-BAPI-RECV-WINDOW": RECV } };
   });
-  if (res.status === 429 || res.status === 403) throw new ApiError(res.status === 429 ? "exchange_rate_limited" : `Bybit: HTTP 403 (${path})`, 502);
-  const data = (await res.json().catch(() => null)) as { retCode?: number; retMsg?: string; result?: T } | null;
-  if (!data) throw new ApiError(`Bybit: HTTP ${res.status} (${path})`, 502);
-  if (data.retCode !== 0) throw new ApiError(`Bybit: ${data.retMsg || data.retCode}`, data.retCode === 10003 || data.retCode === 10004 ? 400 : 502);
+  if (res.status === 429) throw new ApiError("exchange_rate_limited", 502, true);
+  const data = res.json<{ retCode?: number; retMsg?: string; result?: T }>();
+  if (!data) throw Object.assign(refusal("Bybit", `HTTP ${res.status} (${path})`, res, { temporary: res.status === BLOCKED }), { code: res.status });
+  if (data.retCode !== 0) {
+    const err = refusal("Bybit", data.retMsg || String(data.retCode), res, { status: data.retCode === INVALID_KEY || data.retCode === 10004 ? 400 : 502, temporary: TEMPORARY.has(data.retCode ?? 0) }) as BybitError;
+    err.code = data.retCode;
+    throw err;
+  }
   return data.result as T;
+}
+
+/** The site that knows the key, with what the key may do. */
+async function findSite(env: Env): Promise<{ host: string; readOnly?: number }> {
+  let blocked: unknown = null;
+  for (const host of HOSTS) {
+    try {
+      return { host, ...(await get<{ readOnly?: number }>(env, host, "/v5/user/query-api")) };
+    } catch (e) {
+      const { code } = e as BybitError;
+      if (code === BLOCKED) blocked = e;
+      else if (code !== INVALID_KEY) throw e;
+    }
+  }
+  throw blocked ?? new ApiError("bybit_key_unknown", 400);
 }
 
 interface Coin { coin: string; walletBalance?: string; equity?: string; usdValue?: string; transferBalance?: string }
 
 export async function fetchBybit(env: Env): Promise<SyncBatch> {
-  const info = await get<{ readOnly?: number }>(env, "/v5/user/query-api");
-  if (info.readOnly !== 1) throw new ApiError("exchange_key_rights:Bybit", 400);
+  const { host, readOnly } = await findSite(env);
+  if (readOnly !== 1) throw new ApiError("exchange_key_rights:Bybit", 400);
 
   const qty = new Map<string, { amount: number; usd: number | null }>();
   const add = (coin: string, amount: number, usd: number | null) => {
@@ -44,14 +72,16 @@ export async function fetchBybit(env: Env): Promise<SyncBatch> {
     const cur = qty.get(coin.toUpperCase()) ?? { amount: 0, usd: 0 };
     qty.set(coin.toUpperCase(), { amount: cur.amount + amount, usd: usd === null || cur.usd === null ? null : cur.usd + usd });
   };
-  const unified = await get<{ list?: { coin?: Coin[] }[] }>(env, "/v5/account/wallet-balance", { accountType: "UNIFIED" });
+  const unified = await get<{ list?: { coin?: Coin[] }[] }>(env, host, "/v5/account/wallet-balance", { accountType: "UNIFIED" });
   for (const c of unified.list?.[0]?.coin ?? []) add(c.coin, num(c.walletBalance ?? c.equity), c.usdValue ? num(c.usdValue) : null);
-  // Funding wallet: optional (some keys / regions have none).
+  // Funding wallet: optional (some keys / regions have none). A failure that will pass stops the sync instead: storing
+  // the rest would remove what is in that wallet.
   try {
-    const fund = await get<{ balance?: Coin[] }>(env, "/v5/asset/transfer/query-account-coins-balance", { accountType: "FUND" });
+    const fund = await get<{ balance?: Coin[] }>(env, host, "/v5/asset/transfer/query-account-coins-balance", { accountType: "FUND" });
     for (const c of fund.balance ?? []) add(c.coin, num(c.walletBalance), null);
   } catch (e) {
-    console.warn("Bybit funding wallet:", e);
+    if (!(e instanceof ApiError) || e.temporary) throw e;
+    if ((e as BybitError).code !== NO_PERMISSION) console.warn("Bybit funding wallet:", e.message);
   }
 
   const holdings: SyncHolding[] = [];

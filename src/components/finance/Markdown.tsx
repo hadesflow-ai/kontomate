@@ -2,7 +2,11 @@
 // pipe tables, **bold**, *italic*, `code`. Enough for assistant replies and reports.
 import { Fragment, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
-import { maskAmounts } from "@/lib/format";
+import { MASK, maskAmounts } from "@/lib/format";
+
+// Stands for a hidden amount until the markup is read, which would take "****" for marks of bold text.
+const HIDDEN = "\uE000";
+const shown = (text: string) => text.split(HIDDEN).join(MASK);
 
 function inline(text: string, keyBase: string): ReactNode[] {
   const out: ReactNode[] = [];
@@ -11,15 +15,15 @@ function inline(text: string, keyBase: string): ReactNode[] {
   let m: RegExpExecArray | null;
   let i = 0;
   while ((m = re.exec(text))) {
-    if (m.index > last) out.push(text.slice(last, m.index));
+    if (m.index > last) out.push(shown(text.slice(last, m.index)));
     const t = m[0];
     const key = `${keyBase}-${i++}`;
-    if (t.startsWith("**")) out.push(<strong key={key} className="font-semibold text-foreground">{t.slice(2, -2)}</strong>);
-    else if (t.startsWith("`")) out.push(<code key={key} className="rounded bg-muted px-1 py-0.5 text-[0.85em]">{t.slice(1, -1)}</code>);
-    else out.push(<em key={key}>{t.slice(1, -1)}</em>);
+    if (t.startsWith("**")) out.push(<strong key={key} className="font-semibold text-foreground">{shown(t.slice(2, -2))}</strong>);
+    else if (t.startsWith("`")) out.push(<code key={key} className="rounded bg-muted px-1 py-0.5 text-[0.85em]">{shown(t.slice(1, -1))}</code>);
+    else out.push(<em key={key}>{shown(t.slice(1, -1))}</em>);
     last = m.index + t.length;
   }
-  if (last < text.length) out.push(text.slice(last));
+  if (last < text.length) out.push(shown(text.slice(last)));
   return out;
 }
 
@@ -28,7 +32,7 @@ const isDivider = (l: string) => /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\
 const cells = (l: string) => l.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
 
 export function Markdown({ text, className }: { text: string; className?: string }) {
-  const lines = maskAmounts(text).replace(/\r\n/g, "\n").split("\n");
+  const lines = maskAmounts(text, HIDDEN).replace(/\r\n/g, "\n").split("\n");
   const blocks: ReactNode[] = [];
   let i = 0, k = 0;
 
@@ -54,7 +58,7 @@ export function Markdown({ text, className }: { text: string; className?: string
           <table className="w-full text-sm">
             <thead><tr>{head.map((c, j) => <th key={j} scope="col" className="border-b border-border px-2 py-1.5 text-left font-semibold">{inline(c, `th${k}${j}`)}</th>)}</tr></thead>
             <tbody>{rows.map((r, ri) => <tr key={ri} className="border-b border-border/60">{r.map((c, j) => (
-              <td key={j} className={cn("px-2 py-1.5", /^[−\-+]?[\d\s.,]+(%| ?€| ?лв\.?| ?\$)?$/.test(c) && "text-right stat-number")}>{inline(c, `td${k}${ri}${j}`)}</td>
+              <td key={j} className={cn("px-2 py-1.5", /^(\uE000|[−\-+]?[\d\s.,]+(%| ?€| ?лв\.?| ?\$)?)$/.test(c) && "text-right stat-number")}>{inline(c, `td${k}${ri}${j}`)}</td>
             ))}</tr>)}</tbody>
           </table>
         </div>,

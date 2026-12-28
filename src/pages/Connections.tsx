@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router";
-import { AlertTriangle, CheckCircle2, Download, KeyRound, Landmark, Loader2, Plus, ShieldCheck, Unplug } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ChevronDown, Download, KeyRound, Landmark, Loader2, Plus, ShieldCheck, Unplug, Upload } from "lucide-react";
 import { DOWNLOAD_URL } from "@/lib/app";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -12,7 +12,7 @@ import { apiPost, useFinance, useFinanceMutation, useRefreshFinance } from "@/li
 import { config } from "@/lib/config";
 import type { Connection } from "@/lib/finance-types";
 import { formatDate, formatRelative, PROVIDER_LABEL } from "@/lib/format";
-import { ConfirmAction, EmptyState, ErrorState, Field, LoadingRows, Money, NativeSelect, Page, Panel } from "@/components/finance/ui";
+import { ConfirmAction, EmptyState, ErrorState, Field, LoadingRows, Money, NativeSelect, Page, Panel, QueryState } from "@/components/finance/ui";
 import { SyncButton } from "@/components/finance/SyncButton";
 import { cn } from "@/lib/utils";
 import { intlLocale, t, type MessageKey } from "@/i18n";
@@ -67,100 +67,129 @@ const UNCHECKED_RIGHTS = new Set<PlatformProvider>(["trading212", "etoro"]);
 const PLATFORMS: { provider: PlatformProvider; name: string; what: MessageKey; steps: MessageKey[] }[] = [
   {
     provider: "binance", name: "Binance", what: "connections.binance.what",
-    steps: ["connections.binance.step1", "connections.binance.step2", "connections.binance.step3", "connections.binance.step4"],
+    steps: ["connections.binance.step1", "connections.binance.step2", "connections.binance.step3"],
   },
   {
     provider: "trading212", name: "Trading 212", what: "connections.trading212.what",
-    steps: ["connections.trading212.step1", "connections.trading212.step2", "connections.trading212.step3"],
+    steps: ["connections.trading212.step1", "connections.trading212.step2"],
   },
   {
     provider: "ibkr", name: "Interactive Brokers", what: "connections.ibkr.what",
-    steps: ["connections.ibkr.step1", "connections.ibkr.step2", "connections.ibkr.step3", "connections.ibkr.step4"],
+    steps: ["connections.ibkr.step1", "connections.ibkr.step2", "connections.ibkr.step3"],
   },
   {
     provider: "etoro", name: "eToro", what: "connections.etoro.what",
-    steps: ["connections.etoro.step1", "connections.etoro.step2", "connections.etoro.step3", "connections.etoro.step4"],
+    steps: ["connections.etoro.step1", "connections.etoro.step2", "connections.etoro.step3"],
   },
   {
     provider: "kraken", name: "Kraken", what: "connections.kraken.what",
-    steps: ["connections.kraken.step1", "connections.kraken.step2", "connections.kraken.step3"],
+    steps: ["connections.kraken.step1", "connections.kraken.step2"],
   },
   {
     provider: "coinbase", name: "Coinbase", what: "connections.coinbase.what",
-    steps: ["connections.coinbase.step1", "connections.coinbase.step2", "connections.coinbase.step3"],
+    steps: ["connections.coinbase.step1", "connections.coinbase.step2"],
   },
   {
     provider: "bybit", name: "Bybit", what: "connections.bybit.what",
-    steps: ["connections.bybit.step1", "connections.bybit.step2", "connections.bybit.step3"],
+    steps: ["connections.bybit.step1", "connections.bybit.step2"],
   },
 ];
 
 const Connections = () => {
   const list = useFinance<{ items: Connection[] }>("connections.list");
   const status = useConnStatus();
-  const conns = list.data?.items ?? [];
-  const banks = conns.filter((c) => c.provider === "enable_banking" && c.status !== "revoked");
-  const others = conns.filter((c) => c.provider === "manual" || c.provider === "import");
-  const s = status.data;
+  const connected = list.data?.items.some((c) => PLATFORMS.some((p) => p.provider === c.provider) || c.provider === "enable_banking");
 
   return (
-    <Page title={t("connections.title")} subtitle={t("connections.subtitle")} right={<SyncButton label={t("connections.syncAll")} />}>
-      {list.isLoading || status.isLoading ? <LoadingRows rows={6} /> : list.error ? <Panel><ErrorState error={list.error} onRetry={() => list.refetch()} /></Panel> : (
-        <div className="space-y-4">
-          {__DEMO__ && (
-            <div role="status" className="flex flex-col gap-3 rounded-lg border border-border bg-card p-4 card-soft sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <p className="font-medium">{t("demo.connectTitle")}</p>
-                <p className="text-sm text-muted-foreground">{t("demo.connectText")}</p>
-              </div>
-              <Button asChild className="shrink-0"><a href={DOWNLOAD_URL} target="_blank" rel="noreferrer"><Download /> {t("demo.download")}</a></Button>
+    <Page title={t("connections.title")} subtitle={t("connections.subtitle")} right={connected ? <SyncButton label={t("connections.syncAll")} /> : undefined}>
+      <div className="space-y-4">
+        {__DEMO__ && (
+          <div role="status" className="flex flex-col gap-3 rounded-lg border border-border bg-card p-4 card-soft lg:flex-row lg:items-center lg:justify-between">
+            <div>
+              <p className="font-medium">{t("demo.connectTitle")}</p>
+              <p className="text-sm text-muted-foreground">{t("demo.connectText")}</p>
             </div>
-          )}
-          <p className="flex items-start gap-2 text-sm text-muted-foreground">
-            <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-            <span>{t(s?.secure_storage ? "connections.keysLocal" : "connections.keysLocalPlain")}</span>
-          </p>
-          <Panel title={t("connections.banks")} description={t("connections.banksText")}
-            action={s?.enable_banking ? <ConnectBankDialog /> : undefined}>
-            {!s?.enable_banking ? (
-              <BankAppSetup redirectUrl={s?.redirect_url ?? ""} />
-            ) : (
-              <>
-                {banks.length ? (
-                  <ul className="space-y-3">{banks.map((c) => <BankRow key={c.id} conn={c} />)}</ul>
-                ) : (
-                  <EmptyState icon={Landmark} title={t("connections.noBanks")} text={t("connections.noBanksText")} />
-                )}
-                <BankAppRow app={s.enable_banking} />
-              </>
-            )}
-          </Panel>
-
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-            {PLATFORMS.map((p) => (
-              <PlatformCard key={p.provider} platform={p}
-                conn={conns.find((c) => c.provider === p.provider && c.status !== "revoked")}
-                stored={s?.platforms.find((k) => k.provider === p.provider)} />
-            ))}
+            <Button asChild className="shrink-0"><a href={DOWNLOAD_URL} target="_blank" rel="noreferrer"><Download /> {t("demo.download")}</a></Button>
           </div>
-
-          {others.length > 0 && (
-            <Panel title={t("connections.manual")}>
-              <ul className="divide-y divide-border">
-                {others.map((c) => (
-                  <li key={c.id} className="flex flex-wrap items-center gap-2 py-2.5 text-sm">
-                    <span className="min-w-0 flex-1 font-medium">{displayName(c.name)} <span className="text-xs font-normal text-muted-foreground">({PROVIDER_LABEL[c.provider]})</span></span>
-                    <span className="text-xs text-muted-foreground">{t("connections.accountsCount", { count: c.accounts.length })}{c.last_synced_at ? t("connections.importedWhen", { when: formatRelative(c.last_synced_at) }) : ""}</span>
-                  </li>
-                ))}
-              </ul>
-            </Panel>
-          )}
-        </div>
-      )}
+        )}
+        <QueryState query={list} loading={<LoadingRows rows={6} />}>{({ items }) => (
+          <QueryState query={status} loading={<LoadingRows rows={6} />}>{(s) => <ConnectionList items={items} status={s} />}</QueryState>
+        )}</QueryState>
+      </div>
     </Page>
   );
 };
+
+function ConnectionList({ items, status: s }: { items: Connection[]; status: ConnStatus }) {
+  const banks = items.filter((c) => c.provider === "enable_banking" && c.status !== "revoked");
+  const others = items.filter((c) => c.provider === "manual" || c.provider === "import");
+  /** The bank to reconnect first: it has the yellow button. */
+  const broken = banks.find((c) => c.status !== "active");
+  const [setup, setSetup] = useState(false);
+  const platforms = PLATFORMS.map((platform) => ({
+    platform, stored: s.platforms.find((k) => k.provider === platform.provider),
+    conn: items.find((c) => c.provider === platform.provider && c.status !== "revoked"),
+  })).sort((a, b) => Number(!!b.stored) - Number(!!a.stored));
+
+  return (
+    <>
+      {!s.enable_banking && (
+        <section className="card-soft flex flex-col gap-3 rounded-lg border border-border bg-card p-4 sm:p-5 lg:flex-row lg:items-center lg:justify-between">
+          <div className="min-w-0">
+            <h2 className="text-[17px] font-semibold leading-tight">{t("connections.importTitle")}</h2>
+            <p className="mt-1 text-sm text-muted-foreground">{t("connections.importText")}</p>
+          </div>
+          <Button asChild variant={__DEMO__ || setup ? "outline" : "default"} className="shrink-0"><Link to="/import"><Upload /> {t("connections.importButton")}</Link></Button>
+        </section>
+      )}
+
+      <Panel title={t("connections.banks")} description={t("connections.banksText")}
+        action={s.enable_banking ? <ConnectBankDialog primary={!banks.length} /> : undefined}>
+        {s.enable_banking ? (
+          <>
+            {banks.length ? (
+              <ul className="space-y-3">{banks.map((c) => <BankRow key={c.id} conn={c} primary={c === broken} />)}</ul>
+            ) : (
+              <EmptyState icon={Landmark} title={t("connections.noBanks")} text={t("connections.noBanksText")} />
+            )}
+            <BankAppRow app={s.enable_banking} />
+          </>
+        ) : (
+          <>
+            <Button variant="outline" aria-expanded={setup} aria-controls="bank-setup" onClick={() => setSetup(!setup)}>
+              <ChevronDown className={cn("transition-transform", setup && "rotate-180")} /> {t("connections.bankSetup")}
+            </Button>
+            {setup && <div id="bank-setup" className="mt-4"><BankAppSetup redirectUrl={s.redirect_url} /></div>}
+          </>
+        )}
+      </Panel>
+
+      <Panel title={t("connections.platforms")} description={t("connections.platformsText")}>
+        <ul className="divide-y divide-border">
+          {platforms.map((p) => <PlatformRow key={p.platform.provider} {...p} />)}
+        </ul>
+      </Panel>
+
+      <p className="flex items-start gap-2 text-sm text-muted-foreground">
+        <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+        <span>{t(s.secure_storage ? "connections.keysLocal" : "connections.keysLocalPlain")}</span>
+      </p>
+
+      {others.length > 0 && (
+        <Panel title={t("connections.manual")}>
+          <ul className="divide-y divide-border">
+            {others.map((c) => (
+              <li key={c.id} className="flex flex-wrap items-center gap-2 py-2.5 text-sm">
+                <span className="min-w-0 flex-1 font-medium">{displayName(c.name)} <span className="text-xs font-normal text-muted-foreground">({PROVIDER_LABEL[c.provider]})</span></span>
+                <span className="text-xs text-muted-foreground">{t("connections.accountsCount", { count: c.accounts.length })}{c.last_synced_at ? t("connections.importedWhen", { when: formatRelative(c.last_synced_at) }) : ""}</span>
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      )}
+    </>
+  );
+}
 
 /** The user's own Enable Banking application: the steps, then its id and private key. */
 function BankAppSetup({ redirectUrl, change = false, onDone }: { redirectUrl: string; change?: boolean; onDone?: () => void }) {
@@ -201,7 +230,6 @@ function BankAppSetup({ redirectUrl, change = false, onDone }: { redirectUrl: st
       {!change && (
         <>
           <p className="text-muted-foreground">{t("connections.bankAppIntro")}</p>
-          <p className="text-muted-foreground">{t("connections.bankAppAlt")}</p>
           <ol className="list-decimal space-y-1.5 pl-5">
             <li>{t("connections.bankApp.step1")}</li>
             <li>{t("connections.bankApp.step2")}</li>
@@ -220,7 +248,7 @@ function BankAppSetup({ redirectUrl, change = false, onDone }: { redirectUrl: st
         </Field>
         {key && <p className="text-xs text-success">{t("connections.bankAppKeyRead")}</p>}
         {error && <p role="alert" className="text-destructive">{error}</p>}
-        <Button type="submit" disabled={!appId || !key || saving}>
+        <Button type="submit" variant={change ? "outline" : "default"} disabled={!appId || !key || saving}>
           {saving ? <><Loader2 className="animate-spin" /> {t("connections.checkingKey")}</> : t("connections.bankAppSave")}
         </Button>
       </form>
@@ -269,7 +297,7 @@ function StatusBadge({ conn }: { conn?: Connection }) {
   );
 }
 
-function BankRow({ conn }: { conn: Connection }) {
+function BankRow({ conn, primary }: { conn: Connection; primary: boolean }) {
   const { toast } = useToast();
   const refresh = useRefreshFinance();
   const [busy, setBusy] = useState(false);
@@ -303,7 +331,7 @@ function BankRow({ conn }: { conn: Connection }) {
         {/* On phones the buttons get their own row under the name, so the status text isn't squeezed. */}
         <div className="flex w-full flex-wrap gap-2 pl-8 sm:w-auto sm:pl-0">
           {conn.status !== "revoked" && conn.status !== "expired" && <SyncButton connectionId={conn.id} label={t("connections.syncOne", { name: conn.name })} />}
-          {(conn.status !== "active" || (days !== null && days <= 14)) && <ConnectBankDialog reconnect={{ bank: conn.institution ?? conn.name, country: conn.country ?? "BG" }} />}
+          {(conn.status !== "active" || (days !== null && days <= 14)) && <ConnectBankDialog primary={primary} reconnect={{ bank: conn.institution ?? conn.name, country: conn.country ?? "BG" }} />}
           <ConfirmAction trigger={<Button variant="ghost" size="sm" disabled={busy}><Unplug /> {t("connections.disconnect")}</Button>}
             title={t("connections.disconnectTitle", { name: conn.name })} description={t("connections.disconnectText")}
             confirmLabel={t("connections.disconnectConfirm")} onConfirm={revoke} />
@@ -339,8 +367,7 @@ function BankAccountRow({ account: a }: { account: Connection["accounts"][number
   );
 }
 
-function PlatformCard({ platform: p, conn, stored }: { platform: (typeof PLATFORMS)[number]; conn?: Connection; stored?: StoredKey }) {
-  const configured = !!stored;
+function PlatformRow({ platform: p, conn, stored }: { platform: (typeof PLATFORMS)[number]; conn?: Connection; stored?: StoredKey }) {
   const { toast } = useToast();
   const qc = useQueryClient();
   const refresh = useRefreshFinance();
@@ -361,50 +388,44 @@ function PlatformCard({ platform: p, conn, stored }: { platform: (typeof PLATFOR
   };
 
   return (
-    <section className="flex flex-col rounded-md border border-border bg-card p-4">
-      <h2 className="font-semibold">{p.name}</h2>
-      <p className="text-sm text-muted-foreground">{t(p.what)}</p>
-      <div className="mt-3 flex-1">
-        {configured ? (
+    <li className={cn("flex items-center gap-x-4 gap-y-3 py-3 first:pt-0 last:pb-0", stored && "flex-wrap")}>
+      <div className={cn("min-w-0 flex-1", stored && "basis-52")}>
+        <h3 className="font-medium">{p.name}</h3>
+        {stored ? (
           <>
-            <StatusBadge conn={conn} />
-            {conn?.last_error && conn.status !== "active" && <p className="mt-1 text-xs text-destructive">{translateApiError(conn.last_error)}</p>}
-            {conn?.accounts.map((a) => (
-              <p key={a.id} className="mt-2 flex justify-between text-sm"><span>{displayName(a.name)}</span>{a.balance !== null && <Money value={a.balance} currency={a.balance_currency ?? a.currency} />}</p>
-            ))}
-            <p className="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground">
-              <KeyRound className="h-3.5 w-3.5" aria-hidden />
-              {t("connections.keyHint", { hint: stored?.hint ?? "" })}
+            <p className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
+              <StatusBadge conn={conn} />
+              <span>{t("connections.keyHint", { hint: stored.hint ?? "" })}</span>
             </p>
-            <div className="mt-3 flex flex-wrap gap-2">
-              <SyncButton provider={p.provider} label={t("connections.syncOne", { name: p.name })} />
-              <KeyDialog platform={p} label={t("connections.changeKey")} variant="ghost" />
-              {stored && (
-                <ConfirmAction trigger={<Button variant="ghost" size="sm" disabled={busy}><Unplug /> {t("connections.removeKey")}</Button>}
-                  title={t("connections.removeKeyTitle", { name: p.name })} description={t("connections.removeKeyText", { name: p.name })}
-                  confirmLabel={t("connections.removeKey")} onConfirm={remove} />
-              )}
-            </div>
+            {conn?.last_error && conn.status !== "active" && <p className="mt-1 text-xs text-destructive">{translateApiError(conn.last_error)}</p>}
           </>
-        ) : (
-          <>
-            <details className="text-sm">
-              <summary className="cursor-pointer text-primary">{t("connections.howTo")}</summary>
-              <ol className="mt-2 list-decimal space-y-1 pl-5 text-muted-foreground">{p.steps.map((s) => <li key={s}>{t(s)}</li>)}</ol>
-            </details>
-            <div className="mt-3"><KeyDialog platform={p} label={t("connections.addKey")} /></div>
-          </>
-        )}
+        ) : <p className="text-sm text-muted-foreground">{t(p.what)}</p>}
       </div>
-    </section>
+      {stored ? (
+        <div className="flex flex-wrap gap-2">
+          <SyncButton provider={p.provider} label={t("connections.syncOne", { name: p.name })} />
+          <KeyDialog platform={p} change />
+          <ConfirmAction trigger={<Button variant="ghost" size="sm" disabled={busy}><Unplug /> {t("connections.removeKey")}</Button>}
+            title={t("connections.removeKeyTitle", { name: p.name })} description={t("connections.removeKeyText", { name: p.name })}
+            confirmLabel={t("connections.removeKey")} onConfirm={remove} />
+        </div>
+      ) : <KeyDialog platform={p} />}
+      {stored && !!conn?.accounts.length && (
+        <ul className="w-full space-y-1 text-sm">
+          {conn.accounts.map((a) => (
+            <li key={a.id} className="flex justify-between gap-3"><span className="min-w-0 truncate">{displayName(a.name)}</span>{a.balance !== null && <Money value={a.balance} currency={a.balance_currency ?? a.currency} />}</li>
+          ))}
+        </ul>
+      )}
+    </li>
   );
 }
 
 /**
- * Paste a platform's read-only key. The server reads the platform with it first (a key that can trade or move
+ * How to create a platform's read-only key, and where to paste it. The server reads the platform with it first (a key that can trade or move
  * money, or a wrong key, is refused), then stores it encrypted and syncs; the key is never shown again.
  */
-function KeyDialog({ platform: p, label, variant = "default" }: { platform: (typeof PLATFORMS)[number]; label: string; variant?: "default" | "ghost" }) {
+function KeyDialog({ platform: p, change = false }: { platform: (typeof PLATFORMS)[number]; change?: boolean }) {
   const [open, setOpen] = useState(false);
   const [values, setValues] = useState<Partial<Record<KeyField, string>>>({});
   const [saving, setSaving] = useState(false);
@@ -440,12 +461,19 @@ function KeyDialog({ platform: p, label, variant = "default" }: { platform: (typ
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogTrigger asChild><Button size="sm" variant={variant}><KeyRound /> {label}</Button></DialogTrigger>
+      <DialogTrigger asChild>
+        {change ? <Button size="sm" variant="ghost"><KeyRound /> {t("connections.changeKey")}</Button>
+          : <Button size="sm" variant="outline" aria-label={t("connections.connectOne", { name: p.name })}>{t("connections.connect")}</Button>}
+      </DialogTrigger>
       <DialogContent className="max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{t("connections.keyTitle", { name: p.name })}</DialogTitle>
           <DialogDescription>{t(UNCHECKED_RIGHTS.has(p.provider) ? "connections.keyTextUnchecked" : "connections.keyText")}</DialogDescription>
         </DialogHeader>
+        <div className="text-sm">
+          <h3 className="font-medium">{t("connections.howTo")}</h3>
+          <ol className="mt-1.5 list-decimal space-y-1 pl-5 text-muted-foreground">{p.steps.map((s) => <li key={s}>{t(s)}</li>)}</ol>
+        </div>
         <form onSubmit={save} className="space-y-4" autoComplete="off">
           {fields.map((f) => {
             const id = `key-${p.provider}-${f}`;
@@ -475,7 +503,7 @@ function KeyDialog({ platform: p, label, variant = "default" }: { platform: (typ
  * Choose a bank: its consent page opens in the browser. Afterwards the bank sends the browser to an address on this
  * computer that shows "can't be reached"; the user pastes that address here, and the first sync runs.
  */
-function ConnectBankDialog({ reconnect }: { reconnect?: { bank: string; country: string } }) {
+function ConnectBankDialog({ reconnect, primary = false }: { reconnect?: { bank: string; country: string }; primary?: boolean }) {
   const [open, setOpen] = useState(false);
   const [country, setCountry] = useState(reconnect?.country ?? "BG");
   const [q, setQ] = useState("");
@@ -562,7 +590,7 @@ function ConnectBankDialog({ reconnect }: { reconnect?: { bank: string; country:
 
   if (reconnect && !open) {
     return (
-      <Button size="sm" onClick={() => connect(reconnect.bank, reconnect.country)} disabled={!!going}>
+      <Button size="sm" variant={primary ? "default" : "outline"} onClick={() => connect(reconnect.bank, reconnect.country)} disabled={!!going}>
         {going ? <Loader2 className="animate-spin" /> : <Landmark />} {t("connections.reconnect")}
       </Button>
     );
@@ -570,8 +598,9 @@ function ConnectBankDialog({ reconnect }: { reconnect?: { bank: string; country:
 
   return (
     <Dialog open={open} onOpenChange={(v) => { if (!v && waiting) void cancel(); setOpen(v); }}>
-      {!reconnect && <DialogTrigger asChild><Button size="sm"><Plus /> {t("connections.connectBank")}</Button></DialogTrigger>}
-      <DialogContent className="max-h-[90vh] overflow-hidden">
+      {!reconnect && <DialogTrigger asChild><Button size="sm" variant={primary ? "default" : "outline"}><Plus /> {t("connections.connectBank")}</Button></DialogTrigger>}
+      {/* While the bank's page is open in the browser, a click beside this window must not cancel the connection. */}
+      <DialogContent className="max-h-[90vh] overflow-hidden" onInteractOutside={(e) => { if (waiting) e.preventDefault(); }}>
         <DialogHeader>
           <DialogTitle>{t("connections.dialogTitle")}</DialogTitle>
           <DialogDescription>{t("connections.dialogText")}</DialogDescription>

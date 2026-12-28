@@ -11,22 +11,41 @@
  */
 import fs from "node:fs";
 import path from "node:path";
+import { copyTree, readJson, removeTree, writeFileSafe } from "./files";
 
 /** KontoMate's own files and folders in an app folder. */
 export const APP_FILES = [
   "data", "backups", "logs", "token", "version", "jobs.json", "ai.json", "connections.json", "lock.json", "restore.json",
+  "update.json", "language", "port",
 ];
 const POINTER = "location.json";
+/** In the new folder while a move copies into it: a folder with this holds nothing but an unfinished move. */
+const MOVING = "moving";
 
 interface Pointer { dir: string; from?: string }
 
 function readPointer(base: string): Pointer | null {
-  try {
-    const p = JSON.parse(fs.readFileSync(path.join(base, POINTER), "utf8")) as Pointer;
-    return typeof p.dir === "string" && p.dir ? p : null;
-  } catch {
-    return null;
-  }
+  const p = readJson<Pointer>(path.join(base, POINTER));
+  return typeof p?.dir === "string" && p.dir ? p : null;
+}
+
+/** The pointer is there but can't be read: the data is somewhere, only not known where. */
+export const pointerBroken = (base: string) => fs.existsSync(path.join(base, POINTER)) && !readPointer(base);
+
+export const hasData = (appDir: string) => fs.existsSync(path.join(appDir, "data", "PG_VERSION"));
+
+/** False when the data was moved to a folder that isn't there now (a disk that isn't connected). */
+export const isThere = (base: string, appDir: string) => same(base, appDir) || fs.existsSync(appDir);
+
+/** For a folder the user picked: the app folder with the data (itself, a KontoMate folder in it, or the one around "data"). */
+export function findData(dir: string): string | null {
+  return [dir, path.join(dir, "KontoMate"), ...(path.basename(dir) === "data" ? [path.dirname(dir)] : [])].find(hasData) ?? null;
+}
+
+/** Where the data is from now on; the base folder itself needs no pointer. */
+export function pointTo(base: string, dir: string): void {
+  if (same(base, dir)) fs.rmSync(path.join(base, POINTER), { force: true });
+  else writeFileSafe(path.join(base, POINTER), JSON.stringify({ dir: path.resolve(dir) }));
 }
 
 /** The folder that holds the data: the base folder, or where location.json points. */
@@ -91,7 +110,8 @@ export function checkMoveTarget(current: string, target: string, base?: string):
   if (!fs.existsSync(target)) return;
   // The default place also holds the system's own files for the app: there only KontoMate's files must be absent.
   const names = fs.readdirSync(target).filter((n) => n !== POINTER);
-  const busy = base && same(target, base) ? names.some((n) => APP_FILES.includes(n)) : names.length > 0;
+  if (names.includes(MOVING)) return;
+  const busy = base && same(target, base) ? names.some((n) => APP_FILES.includes(n) && n !== "language") : names.length > 0;
   if (busy) throw new Error("move_not_empty");
 }
 
@@ -111,22 +131,27 @@ function sizes(dir: string, rel = ""): Map<string, number> {
  */
 export function moveAppDir(base: string, current: string, target: string): void {
   checkMoveTarget(current, target, base);
-  fs.mkdirSync(target, { recursive: true });
+  fs.mkdirSync(target, { recursive: true, mode: 0o700 });
+  const clear = () => { for (const name of APP_FILES) removeTree(path.join(target, name)); };
   try {
+    if (fs.existsSync(path.join(target, MOVING))) clear();
+    fs.writeFileSync(path.join(target, MOVING), "");
     for (const name of APP_FILES) {
       const from = path.join(current, name);
-      if (fs.existsSync(from)) fs.cpSync(from, path.join(target, name), { recursive: true });
+      if (fs.existsSync(from)) copyTree(from, path.join(target, name));
     }
     for (const name of APP_FILES) {
       const a = sizes(current, name), b = sizes(target, name);
       for (const [k, v] of a) if (b.get(k) !== v) throw new Error("move_copy_failed");
     }
+    // Back to the default place too: { dir: base } until the next start cleans up the old folder.
+    writeFileSafe(path.join(base, POINTER), JSON.stringify({ dir: path.resolve(target), from: current }));
   } catch (e) {
-    for (const name of APP_FILES) fs.rmSync(path.join(target, name), { recursive: true, force: true });
+    clear();
     throw e instanceof Error && e.message.startsWith("move_") ? e : new Error("move_copy_failed");
+  } finally {
+    removeTree(path.join(target, MOVING));
   }
-  // Back to the default place too: { dir: base } until the next start cleans up the old folder.
-  fs.writeFileSync(path.join(base, POINTER), JSON.stringify({ dir: path.resolve(target), from: current }));
 }
 
 /** After a start from the new folder: deletes the old copies and forgets where they were. */
@@ -134,15 +159,20 @@ export function finishMove(base: string, log: (m: string) => void = () => {}): v
   const p = readPointer(base);
   if (!p?.from) return;
   const dir = path.resolve(p.dir);
+  removeTree(path.join(dir, MOVING));
   if (!same(p.from, dir)) {
-    for (const name of APP_FILES) {
-      if (same(p.from, base) && name === POINTER) continue;
-      fs.rmSync(path.join(p.from, name), { recursive: true, force: true });
-    }
+    for (const name of APP_FILES) removeTree(path.join(p.from, name));
     log(`data moved from ${p.from} to ${dir}; old copy removed`);
   }
-  if (same(dir, base)) fs.rmSync(path.join(base, POINTER), { force: true });
-  else fs.writeFileSync(path.join(base, POINTER), JSON.stringify({ dir }));
+  pointTo(base, dir);
+}
+
+/** Version 0.1 left the switch for updates behind when it moved the data: take it along. */
+export function bringUpdateSwitch(base: string, appDir: string): void {
+  const old = path.join(base, "update.json"), now = path.join(appDir, "update.json");
+  if (same(base, appDir) || !fs.existsSync(old) || !fs.existsSync(appDir)) return;
+  if (!fs.existsSync(now)) copyTree(old, now);
+  removeTree(old);
 }
 
 export interface DesktopHooks {

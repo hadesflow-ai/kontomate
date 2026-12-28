@@ -188,4 +188,7 @@ function useToast() {
   }
 }
 
-export { useToast, toast }
+/** Goes up with every message, so the shared handler for failed saves (src/lib/query-client.ts) sees that a page showed one. */
+const toastCount = () => count
+
+export { useToast, toast, toastCount }

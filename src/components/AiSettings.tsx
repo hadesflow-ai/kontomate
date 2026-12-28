@@ -8,6 +8,7 @@ import { Field, NativeSelect, Panel } from "@/components/finance/ui";
 import { useToast } from "@/hooks/use-toast";
 import { useFinance, useFinanceMutation } from "@/lib/api";
 import { AI_KEY, aiCall, useAiStatus } from "@/lib/ai-status";
+import { shownInForm } from "@/lib/query-client";
 import { t, tMaybe } from "@/i18n";
 
 /**
@@ -22,7 +23,7 @@ export function AiNeededNotice({ feature }: { feature: "assistant" | "import" })
   const status = useAiStatus();
   if (!status.data || status.data.configured) return null;
   return (
-    <div role="status" className="flex flex-col gap-3 rounded-lg border border-border bg-card p-4 card-soft sm:flex-row sm:items-center sm:justify-between">
+    <div role="status" className="flex flex-col gap-3 rounded-lg border border-border bg-card p-4 card-soft lg:flex-row lg:items-center lg:justify-between">
       <div className="flex items-start gap-3">
         <span className="icon-tile mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-secondary text-foreground"><Sparkles className="h-5 w-5" aria-hidden /></span>
         <div>
@@ -61,10 +62,6 @@ export function AiPanel() {
     setModel(s.model === DEFAULT_MODEL ? "" : s.model);
   }, [s]);
 
-  useEffect(() => {
-    if (window.location.hash === "#ai") document.getElementById("ai")?.scrollIntoView({ block: "start" });
-  }, [s]);
-
   const run = async (kind: "save" | "test" | "remove", body: Record<string, unknown>) => {
     setBusy(kind);
     setError("");
@@ -94,8 +91,15 @@ export function AiPanel() {
   if (!s) return null;
   const sameProvider = s.provider === provider;
   return (
-    <section id="ai" className="scroll-mt-20">
+    <section>
       <Panel title={t("ai.title")} description={t("ai.text")}>
+        <details className="mb-4 rounded-lg border border-border p-3 text-sm">
+          <summary className="cursor-pointer font-medium">{t("ai.sent")}</summary>
+          <ul className="mt-2 list-disc space-y-1 pl-5 text-muted-foreground">
+            {(["ai.sentFile", "ai.sentSort", "ai.sentChat", "ai.sentReport"] as const).map((k) => <li key={k}>{t(k)}</li>)}
+          </ul>
+          <p className="mt-2 text-muted-foreground">{t("ai.sentMask")}</p>
+        </details>
         {s.configured && (
           <p className="mb-4 flex items-center gap-2 text-sm">
             <CheckCircle2 className="h-4 w-4 text-success" aria-hidden />
@@ -130,7 +134,7 @@ export function AiPanel() {
           <p className="text-xs text-muted-foreground">{t(s.secure_storage ? "ai.secureStorage" : "ai.plainStorage")}</p>
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           <div className="flex flex-wrap gap-2">
-            <Button type="submit" disabled={!!busy}>{busy === "save" && <Loader2 className="animate-spin" />} {t("ai.save")}</Button>
+            <Button type="submit" variant="outline" disabled={!!busy}>{busy === "save" && <Loader2 className="animate-spin" />} {t("ai.save")}</Button>
             {s.configured && (
               <>
                 <Button type="button" variant="outline" disabled={!!busy} onClick={() => run("test", { action: "test" })}>
@@ -157,22 +161,16 @@ function AiLimits() {
   const status = useFinance<{ kinds: UsageKind[] }>("usage.status");
   const setLimits = useFinanceMutation<{ kinds: UsageKind[] }>("usage.set_limits");
   const [values, setValues] = useState<Record<string, string>>({});
-  const [error, setError] = useState("");
   const kinds = status.data?.kinds ?? [];
 
   useEffect(() => {
     if (status.data) setValues(Object.fromEntries(status.data.kinds.map((k) => [k.kind, String(k.limit)])));
   }, [status.data]);
 
-  const save = async (e: FormEvent) => {
+  const save = (e: FormEvent) => {
     e.preventDefault();
-    setError("");
-    try {
-      await setLimits.mutateAsync({ limits: Object.fromEntries(kinds.map((k) => [k.kind, values[k.kind] === "" ? null : Number(values[k.kind])])) });
-      toast({ title: t("ai.limitsSaved") });
-    } catch (err) {
-      setError(err instanceof Error ? err.message : t("api.unavailable"));
-    }
+    setLimits.mutate({ limits: Object.fromEntries(kinds.map((k) => [k.kind, values[k.kind] === "" ? null : Number(values[k.kind])])) },
+      { onSuccess: () => toast({ title: t("ai.limitsSaved") }), onError: shownInForm });
   };
 
   if (!kinds.length) return null;
@@ -182,7 +180,7 @@ function AiLimits() {
         <h3 className="font-semibold">{t("ai.limitsTitle")}</h3>
         <p className="text-sm text-muted-foreground">{t("ai.limitsText")}</p>
       </div>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 md:grid-cols-1 lg:grid-cols-3">
         {kinds.map((k) => (
           <Field key={k.kind} className="flex flex-col [&>label]:flex [&>label]:flex-1 [&>label]:items-end" id={`ai-limit-${k.kind}`} label={tMaybe(`ai.limitKind.${k.kind}`) ?? k.kind}
             hint={k.lifted_today ? t("ai.limitLifted", { used: k.used }) : t("ai.limitUsed", { used: k.used, limit: k.limit })}>
@@ -191,7 +189,7 @@ function AiLimits() {
           </Field>
         ))}
       </div>
-      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+      {setLimits.error && <p role="alert" className="text-sm text-destructive">{setLimits.error.message}</p>}
       <Button type="submit" variant="outline" disabled={setLimits.isPending}>{setLimits.isPending && <Loader2 className="animate-spin" />} {t("ai.limitsSave")}</Button>
     </form>
   );
