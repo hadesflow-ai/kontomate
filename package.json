@@ -78,7 +78,7 @@
     "electron-builder": "27.0.0-alpha.17",
     "electron-updater": "^6.8.12",
     "esbuild": "^0.28.2",
-    "eslint": "^9.9.0",
+    "eslint": "^10.17.0",
     "eslint-plugin-react-hooks": "^5.1.0-rc.0",
     "eslint-plugin-react-refresh": "^0.5.8",
     "globals": "^17.15.1",
