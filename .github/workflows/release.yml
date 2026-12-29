@@ -65,6 +65,7 @@ jobs:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
 
       - name: Start the packaged app once
+        timeout-minutes: 10
         run: |
           screen=""
           if [ "$RUNNER_OS" = Linux ]; then

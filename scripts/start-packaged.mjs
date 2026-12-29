@@ -81,6 +81,17 @@ try {
   try { console.error(read("logs/kontomate.log").slice(-4000)); } catch { /* it didn't get that far */ }
   process.exitCode = 1;
 } finally {
-  await Promise.all(started.reverse().map((c) => new Promise((r) => { if (c.exitCode !== null || c.signalCode) return r(); c.on("exit", r); c.kill(); })));
+  await Promise.all(started.reverse().map((c) => new Promise((r) => {
+    if (c.exitCode !== null || c.signalCode) return r();
+    // On a Mac it can stay open after being asked to close: say so (GitHub shows ::warning:: on the run's page) and end it.
+    const late = setTimeout(() => {
+      let log = "";
+      try { log = read("logs/kontomate.log").trim().split("\n").slice(-3).join(" / "); } catch { /* none */ }
+      console.log(`::warning::${c.spawnargs.includes(bridge) ? "the MCP bridge" : "the app"} was still open 20 s after it was asked to close. Its log ends with: ${log}`);
+      c.kill("SIGKILL");
+    }, 20_000);
+    c.on("exit", () => { clearTimeout(late); r(); });
+    c.kill();
+  })));
   try { fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); } catch { /* the system empties its temp folder */ }
 }
