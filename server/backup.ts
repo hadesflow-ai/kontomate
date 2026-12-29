@@ -70,8 +70,12 @@ export function allCopies(dir: string): string[] {
 export async function backupNow(db: Db, dir: string, label: "" | "-before-delete" = ""): Promise<string> {
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   const blob = await db.pg.dumpDataDir("gzip");
-  const file = path.join(dir, `kontomate-${day()}-${clock()}${label}.tar.gz`);
-  writeFileSafe(file, Buffer.from(await blob.arrayBuffer())); // never a half-written backup under the real name
+  const data = Buffer.from(await blob.arrayBuffer());
+  const name = (d: Date) => path.join(dir, `kontomate-${day(d)}-${clock(d)}${label}.tar.gz`);
+  const at = new Date();
+  while (fs.existsSync(name(at))) at.setSeconds(at.getSeconds() + 1); // two in one second: the first one stays
+  const file = name(at);
+  writeFileSafe(file, data); // never a half-written backup under the real name
   return file;
 }
 

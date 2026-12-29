@@ -52,8 +52,8 @@ export function serve(dir: string, ...args: string[]) {
   return {
     child, exit, api,
     out: () => out,
-    /** True once it serves the app, false when it ended instead. */
-    ready: until(() => ended || out.includes("Open KontoMate:"), 40_000).then(() => !ended),
+    /** True once it serves the app, false when it ended instead. GitHub's Windows machines can need a minute for it. */
+    ready: until(() => ended || out.includes("Open KontoMate:"), 180_000).then((ok) => ok && !ended),
     /** As a crash or a power cut ends it. */
     kill: () => { child.kill("SIGKILL"); return exit; },
     /** Transactions in the account. */
