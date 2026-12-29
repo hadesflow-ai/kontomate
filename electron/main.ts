@@ -207,5 +207,7 @@ app.on("before-quit", (e) => {
   running.close().finally(() => {
     if (reopen && update.current?.status().state !== "ready") app.relaunch();
     app.quit(); // app.quit, not exit: the updater installs on the quit event
+    // A Mac can stay open after that, without a window. Nothing is installed on quitting there, and the data is closed.
+    if (isMac) setTimeout(() => app.exit(0), 3000);
   });
 });

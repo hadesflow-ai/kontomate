@@ -95,7 +95,7 @@ u = updates("latest");
 r = await press("update_failed", dir, [t.btn_update, t.btn_ok, "close"], { updates: u });
 check("nothing newer yet: said, and asked again", r.next === "quit" && r.shown[1].message === t.update_none && u.checks === 2, r);
 let opened = "";
-r = await press("update_failed", dir, [t.btn_update, t.btn_page, "close"], { updates: updates("available"), openPage: (url) => { opened = url; } });
+await press("update_failed", dir, [t.btn_update, t.btn_page, "close"], { updates: updates("available"), openPage: (url) => { opened = url; } });
 check("where the app can't install it, the download page opens", opened === "https://example.com/releases", opened);
 u = updates("error");
 u.status = ((s) => () => ({ ...s(), enabled: false }))(u.status);

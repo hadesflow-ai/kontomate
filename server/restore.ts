@@ -86,7 +86,7 @@ export function checkCopy(file: string, appVersion: string, maxData = MAX_DATA):
     try {
       tar = zlib.gunzipSync(gz, { maxOutputLength: maxData });
     } catch (e) {
-      throw new Error((e as NodeJS.ErrnoException).code === "ERR_BUFFER_TOO_LARGE" ? "restore_too_big" : "restore_invalid_file");
+      throw new Error((e as NodeJS.ErrnoException).code === "ERR_BUFFER_TOO_LARGE" ? "restore_too_big" : "restore_invalid_file", { cause: e });
     }
     size = tar.length;
     version = inspectTar(tar);
@@ -169,7 +169,7 @@ export async function applyPendingRestore({ appDir, version, open, log }: {
         checkRoom(appDir, size);
         if (!removeTree(fresh)) throw new Error("restore_failed");
         if (!gz) copyTree(note.file, fresh);
-        await open(fresh, gz && new Blob([gz]));
+        await open(fresh, gz && new Blob([gz as Buffer<ArrayBuffer>]));
         flushTree(fresh);
       }
       fs.mkdirSync(backups, { recursive: true, mode: 0o700 });

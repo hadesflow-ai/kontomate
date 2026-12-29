@@ -27,7 +27,7 @@ const der = (tag: number, body: number[]) => [tag, ...derLen(body.length), ...bo
  * SEQUENCE { INTEGER 0, SEQUENCE { id-ecPublicKey, prime256v1 }, OCTET STRING { SEC1 key } }.
  * A "PRIVATE KEY" (PKCS#8) PEM is used as is. Escaped "\n" (one-line secrets) are accepted.
  */
-export function pkcs8FromPem(pem: string): Uint8Array {
+export function pkcs8FromPem(pem: string): Uint8Array<ArrayBuffer> {
   const text = pem.replace(/\\n/g, "\n");
   const body = text.replace(/-----(BEGIN|END) [A-Z ]+-----/g, "").replace(/\s+/g, "");
   const bytes = Array.from(atob(body), (c) => c.charCodeAt(0));

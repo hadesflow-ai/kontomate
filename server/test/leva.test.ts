@@ -107,7 +107,7 @@ const DECEMBER = [...Array.from({ length: 30 }, (_, d) => row(`2025-12-${String(
 const inEuros = DECEMBER.map((r) => row(r.date, Number((r.amount / 1.95583).toFixed(2)), r.description, { currency: "EUR" }));
 
 const { now, old } = folder("leva");
-let current = 0, savings = 0, fund = 0, car = 0, home = 0, wine = 0;
+let current: number, savings = 0, fund: number, car: number, home: number, wine: number;
 
 // 0.1.2, with leva wherever an amount can be.
 {

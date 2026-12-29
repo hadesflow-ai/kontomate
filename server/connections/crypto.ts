@@ -20,7 +20,7 @@ export async function hmacSha256Hex(secret: string, data: string): Promise<strin
 }
 
 /** The key as PKCS#8 DER, from a PKCS#8 or PKCS#1 ("BEGIN RSA PRIVATE KEY") PEM; pasted "\n" are real newlines. */
-function pkcs8Der(pem: string): Uint8Array {
+function pkcs8Der(pem: string): Uint8Array<ArrayBuffer> {
   try {
     return new Uint8Array(createPrivateKey(pem.replace(/\\n/g, "\n").trim()).export({ type: "pkcs8", format: "der" }));
   } catch {

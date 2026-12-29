@@ -160,7 +160,7 @@ const count = async (sql: string) => (await db.one<{ n: number }>(sql))?.n ?? -1
   // A tool error goes back to the model as a code; an unknown tool too.
   fake.calls.length = 0;
   fake.script.push({ content: "in_scope en" }, { toolCalls: [tool("GetMonthBudget", { month: "2026-13" }), tool("DropTables", {}, "x")] }, { content: "That month doesn't exist." });
-  r = await call("/api/assistant", { message: "Budget for month 13?" });
+  await call("/api/assistant", { message: "Budget for month 13?" });
   const results = fake.calls[2].messages.filter((m) => m.role === "tool").map((m) => String(m.content));
   check("tool errors and unknown tools are answered with a code", results.some((c) => /"error":"invalid_/.test(c)) && results.some((c) => c.includes("unknown_tool")), results);
 

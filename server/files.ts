@@ -88,7 +88,7 @@ export function readJson<T>(file: string): T | null {
 
 /** Unfinished files a crash or a full disk left behind. */
 export function removeParts(dir: string): void {
-  let names: string[] = [];
+  let names: string[];
   try { names = fs.readdirSync(dir); } catch { return; }
   for (const n of names) if (n.endsWith(PART)) removeTree(path.join(dir, n));
 }
